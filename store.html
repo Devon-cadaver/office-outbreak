@@ -33,6 +33,9 @@
     #tabs button.on { background: var(--k) !important; color: #120a1f !important; box-shadow: 0 0 18px var(--k) !important; } #tabs button i { opacity: 1 !important; }
     #top .btns button { border-radius: 30px !important; border: 2px solid #c96aff !important; background: #1c0e34 !important; color: #fff !important; box-shadow: 0 4px 0 #3a1f5a !important; }
     .skin { border-radius: 16px !important; } .skin.on { box-shadow: 0 0 12px #7dff3a !important; }
+    /* MAIN MENU stays put at the bottom right while you scroll */
+    #top .btns button[onclick*="menu.html"] { position: fixed; right: calc(14px + env(safe-area-inset-right, 0px)); bottom: calc(14px + env(safe-area-inset-bottom, 0px)); z-index: 20; flex: none; width: auto; padding: 12px 18px !important; font-size: 14px !important; box-shadow: 0 0 14px #c96aff99, 0 4px 0 #3a1f5a !important; }
+    #wrap { padding-bottom: 84px !important; }
     #grid h2 small { color: #c9a6ff; font-size: 11px; letter-spacing: 0; margin-left: 6px; }
     #grid h2 { color: #7dff3a; font-size: 15px; letter-spacing: 1px; margin-top: 10px; }
     .skin { display: grid; gap: 1px; padding: 4px; background: #1a0f2e; border: 2px solid #5a2f80; border-radius: 12px; color: #fff; text-align: left; box-shadow: none; }
@@ -65,7 +68,7 @@
   <p id="note">Clear towns and score points in Tornado Time! to earn coins.</p>
   <div id="tabs"></div>
   <div id="grid"></div>
-  <p style="text-align:center;margin-top:16px"><button class="ghost menuBtn" onclick="location.href='menu.html'">MAIN MENU</button></p>
+
   </div>
   <div id="buyBox"><div class="card"><canvas width="240" height="240"></canvas><h3 id="buyName"></h3><p id="buyText"></p><div class="row"><button id="buyNo" class="ghost">CANCEL</button><button id="buyYes">BUY</button></div></div></div>
   <script type="module" src="./src/store.js"></script>
