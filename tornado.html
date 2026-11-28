@@ -155,5 +155,6 @@
     let n = 0; (function wait() { if ($('taLevels') && $('taLevels').children.length && $('eraRow')) { try { start(); } catch (e) { console.warn(e); } } else if (n++ < 300) return void requestAnimationFrame(wait); })();
     new MutationObserver(() => { if (!$('taPaused').classList.contains('hidden')) { try { pause(); } catch (e) { console.warn(e); } } }).observe($('taPaused'), { attributes: true, attributeFilter: ['class'] });
   </script>
+  <script type="module" src="./src/radarSweep.js"></script>
 </body>
 </html>
