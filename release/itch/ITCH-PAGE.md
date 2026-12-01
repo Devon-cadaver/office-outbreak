@@ -31,7 +31,7 @@ The game used to be called Dead City: Tornado Alley. From 1.28.0 it is **Tornado
 
 | Slot | File | Size | Notes |
 |---|---|---|---|
-| Cover image | `cover-630x500.png` | 630 × 500 | itch asks for at least 315 × 250 and recommends 630 × 500. |
+| Cover image | `cover-4games-630x500.png` (or `cover-4games-1260x1000.png`, the same at double size) | 630 × 500 | The four games in four boxes (Tornado Time!, Kaiju Madness, Zombie Air Raid, Beam 'Em Up!), logo in the middle. itch asks for at least 315 × 250 and recommends 630 × 500. The old `cover-630x500.png` is the Dead City one. |
 | Banner (Theme → Banner) | `banner-960x200.png` | 960 × 200 | The thin one. `banner-960x400.png` is there if you want it taller. Both replace the title text at the top of the page. |
 | Page background (Theme → Background image) | `background-1920x1080.gif` (animated, 2.4 MB) or `background-1920x1080.png` (still) | 1920 × 1080 | The Acid Storm spinning on the left, the saucer beaming people up on the right, and a still skyline between them, where the page column sits. Don't repeat, top centre, tick **Fixed**, background colour #120a1f. It loops every 2.8 seconds and its edges fade into that colour. Drawn in `background-scene.html`; keep any new GIF under about 3 MB. |
 | Key art (social posts, devlogs) | `key-art-1920x1080.png` | 1920 × 1080 | A still of the game's opening, no logo. |
