@@ -656,7 +656,7 @@ function updateRanged(dt) { rangedCd -= dt;
 let combo = 0, comboT = 0, counterT = 0, dodgeT = 0, heavyCd = 0;
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z), flashMats = new Map(), WHITE = new THREE.Color(0xffffff);
 const flashOf = (mt) => { let f = flashMats.get(mt); if (!f) { f = new THREE.MeshBasicMaterial({ color: (mt.color ? mt.color.clone() : new THREE.Color(0x888888)).lerp(WHITE, 0.7) }); f.userData.flash = true; flashMats.set(mt, f); } return f; }; /* each part lit up in a pale version of its own colour, so it still reads as the monster */
-function flashRig(rig, secs = 0.07) { if (!rig || !rig.body || rig._flash) return; const list = []; rig.body.traverse((m) => { if (m.isMesh && m.visible && m.material && !Array.isArray(m.material) && !m.material.transparent) { list.push([m, m.material]); m.material = flashOf(m.material); } }); rig._flash = true;
+function flashRig(rig, secs = 0.07) { if (!rig || !rig.body || rig._flash) return; const list = []; rig.body.traverse((m) => { if (m.isMesh && m.visible && !m.userData.outline && m.material && !Array.isArray(m.material) && !m.material.transparent) { list.push([m, m.material]); m.material = flashOf(m.material); } }); rig._flash = true;
   anims.push({ wait: 0, t: 0, dur: secs, go() {}, f() {}, end() { for (const [m, mt] of list) if (m.material && m.material.userData.flash) m.material = mt; rig._flash = false; } }); }
 // the flinch: a group slipped in between the monster and its body leans (and twists and dips) on a spring, so blows rock it
 // and it sways back, on top of whatever its own animation is doing

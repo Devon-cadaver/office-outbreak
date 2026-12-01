@@ -6,6 +6,7 @@
 // 'ko') plays a one-shot over the top. rig.mouth / rig.hand / rig.chest are anchors for spells and throws.
 import * as THREE from 'three';
 import { HD, gripPose } from './rigsHD.js';
+import { styleKaiju, KAIJU_STYLE } from './kaijuStyle.js';
 
 const box = new THREE.BoxGeometry(1, 1, 1), cone = new THREE.ConeGeometry(0.5, 1, 4), cone8 = new THREE.ConeGeometry(0.5, 1, 8), ball = new THREE.IcosahedronGeometry(0.5, 1), cyl = new THREE.CylinderGeometry(0.5, 0.5, 1, 8), oct = new THREE.OctahedronGeometry(0.5, 0);
 const mats = new Map();
@@ -138,11 +139,13 @@ export function buildKaiju(id, skin = false, lowDetail = false) {
   const costume = id === 'mike' && look === 'halloween', sk0 = look && KAIJU_SKINS[id] && KAIJU_SKINS[id][look] ? KAIJU_SKINS[id][look] : null;
   const sk = costume ? { ...sk0, spell: 0xff4fb0, glow: null, pumpkin: false, pal: KAIJU[id].pal } : sk0; const K = sk ? { ...KAIJU[id], pal: sk.pal, opt: costume ? { ...(KAIJU[id].opt || {}), tutu: true } : KAIJU[id].opt } : KAIJU[id]; const g = new THREE.Group(); const body = grp(g, 0, 0, 0); const fx = [];
   const rig = (!lowDetail && HD[K.kind] ? HD[K.kind] : ({ biped, ape, moth, ptero, quad, crab, spider, blob, plant, squid, robot, human: ape, wrestler: ape })[K.kind])(body, K);
+  if (!lowDetail && HD[K.kind]) body.traverse((m) => { if (m.isMesh) m.userData.static = true; }); /* the rig's own parts: nothing holds them, so the cartoon finish may merge them (a skin's flames and bats, added below, are held and animated) */
   if (sk && sk.glow) g.traverse((m) => { if (m.isMesh && m.material && m.material.color && sk.glow.includes(m.material.color.getHex()) && !m.material.isMeshBasicMaterial) m.material = glowOf(m.material.color.getHex()); });
   if (look === 'skeleton' && (K.kind === 'human' || K.kind === 'wrestler') && rig.mouth && rig.mouth.parent) { g.updateMatrixWorld(true); const head = rig.mouth.parent; const sz = new THREE.Box3().setFromObject(head).getSize(new THREE.Vector3()); head.traverse((m) => { if (m.isMesh) m.visible = false; }); flamingSkull(head, fx, Math.min(0.7, Math.max(0.42, Math.max(sz.x, sz.z) * 1.05))); }
   if (sk && sk.pumpkin) { g.updateMatrixWorld(true); const head = rig.mouth && rig.mouth.parent, o = K.opt || {};
     if (head && head !== body && !NO_HEAD.has(K.kind) && !o.ed && !o.pod) { const sz = new THREE.Box3().setFromObject(head).getSize(new THREE.Vector3()); head.traverse((m) => { if (m.isMesh) m.visible = false; }); pumpkinHead(head, fx, Math.min(0.7, Math.max(0.42, Math.max(sz.x, sz.z) * 1.05))); }
     else { const bb = new THREE.Box3().setFromObject(g), top = new THREE.Vector3((bb.min.x + bb.max.x) / 2, bb.max.y - 0.05, (bb.min.z + bb.max.z) / 2), par = rig.chest ? rig.chest.parent : body; witchHat(par, par.worldToLocal(top), fx, Math.min(0.9, (bb.max.x - bb.min.x) * 0.32)); } }
+  if (KAIJU_STYLE) styleKaiju({ g, body, mouth: rig.mouth, shadow: null }, KAIJU_STYLE); /* the cartoon finish: outlines, joints, cartoon eyes (kaijuStyle.js) */
   const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.9, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.32, depthWrite: false })); shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.03; g.add(shadow);
   let t = Math.random() * 10, actK = null, actT = 0, mt = 0; /* mt: how long it has been walking, counted by how fast (the sum of move * dt): the walk cycles run on this, so a change of speed never jumps the legs */
   return { id, def: K, g, body, shadow, fly: !!K.fly, tint: sk ? sk.spell : K.spellC != null ? K.spellC : K.borrow ? K.pal[4] : null, wrestler: K.kind === 'wrestler', mouth: rig.mouth, hand: rig.hand, chest: rig.chest, hammer: rig.hammer,
