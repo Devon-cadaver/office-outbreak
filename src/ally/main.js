@@ -675,7 +675,7 @@ function finishNow() {
   const goes = Math.min(3, 1 + (cleared ? 1 : 0) + Math.floor(done.length / 2)) + (totalD ? 1 : 0) + (mbBeat ? 1 : 0); let goN = 0; const stormGo = Math.random() < (cleared ? 0.75 : 0.25) ? (Math.random() * goes) | 0 : -1;
   const stormPrize = () => { if (goN++ !== stormGo) return null; const own = getOwned(), left = Object.keys(TWISTER_SKINS).filter((k) => !TWISTER_SKINS[k].bonus && !own.includes('tornado:' + k)); if (!left.length) return null;
     const k = left[(Math.random() * left.length) | 0]; grantSkin('tornado:' + k); equip('tornado', 'tornado:' + k); drawTwPicker(); return { kind: 'storm', text: 'NEW STORM: ' + TWISTER_SKINS[k].name.toUpperCase() + '! It is on for your next round.' }; };
-  showPrizes($('taChests'), goes, '1 go, +1 for clearing the level, +1 for every 2 big targets destroyed (max 3), +1 for TOTAL DESTRUCTION' + (mbBeat ? ', +1 for beating the mini boss' : ''), () => { location.href = 'store.html?from=alley'; }, stormPrize, () => { $('taPrize').classList.add('hidden'); $('taEnd').classList.remove('hidden'); }, 'storm');
+  showPrizes($('taChests'), goes, '1 go, +1 for clearing the level, +1 for every 2 big targets destroyed (max 3), +1 for TOTAL DESTRUCTION' + (mbBeat ? ', +1 for beating the mini boss' : ''), () => { location.href = 'store.html?from=alley'; }, stormPrize, () => { $('taPrize').classList.add('hidden'); $('taEnd').classList.remove('hidden'); }, 'storm', (s) => s.cat === 'tornado');
   $('ta').classList.add('hidden'); $('taPrize').classList.remove('hidden'); // the prize game first, then the score
 }
 const HOWTO = [

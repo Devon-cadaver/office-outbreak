@@ -3,6 +3,8 @@
 // it hatches). Each go pays out exactly like a chest did (same odds, same beginner boost), so only the fun changed.
 // A game can add its own prize on top (extra(): a result or null, tried first on every go): Kaiju Madness hands out
 // monsters with it, Tornado Time! hands out storms. `special` names that prize ('kaiju' or 'storm') so the wheel has a slice for it.
+// `only` says which skins a go's rare free skin may be: each game passes its own kind, so a round never pays out a skin
+// for another game or another craft.
 import { roll } from './chests.js';
 import { fmtCoins } from './skins.js';
 
@@ -12,7 +14,7 @@ import { ICON, SETS, NAMES, MINI } from './prizeGames.js';
 const SET = /kaiju/.test(location.pathname) ? 'kaiju' : /airraid/.test(location.pathname) ? 'air' : /beamup/.test(location.pathname) ? 'ufo' : /tornado/.test(location.pathname) ? 'tornado' : '';
 
 // onDone: once every go is used, a SEE YOUR SCORE button calls it (the prize screen comes before the score screen)
-export function showPrizes(el, goes, why = '', onShop = null, extra = null, onDone = null, special = 'kaiju') {
+export function showPrizes(el, goes, why = '', onShop = null, extra = null, onDone = null, special = 'kaiju', only = null) {
   const list = SETS[SET] || GAMES, key = 'prize_game' + (SET ? '_' + SET : ''), force = new URLSearchParams(location.search).get('mini'); let n = 0; try { n = +localStorage.getItem(key) || 0; localStorage.setItem(key, String(n + 1)); } catch { /* ignore */ }
   const game = force && (MINI[force] || GAMES.includes(force)) ? force : list[n % list.length]; /* ?mini=NAME: play that one (testing) */
   el.innerHTML = ''; el.classList.remove('hidden'); el.classList.add('prizes');
@@ -25,7 +27,7 @@ export function showPrizes(el, goes, why = '', onShop = null, extra = null, onDo
   const won = (res) => { const d = document.createElement('div'); d.className = 'prizeWin ' + res.kind; d.textContent = ICON[res.kind] + ' ' + res.text; log.appendChild(d); draw();
     if (left <= 0 && onDone && !el.querySelector('.doneBtn')) { const d = document.createElement('button'); d.className = 'doneBtn'; d.textContent = 'SEE YOUR SCORE ▶'; d.addEventListener('click', (ev) => { ev.stopPropagation(); onDone(); }); el.appendChild(d); }
     if (left <= 0 && onShop && !el.querySelector('.shopBtn')) { const s = document.createElement('button'); s.className = 'ghost shopBtn'; s.textContent = '🪙 SPEND COINS IN THE SKIN SHOP'; s.addEventListener('click', (ev) => { ev.stopPropagation(); onShop(); }); el.appendChild(s); } };
-  draw(); ({ claw, wheel, egg, ...MINI })[game](box, () => left > 0, () => { left--; draw(); return (extra && extra()) || roll(); }, won, extra ? special : null);
+  draw(); ({ claw, wheel, egg, ...MINI })[game](box, () => left > 0, () => { left--; draw(); return (extra && extra()) || roll(only); }, won, extra ? special : null);
 }
 
 // ---------- claw machine: the claw slides; tap to drop it on whatever capsule is below ----------

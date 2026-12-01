@@ -22,7 +22,8 @@
     #taPause:active { transform: translateY(2px); box-shadow: 0 0 8px #7dff3a99, 0 2px 0 #3a1a5a; }
     #taStick { position: absolute; width: 120px; height: 120px; border-radius: 50%; background: #ffffff1a; border: 2px solid #ffffff55; transform: translate(-50%, -50%); display: none; }
     #taKnob { position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; border-radius: 50%; background: #c9a6ffcc; transform: translate(-50%, -50%); }
-    #taBanner { position: absolute; left: 50%; top: max(24%, calc(var(--hudH, 116px) + 14px)); transform: translateX(-50%); width: max-content; max-width: calc(100vw - 124px); text-align: center; line-height: 1.05; font-size: clamp(20px, 6vw, 40px); font-weight: 900; color: #ffd24a; text-shadow: 0 3px 0 #5a2f80, 0 6px 14px #000; white-space: normal; text-wrap: balance; opacity: 0; transition: opacity .2s; }
+    #taBanner { position: absolute; left: 50%; bottom: calc(176px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); width: max-content; max-width: min(66vw, 380px); padding: 4px 10px; border-radius: 10px; background: #1a0f2ecc; text-align: center; line-height: 1.2; font-size: 15px; font-weight: 900; color: #ffd24a; text-shadow: 0 1px 0 #5a2f80; white-space: pre-line; text-wrap: balance; opacity: 0; transition: opacity .2s; pointer-events: none; } /* the banner: small and low, a dark pill under the action (Dec 2026: it used to be big, a quarter of the way down, over the fight) */
+    @media (max-width: 760px) { #taBanner { bottom: calc(150px + env(safe-area-inset-bottom, 0px)); } } @media (max-height: 520px) { #taBanner { bottom: calc(62px + env(safe-area-inset-bottom, 0px)); max-width: min(46vw, 400px); } }
     .pop { position: fixed; left: 0; top: 0; font-weight: 900; font-size: 15px; color: #ffe27a; text-shadow: 0 2px 4px #000; pointer-events: none; white-space: nowrap; }
     #taLevels { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; width: min(92vw, 420px); }
     #taLevels .lvl { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 6px 1px; font-size: 9px; min-width: 0; min-height: 58px; border-radius: 10px; }
@@ -88,10 +89,10 @@
     .giArrow em { border-color: #ff5a4a; box-shadow: 0 0 10px #ff5a4a88; } .giArrow i { color: #ff7a6a; }
     body.paused .giTag, body.paused .giArrow { visibility: hidden; }
     @media (max-width: 760px), (max-height: 520px) {
-      #arBaseMsg { bottom: calc(176px + env(safe-area-inset-bottom, 0px)); font-size: 13px; }
+      #arBaseMsg { bottom: calc(200px + env(safe-area-inset-bottom, 0px)); font-size: 13px; }
       #arWpns button { width: 44px; height: 44px; } }
     @media (max-height: 520px) { #arWpns { flex-direction: row-reverse; } }
-    @media (max-height: 520px) { #arBaseMsg { bottom: auto; top: 46%; } }
+    @media (max-height: 520px) { #arBaseMsg { bottom: calc(104px + env(safe-area-inset-bottom, 0px)); } } /* sideways: just above the banner, under the action */
     /* the start screen: pick your aircraft, two cards side by side, each with the aircraft turning on it */
     #taStart h1 { font-size: clamp(34px, 11vw, 56px); } #taStart .tag { font-size: 16px; margin: -4px 0 0; }
     #arCrafts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: var(--w); }
