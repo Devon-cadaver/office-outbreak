@@ -612,7 +612,7 @@ const lockP = (T) => (T.key ? T.aim : T.root ? T.root.position : T.g.position), 
 const lockList = () => { const q = minis.m; return q && q.live && q.key === 'queen' && q.st !== 'rise' ? [...ufos, ...walkers, q] : [...ufos, ...walkers]; };
 function noseOn(c, P, r = NOSE.r) { const dx = P.x - c.pos.x, dz = P.z - c.pos.z, d = Math.hypot(dx, dz); if (d > r) return false; let a = Math.atan2(dx, dz) - c.head; a = Math.atan2(Math.sin(a), Math.cos(a)); return Math.abs(a) < NOSE.cone || d < 1.5; }
 function noseShot(c, T, at) { if (lock !== T || gunT > 0 || craftView.safe || !noseOn(c, at, T.boss ? 24 : NOSE.r)) return false; gunT = NOSE.every; lockLost = 0; const from = c.pos.clone(); from.x += Math.sin(c.head) * 0.9; from.z += Math.cos(c.head) * 0.9;
-  tracer(from, at.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.4, (Math.random() - 0.5) * 0.5))); if (noseN++ % 2 === 0) sfx.pop(); return true; }
+  tracer(from, at.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.4, (Math.random() - 0.5) * 0.5))); noseN++; sfx.gun(); return true; }
 function updateLock(dt) { const c = craft; if (lock && !lockLive()) lock = null; if (bot && !lock) { lock = lockList().find(canLock) || null; lockLost = 0; }
   if (lock) { lockLost += dt; if (lockLost > (lock.boss ? 25 : NOSE.lose)) { popup(c.pos, 'LOCK LOST', '#ff9a8a', c.pos); lock = null; } }
   let T = lock, cls = 'on'; if (!T) { cls = 'tap'; let bd = 1e9; for (const q of lockList()) { if (!canLock(q)) continue; const P = lockP(q), d = Math.hypot(P.x - c.pos.x, P.z - c.pos.z); if (d < bd) { bd = d; T = q; } } }
