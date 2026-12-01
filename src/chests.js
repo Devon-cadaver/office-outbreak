@@ -1,8 +1,17 @@
 // End-of-round chest pick: tap chests to open them. Most are empty, some hold a sliver of a coin,
 // and a very rare one holds a free skin (a skin you already own pays half a coin instead).
-import { SKINS, addCoins, grantSkin, equipWon, fmtCoins, getEarned } from './skins.js';
+import { SKINS, addCoins, grantSkin, equipWon, fmtCoins, getEarned, getOwned } from './skins.js';
 
 const ODDS = { skin: 0.005, coin: 0.35 }; // per chest; the rest are empty
+
+// WORLD SKINS: zombie hordes, townsfolk outfits and the cars in town. They belong to no one game or vehicle (the same
+// people, cars and zombies turn up in all of them), so every game's prize game can drop one (prizes.js: 1 prize game in 3).
+// One you don't own yet, picked at random; null once you own them all. Zombies join the horde at once, a car goes
+// straight on, townsfolk are added to your outfits
+export const WORLD_CATS = ['horde', 'npc', 'car'];
+export function worldSkin() { const own = getOwned(), pool = SKINS.filter((x) => !x.bonus && WORLD_CATS.includes(x.cat) && !own.includes(x.id)); if (!pool.length) return null;
+  const s = pool[(Math.random() * pool.length) | 0]; grantSkin(s.id); equipWon(s.id);
+  return { kind: 'skin', text: { horde: 'NEW ZOMBIES: ' + s.name.toUpperCase() + '! They join the horde.', npc: 'NEW TOWNSFOLK: ' + s.name.toUpperCase() + '! Added to your outfits.', car: 'NEW CAR: ' + s.name.toUpperCase() + '! It is on for your next round.' }[s.cat] }; }
 
 // only: which skins the rare free one may be (a game's prize games pass their own: its storms, its monsters' skins, the
 // craft just flown). With none given it is any skin in the shop (the chests of the older games)

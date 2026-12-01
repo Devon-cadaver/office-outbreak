@@ -1,6 +1,6 @@
 # Tornado Time! — itch.io page kit
 
-Everything needed to set up https://devs66.itch.io/ for the game. Current version: **1.49.1**. Upload `release/tornado-time-web-v1.49.1.zip` as an **HTML** project. Each version gets its own zip (`-vX.Y`), so older builds stay in `release/` to fall back to. All the images below are in `release/itch/tornado-time/`.
+Everything needed to set up https://devs66.itch.io/ for the game. Current version: **1.50.0**. Upload `release/tornado-time-web-v1.50.0.zip` as an **HTML** project. Each version gets its own zip (`-vX.Y`), so older builds stay in `release/` to fall back to. All the images below are in `release/itch/tornado-time/`.
 
 The game used to be called Dead City: Tornado Alley. From 1.28.0 it is **Tornado Time!**, with Kaiju Madness as its bonus game. Older zips keep their old `survive-dead-city-web` names.
 
@@ -15,7 +15,7 @@ The game used to be called Dead City: Tornado Alley. From 1.28.0 it is **Tornado
 | Short description / tagline | You are the tornado. Wreck six towns, swallow rival twisters, zap UFOs and blow up everything worth blowing up. |
 | Classification | Game |
 | Kind of project | **HTML** |
-| Uploads | `tornado-time-web-v1.49.1.zip` (about 40 MB, mostly the eleven songs). On an update, upload the new zip and delete or hide the old upload. Tick **This file will be played in the browser**. |
+| Uploads | `tornado-time-web-v1.50.0.zip` (about 40 MB, mostly the eleven songs). On an update, upload the new zip and delete or hide the old upload. Tick **This file will be played in the browser**. |
 | Embed options | Viewport **Click to launch in fullscreen**, or embed 480 × 854 (phone portrait) / 960 × 640 (desktop). Tick **Mobile friendly** and **Fullscreen button**. Orientation: Portrait for phones. |
 | Frame options | Leave SharedArrayBuffer off. No special headers needed. |
 | Pricing | Free (or "No payments"). |
@@ -123,6 +123,7 @@ Small browser games built fast, tested on a phone, and tuned by playing. Tornado
 
 ## Version history
 
+- **1.50.0** (2026-11-30): Kaiju Madness: fights are rebuilt. When a rival reaches you the two of you lock on: tap to punch, swipe for a haymaker, or draw a move (a check mark is an uppercut you can juggle with taps, up-and-down is a smash, a circle is a spin). Double tap far away to break off, but it runs faster than you, leaps into your path, or grabs your tail, cape, wings or leg and hauls you back. Monsters are solid and have weight, and a rival grabs what your monster has. All games: on-screen prompts are small and low, under the action. Prize games: vehicle, storm and kaiju skins only come from the game and vehicle you just played, and 1 prize game in 3 also drops a zombie horde, a townsfolk outfit or a car skin.
 - **1.49.1** (2026-11-30): Kaiju Madness: a thinner cartoon outline on the monsters. Zombie Air Raid: a new machine gun sound for the bomber and the heli, on every round fired and much louder.
 - **1.49.0** (2026-11-30): Kaiju Madness: every monster gets a new grumpy cartoon look. Cartoon shading, brighter colours, a bold black outline, joints that read as one body, and big cartoon eyes with angry eyebrows. In rounds, fights, the skin shop and both kaiju skins.
 - **1.48.3** (2026-11-30): Beam 'Em Up!: beat a level as the Longshanks walker and the prize game now hands out walker skins, not saucer skins.
