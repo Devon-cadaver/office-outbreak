@@ -14,7 +14,7 @@ const ramps = new Map(), ramp = (a) => { const k = a.join(); let t = ramps.get(k
 export const TOONS = {
   toon: { line: 0.03, lc: 0x0a0a10, ramp: [110, 210, 255], sat: 1.35, lit: 1.15, eyes: 'round' },
   big: { line: 0.03, lc: 0x0a0a10, ramp: [110, 210, 255], sat: 1.35, lit: 1.15, eyes: 'big', head: 1.3 },
-  angry: { line: 0.032, lc: 0x0a0a10, ramp: [70, 190, 255], sat: 1.3, lit: 1.05, eyes: 'angry' },
+  angry: { line: 0.018, lc: 0x0a0a10, ramp: [70, 190, 255], sat: 1.3, lit: 1.05, eyes: 'angry' },
   ink: { line: 0.05, lc: 0x000000, ramp: [60, 255], sat: 1.55, lit: 1.2, eyes: 'round' },
   neon: { line: 0.036, lc: 0x2a0a4a, ramp: [140, 225, 255], sat: 1.8, lit: 1.3, eyes: 'round' },
   pastel: { line: 0.026, lc: 0x4a2a1c, ramp: [170, 230, 255], sat: 0.8, lit: 1.45, eyes: 'big', cheeks: true },
