@@ -39,6 +39,7 @@ import { createPreviews } from '../livePreview.js';
 import { buildTown, POI } from './town.js';
 import { createArmy, ARMY_FIRST } from './army.js';
 import { makeShip, makeBeam, makeRay } from './models.js';
+import { endCard, endClear } from '../endFx.js';
 import { ufoSkin, craftPreview, craftSkinKey, craftSkinButton, unlockCraftBonus, craftPrize, walkerPal } from '../craftSkins.js';
 import { makeWalker, walkerTick, aimLight, WALK_Y } from './walker.js';
 import { hordeLook, hordeBody, airTownSkin } from '../hordeSkins.js'; // (airTownSkin: townsfolk leave off an outfit the hordes worn borrow)
@@ -686,7 +687,7 @@ gameMusic($('taPaused'), SONGS_ALL); radioButton($('taPaused'), $('taPaused').qu
 const fsMode = initFullscreen(() => state === 'play' || state === 'outro'); // full screen on play, back in after a browser drop-out, no page scrolling mid-round (the outro is still the round)
 const hudCache = {}; const setT = (id, v) => { v = String(v); if (hudCache[id] !== v) { hudCache[id] = v; $(id).textContent = v; } };
 const setC = (id, cls, on) => { const k = id + '.' + cls; if (hudCache[k] !== on) { hudCache[k] = on; $(id).classList.toggle(cls, on); } };
-function start() { if (MODE === 'streak') level = streakLevel(LEVELS.length); if (MODE === 'endless') { level = LEVELS.length; waves.reset(); arriveT = 12; } rebuilder.clear(); RK = roundK('bu'); boss = null; bossBeat = false; mini = null; miniBeat = miniMet = false; shove.t = 0; bossBar(null); comboHud(1, 0); clearMeteors(); events.reset(); firstSong('bu', 'music/beam-beam-baby.mp3'); /* (the first round ever opens on Beam Beam Baby) */
+function start() { endClear(); if (MODE === 'streak') level = streakLevel(LEVELS.length); if (MODE === 'endless') { level = LEVELS.length; waves.reset(); arriveT = 12; } rebuilder.clear(); RK = roundK('bu'); boss = null; bossBeat = false; mini = null; miniBeat = miniMet = false; shove.t = 0; bossBar(null); comboHud(1, 0); clearMeteors(); events.reset(); firstSong('bu', 'music/beam-beam-baby.mp3'); /* (the first round ever opens on Beam Beam Baby) */
   fsMode.play(); coachClear(); if (!noSave) saveLast('bu', level); crowd.clear(); unlockAudio(); roundId++; timers.length = 0; sk.clear(); /* (last round's baby twisters, freed while the twisters module still has them) */
   buildWorld(); makePlayerShip(); setupPoiHud();
   score = 0; chain = 0; lastHit = -9; tLeft = Math.round(L().time * RK.time); played = 0; abd = 0; stats = {}; sw = swLv = swNext = 0; power = SW.start * SW.at[0] * L().abduct; swN = [0, 0]; nukeCd[0] = nukeCd[1] = 0; drawSw(); swCheck(); energy = E_MAX; /* (the E badge and bar start from this round's level, not the last one's) */ boostT = nukeT = hitT = hurtK = 0; hits = 0; lowWarned = false; rayCd = 0; moveTo = null; lastGrab = -9; grabChain = 0; dmgPop = 0; dmgPopT = hurtSfx = lowAt = -9; outro = null; beamCoach = false;
@@ -704,9 +705,10 @@ let timeBonus = 0;
 function finish(kind, why) { if (state !== 'play') return; state = 'outro'; outro = { kind, why, t: 0 }; bossBar(null); comboHud(1, 0); beamHeld = false; beamPress = mouseShip = null; sUp(stick.id); clearTips(); moveTo = null; pend = null; setWarn(null); wayMark.visible = false; holdOn = false; holdEl.style.display = 'none'; foes.clear(); setPlaneEngine(0); setWind(0);
   for (const k of poiOrder) if (pois[k].arrow) pois[k].arrow.style.display = 'none';
   if (kind === 'win') { timeBonus = Math.round(tLeft) * 60; score += timeBonus; banner('🛸 MISSION COMPLETE!'); if (timeBonus) popup(ship.center, '+' + timeBonus + ' TIME BONUS', '#ffd24a'); sfx.power(); after(0.4, () => sfx.wave()); }
-  else if (kind === 'crash') { ship.alive = false; WALK() || sk.crash(ship.center.clone()); banner(why === 'fuel' ? '⚡ OUT OF POWER!' : why === 'building' ? '💥 CRASHED!' : '💥 SHIP DOWN!'); sfx.over(); const d = Math.hypot(ship.vel.x, ship.vel.z) > 0.5 ? Math.atan2(ship.vel.x, ship.vel.z) : Math.random() * 6.28; ship.fall = { t: 0, vy: 0, head: d, sp: Math.max(3, Math.hypot(ship.vel.x, ship.vel.z)), sm: 0 };
+  else if (kind === 'crash') { ship.alive = false; WALK() || sk.crash(ship.center.clone()); banner(why === 'fuel' ? '⚡ OUT OF POWER!' : why === 'building' ? '💥 CRASHED!' : '💥 SHIP DOWN!'); const d = Math.hypot(ship.vel.x, ship.vel.z) > 0.5 ? Math.atan2(ship.vel.x, ship.vel.z) : Math.random() * 6.28; ship.fall = { t: 0, vy: 0, head: d, sp: Math.max(3, Math.hypot(ship.vel.x, ship.vel.z)), sm: 0 };
     fx.sparks(ship.center, 30, { c: [0xffffff, 0x7dff3a], speed: 9, up: 3, life: 0.6 }); fx.explode(ship.center.clone(), 0.9); jolt(0.7); flashT = 0.25; ship.body.userData.shield.visible = false; } // the shield bursts, and down it goes
-  else { banner("⏰ TIME'S UP!"); sfx.over(); } }
+  else banner("⏰ TIME'S UP!");
+  if (MODE === 'endless') { if (kind !== 'win') sfx.over(); } else endCard(kind === 'win'); } /* LEVEL BEATEN! or LEVEL LOST! (with their own sounds) */
 function outroTick(dt) { const o = outro; o.t += dt; runTimers(dt); army.update(dt); updateLifted(dt); const g = ship.g; reticle.visible = false; setT('taScore', score); beam.update(dt, Math.max(0.5, ship.y - 0.34), GRAB_R, false); for (let i = blasts.length - 1; i >= 0; i--) if (!blasts[i].update(dt)) blasts.splice(i, 1);
   if (o.kind === 'crash') { (WALK() || sk.tick(dt, ship)); const f = ship.fall; if (f && !f.down) { f.t += dt; f.vy += 9 * dt; ship.x += Math.sin(f.head) * f.sp * dt; ship.z += Math.cos(f.head) * f.sp * dt; ship.y -= f.vy * dt; g.position.set(ship.x, ship.y, ship.z); g.rotation.set(Math.sin(f.t * 9) * 0.6, g.rotation.y + dt * 9, Math.cos(f.t * 7) * 0.6);
       f.sm -= dt; if (f.sm <= 0) { f.sm = 0.03; fx.puff('flame', g.position, 0.9); fx.puff('smoke', g.position, 1.1); if (Math.random() < 0.4) fx.sparks(g.position, 3, { speed: 3, up: 1, life: 0.5 }); }

@@ -37,6 +37,7 @@ import { buildChopper } from './rigsHD.js';
 import { createSpells } from './spells.js';
 import { anatomyOf, massOf, lungeR, bodyR, bodyH, collide, GRAB, VERB, pickGrab, grabThen, makeBrain, think, readStroke, strokeIcon } from './brawl.js';
 import { createFoes } from '../ally/foes.js';
+import { endCard, endClear } from '../endFx.js';
 import { createPoiFx } from '../ally/poiFx.js';
 
 const $ = (id) => document.getElementById(id);
@@ -1349,7 +1350,7 @@ soundToggle($('taStart'), $('taPaused')); playerButton($('taPaused'), $('taPause
 // the soundtrack starts on the first tap and keeps rotating songs for as long as you're on Kaiju Madness
 gameMusic($('taPaused'), SONGS_KAIJU); radioButton($('taPaused'), $('taPaused').querySelector('.menuBtn')); soundsMenu($('taPaused')); readySfx(['crowd']);
 const fsMode = initFullscreen(() => state === 'play' || state === 'outro'); // full screen on play, back in after a browser drop-out, no page scrolling mid-round
-function start() {
+function start() { endClear();
   if (MODE === 'streak') level = streakLevel(LEVELS.length); if (MODE === 'endless') { level = LEVELS.length; waves.reset(); } rebuilder.clear(); RK = roundK('kj'); boss = null; bossBeat = bossCame = false; mbClear(); mbBeat = mbMet = false; bossBar(null); comboHud(1, 0); clearMeteors(); events.reset(); fsMode.play();
   megaT = 0; megaUsed = false; megaDropT = 25 + Math.random() * 15; if (megaDrop) scene.remove(megaDrop.g); megaDrop = null; megaArrow.style.display = 'none'; megaEl.className = 'hidden'; megaBtn.classList.add('hidden'); for (const b of blasts) b.remove(); blasts.length = 0; camK = 1; roundId++;
   clearAnims();
@@ -1379,12 +1380,13 @@ function drawPauseSkins() { const host = $('taPaused'); let b = host.querySelect
     const back = document.createElement('button'); back.className = 'psBack'; back.textContent = 'BACK'; back.onclick = (ev) => { ev.stopPropagation(); m.remove(); }; add(back);
     m.addEventListener('pointerdown', (ev) => ev.stopPropagation()); document.body.appendChild(m); }; }
 function togglePause() { if (state === 'play') { state = 'paused'; drawPauseSkins(); setPlaneEngine(0); stopMusic(); $('taPaused').classList.remove('hidden'); } else if (state === 'paused') { state = 'play'; $('taPaused').classList.add('hidden'); playSongs(); setStormLevel(stage * 2 - 1); } }
-function die() { if (died) return; died = true; me.act('ko'); banner('KAIJU DOWN!'); sfx.over(); setTimeout(finishNow, 1800); state = 'dying'; }
+function die() { if (died) return; died = true; me.act('ko'); banner('KAIJU DOWN!'); if (MODE === 'endless') sfx.over(); else endCard(false); setTimeout(finishNow, 2800); state = 'dying'; } /* (LEVEL LOST! has its own sad sound) */
 // time's up: the monster burrows back into the ground (flyers take off into the sky) and the city goes quiet, then the
 // prizes and the score
 let outroT = 0, camHold = false, bike = null;
 function finish() { if (state !== 'play') return; boss = null; mbClear(); bossBar(null); comboHud(1, 0); foes.clear(); state = 'outro'; outroT = 0; camHold = false; bike = null; bout = null; meToss = null; finishing = false; rangedBtn.classList.add('hidden'); finishBtn.classList.add('hidden'); megaBtn.classList.add('hidden'); mini = null; miniEl.className = 'hidden'; stopMusic(); setPlaneEngine(0); sUp(stick.id); clearTips(); moveTo = null; megaT = 0; megaEl.className = 'hidden';
-  banner(totalD ? 'THE TOWN WAS DESTROYED' : 'THE MADNESS HAS ENDED!'); me.act('cast'); sfx.boom(); setTimeout(() => sfx.whoosh(), 500); setTimeout(() => sfx.blast(), 1300); }
+  banner(totalD ? 'THE TOWN WAS DESTROYED' : 'THE MADNESS HAS ENDED!'); me.act('cast'); sfx.boom(); setTimeout(() => sfx.whoosh(), 500); setTimeout(() => sfx.blast(), 1300);
+  { const won = !died && Math.round((bDone / totalB) * 100) >= L().goal && poiOrder.filter((k) => pois[k].done).length >= Math.min(L().need, poiOrder.length); endCard(MODE === 'endless' ? null : won, won ? null : 'NOT ENOUGH DESTROYED'); } } /* LEVEL BEATEN! or LEVEL LOST! (the score screen's test) */
 // Mike leaves town on his chopper: it bursts up out of the street (0-0.9 s), he hops on (0.9-1.5), revs, and guns it
 function rideOff(dt) { const g = me.g, T = outroT, s = g.scale.x;
   if (!bike) { bike = buildChopper(me.hammer ? undefined : me.def.pal[0]); bike.g.position.set(1.2, -1.6, 0.22); g.add(bike.g); bike.v = 0; sfx.boom(); }

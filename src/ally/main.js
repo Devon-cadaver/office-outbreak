@@ -22,6 +22,7 @@ import { stampVersion } from '../version.js';
 import { initFullscreen } from '../fullscreen.js';
 import { showHowTo, tip, clearTips } from '../howto.js';
 import { coach, coachSeen, coachIdle, coachBusy, coachFrame, coachClear, tipsSetup } from '../coach.js';
+import { endCard, endClear } from '../endFx.js';
 import { FUN, MODE, funInit, diffPicker, roundK, starTag, awardStars, comboHud, bossBar, bossDue, miniDue, makeEvents, meteorShower, clearMeteors, funTick, buzz, dailyLevel, dailyWon, streakLevel, streakEnd, streakLine, makeWaves, endlessOver } from '../fun.js';
 import { makeRebuilder } from '../rebuild.js';
 import { quickLevel, saveLast } from '../progress.js';
@@ -621,7 +622,7 @@ soundToggle($('taStart'), $('taPaused')); playerButton($('taPaused'), $('taPause
 // the soundtrack starts on the first tap and keeps rotating songs for as long as you're on Tornado Alley
 gameMusic($('taPaused'), SONGS_TORNADO); radioButton($('taPaused'), $('taPaused').querySelector('.menuBtn')); soundsMenu($('taPaused')); readySfx(['wind', 'crowd', 'groan']);
 const fsMode = initFullscreen(() => state === 'play' || state === 'outro'); // full screen on play, back in after a browser drop-out, no page scrolling mid-round
-function start() {
+function start() { endClear();
   if (MODE === 'streak') level = streakLevel(LEVELS.length); if (MODE === 'endless') { level = LEVELS.length; waves.reset(); dyingT = 0; } rebuilder.clear(); RK = roundK('ta'); boss = null; bossBeat = bossCame = false; mb = null; mbBeat = mbMet = false; bossBar(null); comboHud(1, 0); clearMeteors(); events.reset(); fsMode.play();
   coachClear(); saveLast('ta', level); crowd.clear();
   if (state !== 'start' || roundN > 0) roundN++; ROUND = Math.round(L().time * RK.time); unlockAudio(); buildWorld(); makeStorm(); trip = 0; tripAt.copy(twObj.position); score = 0; totalD = 0; absorbed = false; chain = 0; lastHit = -9; tLeft = ROUND; played = 0; boostT = 0; lastRank = 0; moveTo = null; sinking.length = 0; peopleN = carsN = propsN = bDone = 0; clearPlanes();
@@ -645,6 +646,7 @@ function totalWipe(at) { totalD = 5000 + Math.round(tLeft) * 250; score += total
 let outroT = 0;
 function finish() { if (state !== 'play') return; restMark(false); state = 'outro'; outroT = 0; boss = null; mb = null; bossBar(null); comboHud(1, 0); foes.clear(); stopMusic(); setPlaneEngine(0); setWind(0); sUp(stick.id); clearTips(); moveTo = null;
   banner('THE DESTRUCTION HAS ENDED!'); sfx.whoosh(); setTimeout(() => sfx.boom(), 350); setTimeout(() => sfx.whoosh(), 1200);
+  { const won = !absorbed && Math.round((bDone / totalB) * 100) >= L().goal && poiOrder.filter((k) => pois[k].done).length >= Math.min(L().need, poiOrder.length); endCard(MODE === 'endless' ? null : won, won || absorbed ? null : 'NOT ENOUGH DESTROYED'); } /* LEVEL BEATEN! or LEVEL LOST! (the same test as the score screen's) */
   if (tw) tw.layers.forEach((Lr) => { Lr.userData.opOut = Lr.material.opacity; }); }
 function outroTick(dt) { outroT += dt; const k = Math.min(1, outroT / 2.6), e = Math.pow(1 - k, 1.6);
   if (twObj) { twObj.scale.setScalar(S0 * sizeShown * (0.15 + 0.85 * e)); twObj.position.y = k * 2; for (const Lr of tw.layers) Lr.material.opacity = (Lr.userData.opOut ?? Lr.material.opacity) * e;

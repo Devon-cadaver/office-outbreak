@@ -149,6 +149,11 @@ export const sfx = {
   powerdown: () => tone(420, 1.3, 'sawtooth', 0.06, -370),
   static: () => { noise(1.3, 0.28, 3400, 0.4); tone(1900, 0.9, 'sawtooth', 0.03, -1600); },
   over: () => { tone(300, 0.3, 'sawtooth', 0.08, -150); setTimeout(() => tone(200, 0.5, 'sawtooth', 0.08, -150), 250); },
+  // the end of a round (endFx.js): a firework's whistle up, its bang (and crackle), an arcade fanfare for a win, a sad wah-wah-wah-waaah for a loss
+  fwLaunch: () => { tone(rnd(600, 800), 0.55, 'sine', 0.018, rnd(500, 800)); noise(0.5, 0.02, 2600, 2, 0, 5200); },
+  fwBang: (crackle) => { noise(0.5, 0.2, rnd(450, 700), 0.5, 0, 110); tone(rnd(65, 85), 0.32, 'sine', 0.11, -35); if (crackle) for (let i = 0; i < 9; i++) noise(0.03, 0.05, rnd(3000, 6500), 1, 0.3 + Math.random() * 0.7); },
+  fanfare: () => { [[523, 0.12], [659, 0.12], [784, 0.12], [1047, 0.22], [784, 0.12], [1047, 0.55]].reduce((w, [f, d]) => { tone(f, d, 'square', 0.035, 0, master, w); tone(f / 2, d, 'triangle', 0.04, 0, master, w); return w + d * 0.95; }, 0); },
+  lose: () => { [392, 370, 349].forEach((f, i) => tone(f, 0.34, 'sawtooth', 0.045, -8, master, i * 0.38)); tone(330, 1.1, 'sawtooth', 0.045, -70, master, 1.14); },
   // lightning. big: a strike that hits something, always heard in full; otherwise a bolt in passing, quiet, at most one every 0.6 s
   thunder: (big = false) => { if (!ctx) return false; if (big && real('thunder')) return true; if (!big) { if (ctx.currentTime < thunderT) return true; thunderT = ctx.currentTime + 0.6; } strikeMake(big); return true; },
 };
