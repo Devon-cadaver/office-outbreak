@@ -20,7 +20,7 @@ import { CRAFT_SKINS, CRAFT_STORMS } from './craftSkinData.js';
 import { setFlamePalette } from './fire.js';
 
 // the skin a craft wears (the storm key), or null for its own look
-export function craftSkinKey(kind) { const id = getEquipped()['cr_' + kind], k = id ? String(id).split(':')[2] : null; return k && CRAFT_SKINS[kind] && CRAFT_SKINS[kind][k] ? k : null; }
+export function craftSkinKey(kind) { const q = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('skin') : null; if (q === 'plain') return null; if (q && CRAFT_SKINS[kind] && CRAFT_SKINS[kind][q]) return q; /* ?skin=<key>: try a skin's weapons (plain: none) */ const id = getEquipped()['cr_' + kind], k = id ? String(id).split(':')[2] : null; return k && CRAFT_SKINS[kind] && CRAFT_SKINS[kind][k] ? k : null; }
 export const craftSkinId = (kind, key) => 'craft:' + kind + ':' + key;
 
 // ---------- small parts ----------
@@ -533,12 +533,16 @@ export function airSkin(env) { const { scene, fx, horde } = env; let key = null,
   const holdC = (x, z, r, t) => { let n = 0; for (const o of C()) { const u = o.userData; if (!u || u.st === 'turn' || distTo(o, x, z) > r) continue; u.st = 'idle'; u.goal = null; u.wait = t; u.think = t; n++; } return n; };
   const babyHit = (x, z) => { horde.blast(x, z, 1.0, 0.9, 'rocket', true); }; // zombies only: no people, buildings or landmarks
   function meteor(from, x, z, big, small = false) { let r = big ? 2.7 : 2.3; flying.add(cached(big ? 'met:big' : 'met', () => fit(I.meteor(), big ? 1.3 : 1.0)), from, x, z, 0.8, () => { const at = new THREE.Vector3(x, 0, z); fx.explode(at.clone().setY(0.3), big ? 1.8 : 1.5); fx.scorch(at, 2, 24); fx.shock(at, 3.6, 0xffd24a, 0.4); if (small) { r = 1.6; while (r > 0.3 && horde.count && horde.count(x, z, r) > 8) r -= 0.1; } /* (sized as it lands: about 8 zombies at most) */ horde.blast(x, z, r, 1.4, 'rocket', small); if (env.hitThings && !small) env.hitThings(x, z, 'rocket'); say(at, 'METEOR!', '#ffd24a'); if (env.sfx && env.sfx.boom) env.sfx.boom(); if (env.jolt) env.jolt(0.4); }, 0.5); }
+  // what a skin's show (air/skinFx.js) may use: the baby twisters, things thrown, the counts of drops and shots, the meteor switch
+  const CTX = { babies, flying, babyHit, drops: () => drops, shots: () => shots, metReady: () => metReady, useMet: () => { metReady = false; metT = 30; }, rocketR: env.rocketR };
   const api = {
-    get key() { return key; },
-    dress(g, k) { api.clear(); kind = k; key = craftSkinKey(k); setFlamePalette(craftFlames(key)); drops = shots = 0; metT = kind === 'heli' ? 30 : 45; metReady = false; if (!key) return g; dressCraft(g, k, key); rig = makeRig({ root: scene, fx, kind: k, key, size: k === 'heli' ? 2.1 : 2.05, model: g }); return g; },
+    get key() { return key; }, ctx: CTX,
+    // the next drop or rocket does the skin's special (12th drop: every 3rd and every 4th; 6th rocket), and the meteor arms
+    forceReady() { drops = 11; shots = 5; metT = Math.min(metT, 0.05); },
+    dress(g, k) { api.clear(); kind = k; key = craftSkinKey(k); setFlamePalette(craftFlames(key)); drops = shots = 0; metT = kind === 'heli' ? 30 : 45; metReady = false; if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('ready')) api.forceReady(); /* ?ready: the specials come at once (trying the weapons) */ if (!key) return g; dressCraft(g, k, key); rig = makeRig({ root: scene, fx, kind: k, key, size: k === 'heli' ? 2.1 : 2.05, model: g }); return g; },
     canister() { return key ? skinCanister(key) : null; },
     rocket() { return key ? skinRocket(key) : null; },
-    napalm(x, z) { if (!key) return; const at = new THREE.Vector3(x, 0, z); weaponFx(fx, key, at, 'napalm', env.popup); drops++;
+    napalm(x, z) { if (!key) { if (env.skinFx) env.skinFx.bomb('plain', x, z, CTX); return; } /* the craft's own look: the plain show */ const at = new THREE.Vector3(x, 0, z); weaponFx(fx, key, at, 'napalm', env.popup); drops++; if (env.skinFx && env.skinFx.bomb(key, x, z, CTX)) return; /* the skin's own show; true: it did the old special too */
       if (key === 'acid' && drops % 4 === 0) { if (babies.add(x, z, 5, babyHit)) say(at, 'BABY TWISTER!', '#b8ff3a'); }
       else if (key === 'clown') for (let i = 0; i < 3; i++) { const a = Math.random() * 6.28, r = rnd(1.8, 2.6), px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
         flying.add(cached('pie', () => fit(I.pie(), 0.4)), new THREE.Vector3(x, 0.6, z), px, pz, 0.45, () => { fx.spray({ x: px, y: 0.3, z: pz }, 10, { c: [0xffffff, 0xffd0e0], pick: true, speed: 3, up: [1, 3], life: 0.6, size: 0.12, grav: 9, shape: 0, stretch: 1 }); fx.pool({ x: px, z: pz }, 0.6, 0xf4ece0, 6, 0.6);
@@ -546,7 +550,7 @@ export function airSkin(env) { const { scene, fx, horde } = env; let key = null,
       else if (key === 'zombie') { if (lureZ(x, z, 5.5, 2.2, 0.4)) say(at, 'GROAN!', '#9dff3a'); fx.glow(at, 2.4, 0x9dff3a, 1.2, 0.5); }
       else if (key === 'ghost' && drops % 3 === 0) { if (lureZ(x, z, 4.4, 3, 0.3)) say(at, 'POSSESSED!', '#b8ffd8'); fx.spray({ x, y: 0.6, z }, 10, { c: [0xffffff, 0x7dffb0], speed: 2, up: [1, 3], life: 1.2, size: 0.5, grav: -1, shape: 0, stretch: 0 }); }
       else if (key === 'mallow') { const n = holdZ(x, z, 2.6, 3) + holdC(x, z, 2.6, 3); fx.pool(at, 2.2, 0xf4ece0, 8, 0.6); if (n) say(at, 'STUCK!', '#ffe8f0'); } },
-    blast(p) { if (!key) return; const at = new THREE.Vector3(p.x, 0, p.z), R = env.rocketR || 1.75; weaponFx(fx, key, at, 'rocket', env.popup); shots++;
+    blast(p) { if (!key) { if (env.skinFx) env.skinFx.rocket('plain', p, CTX); return; } const at = new THREE.Vector3(p.x, 0, p.z), R = env.rocketR || 1.75; weaponFx(fx, key, at, 'rocket', env.popup); shots++; if (env.skinFx && env.skinFx.rocket(key, p, CTX)) return;
       if (key === 'acid' && shots % 6 === 0) { if (babies.add(p.x, p.z, 4, babyHit)) say(at, 'BABY TWISTER!', '#b8ff3a'); }
       else if (key === 'clown') { if (holdZ(p.x, p.z, R + 1.4, 3)) say(at, 'PIED!', '#ffffff'); }
       else if (key === 'zombie') { if (lureZ(p.x, p.z, 4.5, 2, 0.3)) say(at, 'GROAN!', '#9dff3a'); fx.glow(at, 2, 0x9dff3a, 1.2, 0.5); }

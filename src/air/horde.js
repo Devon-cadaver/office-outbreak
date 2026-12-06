@@ -166,6 +166,7 @@ export function createHorde(E) { // E: { scene, fx, popup, collide(o), craft(), 
   function stepZombie(o, i, dt) { const u = o.userData, P = o.position;
     if (E.fireAt(P.x, P.z)) { Z.splice(i, 1); burn(o, 'z'); on.kill(o, 'fire', savedNear(P)); return; }
     if (u.st === 'rise') { u.t += dt; const k = Math.max(0, 1 - u.t / 0.55); o.rotation.x = -Math.PI / 2 * k; P.y = 0.08 * k; u.sp = 0; if (u.t >= 0.55) { u.st = 'walk'; o.rotation.x = 0; P.y = 0; } return; }
+    if (u.fx && stepStatus(o, u, u.fx, dt)) return; /* frozen, dizzy, pied, lured...: the skin weapons (skinFx.js) */
     if (u.st === 'feed') { u.t -= dt; u.sp = 0.15; u.phase += dt * 2; if (u.t <= 0) { u.st = 'walk'; u.think = 0; } return; }
     if (u.spit && spitTick(o, u, dt)) return;
     u.think -= dt; if (u.think <= 0 || (u.prey && u.prey.userData.st !== 'idle' && u.prey.userData.st !== 'flee')) think(o, u);
@@ -227,7 +228,7 @@ export function createHorde(E) { // E: { scene, fx, popup, collide(o), craft(), 
     if (!u.burnt && u.burnT < 0.7) { u.burnt = true; u.cols = SCORCH; }
     if (flameBudget >= 1 && Math.random() < dt * 14) { flameBudget--; fx.puff('flame', new THREE.Vector3(P.x, 0.28, P.z), 0.34); }
     if (u.burnT <= 0) { B.splice(i, 1); if (u.hs && puffN < 8) { puffN++; E.fx.sparks({ x: o.position.x, y: 0.4, z: o.position.z }, 5, { c: puffPair(u.hs), speed: 3, up: 3, life: 0.5 }); } /* a horde skin's own fall, burnt too */ die(o, BURNT); } }
-  function die(o, colsK) { const u = o.userData; u.kind = 'd'; u.st = 'dead'; u.zombie = false; u.panic = false; u.sp = 0; u.cols = colsK || u.cols; u.fly = false; u.fall = 0; u.lie = 0; u.smoke = colsK === BURNT; D.push(o); }
+  function die(o, colsK) { const u = o.userData; u.fx = null; u.kind = 'd'; u.st = 'dead'; u.zombie = false; u.panic = false; u.sp = 0; u.cols = colsK || u.cols; u.fly = false; u.fall = 0; u.lie = 0; u.smoke = colsK === BURNT; D.push(o); }
   function fling(o, x, z, pow) { if (o.userData.hs && o.userData.kind === 'z' && puffN < 8) { puffN++; E.fx.sparks({ x: o.position.x, y: 0.4, z: o.position.z }, 5, { c: puffPair(o.userData.hs), speed: 3, up: 3, life: 0.5 }); } /* a horde skin's own fall */ const u = o.userData, P = o.position, a = Math.atan2(P.z - z, P.x - x) + rnd(-0.4, 0.4), sp = (2.6 + Math.random() * 3) * pow; die(o, u.cols === SPIT_COLS || (u.hs && u.spit && !u.burnt) ? u.cols : u.cols.map((c) => DARK(c, 0.8)));
     u.fly = true; u.vx = Math.cos(a) * sp; u.vz = Math.sin(a) * sp; u.vy = 3.8 + Math.random() * 3.4 * pow; u.sx = rnd(-10, 10); u.sz = rnd(-7, 7); o.rotation.z = 0; }
   function stepDead(o, i, dt) { const u = o.userData, P = o.position;
@@ -236,6 +237,37 @@ export function createHorde(E) { // E: { scene, fx, popup, collide(o), craft(), 
     if (u.fall < 1) { u.fall = Math.min(1, u.fall + dt / 0.35); const e = u.fall * u.fall; o.rotation.x = -Math.PI / 2 * e; P.y = 0.08 * e; return; }
     u.lie += dt; if (u.smoke && u.lie < 1.5 && flameBudget >= 1 && Math.random() < dt * 3) { flameBudget--; fx.puff('smoke', new THREE.Vector3(P.x, 0.2, P.z), 0.35); }
     if (u.lie > 2.6) P.y -= dt * 0.2; if (u.lie > 4) { D.splice(i, 1); drop(o); } }
+  // ---------- STATUSES (the aircraft skins' weapons, skinFx.js): one at a time on a zombie, timed in game time; fire and
+  // death come first, and when it runs out the zombie carries on as before (its colours, speed and lean put back).
+  // freeze: stock still (ice-blue unless cols says otherwise); stun: stands wobbling, dizzy; root: held, struggling; dance:
+  // dances on the spot; spin: spins like a top; daze: wanders about and chases nobody (pied, blinded); lure: walks to (x, z)
+  // or to at (a moving spot) at speed v; flee: runs from (x, z); spiral: swirls in to (x, z); panic: runs in little circles;
+  // slow: carries on as usual at mul of its speed; push: slides off at (vx, vz), slowing (spin, hop as it goes); float:
+  // drifts up and down again (low gravity); hop: bounces on the spot; glitch: stutters, steps back, freezes.
+  // d.cols: its colours meanwhile (frozen, possessed, gone grey, a wireframe...) ----------
+  const ICE = [0xbfe8ff, 0x8ac8f0, 0xe0f6ff, 0xf0faff];
+  function setStatus(o, k, secs, d) { const u = o.userData; if (!u || u.kind !== 'z' || (u.st !== 'walk' && u.st !== 'feed')) return false; if (u.fx && u.fx.k === k && u.fx.t >= secs) return false; /* (never refreshed for ever: only a longer one replaces it) */
+    if (u.fx) endStatus(o); u.fx0 = u.cols; u.fx = Object.assign({ k, t: secs, T: secs }, d || {}); u.prey = null; u.st = 'walk'; const c = u.fx.cols || (k === 'freeze' ? ICE : null); if (c) u.cols = c; if (k === 'slow') { u.fx.v0 = u.v; u.v *= u.fx.mul || 0.5; } return true; }
+  function endStatus(o) { const u = o.userData, f = u.fx; if (!f) return; if (u.fx0) u.cols = u.fx0; if (f.k === 'slow' && f.v0) u.v = f.v0; if (f.y) o.position.y = 0; u.fx = null; u.fx0 = null; o.rotation.z = 0; o.rotation.x = 0; u.think = 0; }
+  function stepStatus(o, u, f, dt) { const P = o.position; f.t -= dt; if (f.t <= 0) { endStatus(o); return false; }
+    if (f.k === 'slow') return false; /* (its own walk, slower) */
+    if (f.k === 'freeze') { u.sp = 0; return true; }
+    if (f.k === 'float') { const k = 1 - f.t / f.T; P.y = Math.sin(k * Math.PI) * (f.h || 0.6); f.y = 1; o.rotation.z = Math.sin(clock * 3 + u.ox * 5) * 0.45; u.sp = 0.3; u.phase += dt * 3; if (f.vx) { P.x += f.vx * dt; P.z += f.vz * dt; E.collide(o); } return true; }
+    if (f.k === 'push') { P.x += f.vx * dt; P.z += f.vz * dt; const dk = Math.max(0, 1 - dt * (f.drag || 3)); f.vx *= dk; f.vz *= dk; if (f.spin) o.rotation.y += dt * f.spin; if (f.hop) { P.y = Math.abs(Math.sin((f.T - f.t) * 9)) * f.hop * f.t / f.T; f.y = 1; } o.rotation.z = Math.sin(clock * 9 + u.ox * 7) * 0.2; u.sp = 0.2; E.collide(o); return true; }
+    if (f.k === 'hop') { P.y = Math.abs(Math.sin((f.T - f.t) * 8)) * (f.h || 0.35); f.y = 1; u.sp = 0.6; u.phase += dt * 4; return true; }
+    if (f.k === 'spin') { o.rotation.y += dt * (f.spin || 12); u.sp = 0; return true; }
+    if (f.k === 'glitch') { const ph = Math.floor((f.T - f.t) * 7 + u.ox * 3) % 3; if (ph === 1) { P.x -= Math.sin(o.rotation.y) * u.v * dt * 1.6; P.z -= Math.cos(o.rotation.y) * u.v * dt * 1.6; E.collide(o); } o.rotation.z = ph === 2 ? 0.3 : 0; u.sp = ph === 1 ? 0.9 : 0; return true; }
+    if (f.k === 'stun' || f.k === 'root' || f.k === 'dance') { if (f.flip) { o.rotation.x = f.t > f.T - 0.45 ? Math.PI : 0; P.y = f.t > f.T - 0.45 ? 0.62 : 0; f.y = 1; } u.sp = f.k === 'stun' ? 0 : 0.9; u.phase += dt * (f.k === 'root' ? 16 : f.k === 'dance' ? 9 : 0); o.rotation.z = Math.sin(clock * (f.k === 'dance' ? 8 : 11) + u.ox * 7) * (f.k === 'dance' ? 0.3 : 0.14); if (f.k === 'dance') o.rotation.y += dt * 4; return true; }
+    let tx = f.at ? f.at.x + (f.ox || 0) : f.x, tz = f.at ? f.at.z + (f.oz || 0) : f.z, v = u.v * (f.v || 1.15);
+    if (f.k === 'flee') { const dx = P.x - f.x, dz = P.z - f.z, d = Math.hypot(dx, dz) || 1; tx = P.x + dx / d; tz = P.z + dz / d; v = u.v * (f.v || 1.6); }
+    if (f.k === 'spiral') { const dx = P.x - f.x, dz = P.z - f.z, d = Math.hypot(dx, dz) || 0.01, a = Math.atan2(dz, dx) + (f.dir || 1) * 1.1, r = Math.max(0, d - 0.45); tx = f.x + Math.cos(a) * r; tz = f.z + Math.sin(a) * r; v = u.v * (f.v || 2.2); o.rotation.z = Math.sin(clock * 10 + u.ox * 5) * 0.2; }
+    if (f.k === 'panic') { if (f.cx == null) { f.cx = P.x; f.cz = P.z; f.a = Math.random() * 6.28; } f.a += dt * 4; tx = f.cx + Math.cos(f.a) * 0.55; tz = f.cz + Math.sin(f.a) * 0.55; v = u.v * 2.2; }
+    if (f.k === 'lure' && f.dance) o.rotation.z = Math.sin(clock * 8 + u.ox * 7) * 0.25;
+    if (f.k === 'daze') { if (f.wx == null || Math.hypot(f.wx - P.x, f.wz - P.z) < 0.15) { f.wx = P.x + rnd(-1.4, 1.4); f.wz = P.z + rnd(-1.4, 1.4); } tx = f.wx; tz = f.wz; v = u.v * 0.55; o.rotation.z = Math.sin(clock * 6 + u.ox * 5) * 0.1; }
+    const dx = tx - P.x, dz = tz - P.z, d = Math.hypot(dx, dz); if (d > 0.05) { const st = Math.min(d, v * dt); P.x += dx / d * st; P.z += dz / d * st; turnTo(o, Math.atan2(dx, dz), dt * 4); }
+    u.sp = 0.55 + v * 0.3; u.phase += dt * 5.5 * u.sp; E.collide(o); return true; }
+  // one zombie, gone (a skin weapon's own hit: the shards of an ice statue, an acid puddle): flung, and counted
+  function zap(o, how = 'rocket', pow = 0.8) { const i = Z.indexOf(o); if (i < 0) return false; Z.splice(i, 1); fling(o, o.position.x + rnd(-0.2, 0.2), o.position.z + rnd(-0.2, 0.2), pow); on.kill(o, how, null); return true; }
   // a rocket (or a chunk a giant threw, or a giant falling: how says which): everyone within r is thrown. Returns how many
   // zombies and people were caught in it
   function blast(x, z, r, pow = 1, how = 'rocket', zOnly = false) { let nz = 0, nc = 0; const r2 = r * r, hit = (P) => { const dx = P.x - x, dz = P.z - z; return dx * dx + dz * dz <= r2; };
@@ -342,6 +374,6 @@ export function createHorde(E) { // E: { scene, fx, popup, collide(o), craft(), 
   function count(x, z, r, list = Z) { let n = 0; for (const o of list) if (Math.hypot(o.position.x - x, o.position.z - z) < r) n++; return n; }
   function eachDot(fn) { for (const o of C) fn(o.position, o.userData.st === 'turn' ? 3 : 1); for (const o of Z) fn(o.position, o.userData.spit ? 2 : 0); }
 
-  return { tune: TUNE, setTown, spawn, wave, update, sync, clear, blast, densest, nearestZombie, count, eachDot, crowd, Z, C, B, D, blobs, giants: GI, addGiant, hurtGiant, giantGrab, handsOf,
+  return { tune: TUNE, setTown, spawn, wave, update, sync, clear, blast, setStatus, endStatus, zap, densest, nearestZombie, count, eachDot, crowd, Z, C, B, D, blobs, giants: GI, addGiant, hurtGiant, giantGrab, handsOf,
     get zombies() { return Z.length + turning; }, get civs() { return civLive; }, get turning() { return turning; }, get fields() { return { zF, cF }; }, get hordes() { return H; } };
 }

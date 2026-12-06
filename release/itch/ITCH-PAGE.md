@@ -1,6 +1,6 @@
 # Tornado Time! — itch.io page kit
 
-Everything needed to set up https://devs66.itch.io/ for the game. Current version: **1.50.2**. Upload `release/tornado-time-web-v1.50.2.zip` as an **HTML** project. Each version gets its own zip (`-vX.Y`), so older builds stay in `release/` to fall back to. All the images below are in `release/itch/tornado-time/`.
+Everything needed to set up https://devs66.itch.io/ for the game. Current version: **1.51.0**. Upload `release/tornado-time-web-v1.51.0.zip` as an **HTML** project. Each version gets its own zip (`-vX.Y`), so older builds stay in `release/` to fall back to. All the images below are in `release/itch/tornado-time/`.
 
 The game used to be called Dead City: Tornado Alley. From 1.28.0 it is **Tornado Time!**, with Kaiju Madness as its bonus game. Older zips keep their old `survive-dead-city-web` names.
 
@@ -15,7 +15,7 @@ The game used to be called Dead City: Tornado Alley. From 1.28.0 it is **Tornado
 | Short description / tagline | You are the tornado. Wreck six towns, swallow rival twisters, zap UFOs and blow up everything worth blowing up. |
 | Classification | Game |
 | Kind of project | **HTML** |
-| Uploads | `tornado-time-web-v1.50.2.zip` (about 40 MB, mostly the eleven songs). On an update, upload the new zip and delete or hide the old upload. Tick **This file will be played in the browser**. |
+| Uploads | `tornado-time-web-v1.51.0.zip` (about 40 MB, mostly the eleven songs). On an update, upload the new zip and delete or hide the old upload. Tick **This file will be played in the browser**. |
 | Embed options | Viewport **Click to launch in fullscreen**, or embed 480 × 854 (phone portrait) / 960 × 640 (desktop). Tick **Mobile friendly** and **Fullscreen button**. Orientation: Portrait for phones. |
 | Frame options | Leave SharedArrayBuffer off. No special headers needed. |
 | Pricing | Free (or "No payments"). |
@@ -123,6 +123,7 @@ Small browser games built fast, tested on a phone, and tuned by playing. Tornado
 
 ## Version history
 
+- **1.51.0** (2026-12-05): Zombie Air Raid: every aircraft skin's bombs and rockets now put on their own big, silly show where they land (all 56, Plain included). A giant pumpkin bursts out of a ring of vines, sharks leap out of a flooded street, a giant anvil bounces into a second WHAM, a doodled monster stomps, a coin pings from zombie to zombie, the Flushcopter's toilet rises and flushes, and so on. The old specials work exactly as before. Pause menu: EFFECTS BIG / MEDIUM / CALM turns down the screen shake, flashes and flying bits. ?skintest adds a skin picker and FORCE SPECIAL to the pause menu for trying any skin's weapons.
 - **1.50.2** (2026-12-05): Tornado Time!: the wind now grabs people and cars from much further out. They tumble in with arms and legs flailing, bounce and skid along the ground, slam into the buildings in their way (BONK! SPLAT! CRUNCH!) and get dragged round them, then the funnel takes them up. If the storm moves off they drop: people get up again, cars stay where they land.
 - **1.50.1** (2026-12-03): All four games: rounds now end arcade-style. Win and fireworks go up over the town with a big gold LEVEL BEATEN! and a fanfare; lose and the screen drains to black and white as a red LEVEL LOST! slams down. Zombie Air Raid: after a lost round the bomber flies home, glides in and rolls down the runway nose first (it used to go tail first), and the heli turns to face its pad before flying to it.
 - **1.50.0** (2026-11-30): Kaiju Madness: fights are rebuilt. When a rival reaches you the two of you lock on: tap to punch, swipe for a haymaker, or draw a move (a check mark is an uppercut you can juggle with taps, up-and-down is a smash, a circle is a spin). Double tap far away to break off, but it runs faster than you, leaps into your path, or grabs your tail, cape, wings or leg and hauls you back. Monsters are solid and have weight, and a rival grabs what your monster has. All games: on-screen prompts are small and low, under the action. Prize games: vehicle, storm and kaiju skins only come from the game and vehicle you just played, and 1 prize game in 3 also drops a zombie horde, a townsfolk outfit or a car skin.
