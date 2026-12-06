@@ -35,13 +35,15 @@ import { createCrowd } from '../crowd.js';
 import { frameGate, graphicsBtn } from '../lite.js';
 import { autoResolution, setBakedGlow, mergeParts } from '../perf.js';
 import { createPoiFx } from '../ally/poiFx.js';
+import { createUfoShows } from './shows.js';
+import { FXQ_NAMES, fxQuality } from '../air/skinFx.js';
 import { createFoes } from '../ally/foes.js';
 import { createPreviews } from '../livePreview.js';
 import { buildTown, POI } from './town.js';
 import { createArmy, ARMY_FIRST } from './army.js';
 import { makeShip, makeBeam, makeRay } from './models.js';
 import { endCard, endClear } from '../endFx.js';
-import { ufoSkin, craftPreview, craftSkinKey, craftSkinName, pauseCraftSkins, craftSkinButton, unlockCraftBonus, craftPrize, walkerPal } from '../craftSkins.js';
+import { ufoSkin, craftPreview, craftSkinKey, craftSkinName, pauseCraftSkins, craftSkinButton, unlockCraftBonus, craftPrize, walkerPal, dressWalker } from '../craftSkins.js';
 import { makeWalker, walkerTick, aimLight, WALK_Y } from './walker.js';
 import { hordeLook, hordeBody, airTownSkin } from '../hordeSkins.js'; // (airTownSkin: townsfolk leave off an outfit the hordes worn borrow)
 
@@ -67,7 +69,7 @@ const GLOW_MAX = 700, glows = (() => { const c = document.createElement('canvas'
 function syncGlows() { const a = glows.instanceMatrix.array, col = glows.instanceColor.array; let n = 0;
   for (const [list, r, g, b] of [[people, 0.35, 1, 0.18], [army.soldiers, 1, 0.42, 0.12]]) for (const c of list) { if (n >= GLOW_MAX) break; if (c.userData.far && c.userData.frz) continue; a[n * 16 + 12] = c.position.x; a[n * 16 + 14] = c.position.z; col[n * 3] = r; col[n * 3 + 1] = g; col[n * 3 + 2] = b; n++; }
   glows.count = n; glows.instanceMatrix.clearUpdateRanges(); glows.instanceMatrix.addUpdateRange(0, Math.max(1, n) * 16); glows.instanceMatrix.needsUpdate = true; glows.instanceColor.clearUpdateRanges(); glows.instanceColor.addUpdateRange(0, Math.max(1, n) * 3); glows.instanceColor.needsUpdate = true; }
-let shake = 0; const jolt = (v) => { shake = Math.max(shake, v); buzz(v); }; funInit('bu'); // camera shake (0..1), and the phone's buzz
+let shake = 0, punchK = 1; const jolt = (v) => { shake = Math.max(shake, v); buzz(v); }; funInit('bu'); // camera shake (0..1), and the phone's buzz
 let flashT = 0; const flashEl = document.createElement('div'); flashEl.style.cssText = 'position:fixed;inset:0;background:#dfeaff;opacity:0;pointer-events:none;z-index:5'; document.body.appendChild(flashEl);
 let hurtK = 0; const hurtEl = document.createElement('div'); hurtEl.style.cssText = 'position:fixed;inset:0;box-shadow:inset 0 0 60px 10px #ff2a2a;opacity:0;pointer-events:none;z-index:5'; document.body.appendChild(hurtEl); // the red edge when the ship is hit
 const twisters = createTwisters(scene); twisters.setFx(fx); // only its wreckage is used here: buildings breaking into real pieces of themselves
@@ -206,7 +208,7 @@ const reticle = (() => { const g = new THREE.Group(), c = document.createElement
 let boostRayT = 0, energy = E_MAX, boostT = 0, nukeT = 0, hitT = 0, hurtSfx = 0, dmgPop = 0, dmgPopT = 0, hits = 0, lowWarned = false, lowAt = -9, beepT = 0, rayCd = 0, beamHeld = false, beamOn = false, hoverT = 0, autoBeamT = 0, moveTo = null, lastGrab = -9, grabChain = 0;
 let blindT = 0, radarDown = false, radioDown = false, fireBoost = false, stink = false, bumpT = 0, autoT = 0, pend = null, botDrag = null;
 const hordeBodyNow = () => { const hs = hordeLook(); return hs ? hordeBody(hs) : null; }; // a graveyard zombie in one of the hordes worn (hordeSkins.js)
-function makePlayerShip() { if (ship.g) { scene.remove(ship.g); disposeTree(ship.g); } const root = new THREE.Group(); let body; if (WALK()) { body = makeWalker(walkerPal(craftSkinKey('walker'))); rays.setColors(null); beam.g.visible = true; } else { body = sk.dress(makeShip()); sk.beam(beam); rays.setColors(sk.rayColors()); body.scale.setScalar(SHIP_SCALE); beam.g.visible = true; } root.add(body); scene.add(root);
+function makePlayerShip() { if (ship.g) { scene.remove(ship.g); disposeTree(ship.g); } const root = new THREE.Group(); let body; if (WALK()) { body = dressWalker(makeWalker(walkerPal(craftSkinKey('walker'))), craftSkinKey('walker')); rays.setColors(null); beam.g.visible = true; } else { body = sk.dress(makeShip()); sk.beam(beam); rays.setColors(sk.rayColors()); body.scale.setScalar(SHIP_SCALE); beam.g.visible = true; } root.add(body); scene.add(root);
   Object.assign(ship, { g: root, body, x: 0, z: 0, y: shipY(), alive: true, fall: null, spin: 0, face: 0 }); ship.vel.set(0, 0, 0); ship.center.set(0, ship.y, 0); root.position.copy(ship.center); }
 const shipY = () => (WALK() ? WALK_Y : flyY());
 // ---------- a new skin mid-round (the pause menu's CHOOSE SKIN): the old saucer shoots off up into the sky and the new one
@@ -294,12 +296,12 @@ function goTo(x, z) { const b = T.lim; moveTo = outOf(V3(Math.max(-b.x, Math.min
 // how the saucer looks each frame: bobbing, leaning into its turns, lights racing round faster the quicker it goes, the pilot looking where it's going, and the shield
 const shieldCol = new THREE.Color(), GOLD = new THREE.Color(0xffd24a), LOWC = new THREE.Color(0xff3a2a), MIDC = new THREE.Color(0xffd24a), OKC = new THREE.Color(0x7dff3a), WHITE = new THREE.Color(0xffffff), DOMEC = new THREE.Color(0xd8ffb0);
 function walkerLook(dt) { const u = ship.body.userData, sp = Math.hypot(ship.vel.x, ship.vel.z); if (sp > 0.6) { let d = Math.atan2(ship.vel.x, ship.vel.z) - ship.face; d = Math.atan2(Math.sin(d), Math.cos(d)); ship.face += d * Math.min(1, dt * 4); }
-  reticle.visible = false; ship.g.position.set(ship.x, ship.y, ship.z); ship.g.rotation.set(0, 0, 0); u.ring.material.map.offset.x += dt * (0.4 + sp * 0.2); u.pods.rotation.y += dt;
+  reticle.visible = false; ship.g.position.set(ship.x, ship.y, ship.z); ship.g.rotation.set(0, 0, 0); u.ring.material.map.offset.x += dt * (0.4 + sp * 0.2); u.pods.rotation.y += dt; if (u.skinAnim) u.skinAnim(dt, played);
   const steps = walkerTick(ship.body, dt, ship.x, ship.z, ship.y, ship.vel.x, ship.vel.z, ship.face); aimLight(ship.body, WALK_REACH, ship.face, 1 + (u.catching || 0) * 1.4);
   u.domeK = Math.max(0, (u.domeK || 0) - dt * 3); const k = energy / E_MAX; hitT = Math.max(0, hitT - dt); u.shield.material.opacity = (0.06 + hitT * 1.4) * (k < 0.25 && Math.random() < 0.25 ? 0.2 : 1);
   if (state === 'play') for (const p of steps) { stats.steps = (stats.steps || 0) + 1; stomp(p); } }
 // a foot comes down: whatever building it lands on takes a hit (as the kaiju's do); dust and a thud
-function stomp(p) { fx.sparks(V3(p.x, 0.2, p.z), 5, { c: [0xb8a888, 0x8a7a68], speed: 2, up: 1.5, life: 0.5 }); if (toScreen(p).on) { sfx.stomp ? sfx.stomp(2) : sfx.pop(); jolt(0.06); }
+function stomp(p) { if (WALK()) shows.foot(p); fx.sparks(V3(p.x, 0.2, p.z), 5, { c: [0xb8a888, 0x8a7a68], speed: 2, up: 1.5, life: 0.5 }); if (toScreen(p).on) { sfx.stomp ? sfx.stomp(2) : sfx.pop(); jolt(0.06); }
   if (!T) return; const cols = T.cols, c = toCell(p.x, p.z, cols, T.rows); for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const l = bGrid.get((c.cy + j) * cols + c.cx + i); if (l) for (const x of l) { if (x.done) continue; const b = x.box; if (p.x > b.min.x - 0.7 && p.x < b.max.x + 0.7 && p.z > b.min.z - 0.7 && p.z < b.max.z + 0.7) { hitBuilding(x, p.clone().setY(Math.min(x.h, 1.5))); stats.stomps = (stats.stomps || 0) + 1; } } } }
 // the searchlight: anyone (or any car, or soldier) standing in it for WALK_HOLD seconds is beamed up
 const inLight = (q) => { const f = ship.face, dx = q.x - ship.x, dz = q.z - ship.z, along = dx * Math.sin(f) + dz * Math.cos(f), lat = Math.abs(dx * Math.cos(f) - dz * Math.sin(f)); return along > 0.4 && along < WALK_REACH + 0.6 && lat < 0.5 + along * 0.2; };
@@ -323,7 +325,7 @@ function shipLook(dt) { if (WALK()) { walkerLook(dt); return; } const g = ship.g
 
 // ---------- the tractor beam: hold BEAM and anyone under the ship floats up, spinning, into it ----------
 const lifted = [];
-function lift(c, kind) { if (kind !== 'car') crowdHit(1, 1); delete c.updateMatrixWorld; c.userData.frz = false; c.userData.panic = true; lifted.push({ c, kind, t: 0, spin: rnd(4, 8) * (Math.random() < 0.5 ? -1 : 1), s0: c.scale.x }); if (kind !== 'car' && Math.random() < 0.3) (popup(c.position, SHOUTS[(Math.random() * SHOUTS.length) | 0], '#ffffff'), sfx.scream()); }
+function lift(c, kind) { endFx(c); shows.capture(c); if (kind !== 'car') crowdHit(1, 1); delete c.updateMatrixWorld; c.userData.frz = false; c.userData.panic = true; lifted.push({ c, kind, t: 0, spin: rnd(4, 8) * (Math.random() < 0.5 ? -1 : 1), s0: c.scale.x }); if (kind !== 'car' && Math.random() < 0.3) (popup(c.position, SHOUTS[(Math.random() * SHOUTS.length) | 0], '#ffffff'), sfx.scream()); }
 function updateLifted(dt) { const top = ship.y - 0.45;
   for (let i = lifted.length - 1; i >= 0; i--) { const l = lifted[i], c = l.c, p = c.position; l.t += dt;
     if (!ship.alive || ship.fall) { p.y = Math.max(0, p.y - dt * 4); c.rotation.z *= 0.9; if (p.y <= 0) { lifted.splice(i, 1); c.rotation.set(0, c.rotation.y, 0); c.scale.setScalar(l.s0); if (l.kind === 'car') scene.remove(c); else { Object.assign(c.userData, { home: p.clone(), goal: null, stun: played + 1.5 }); (l.kind === 'soldier' ? army.soldiers : people).push(c); } } continue; } // the ship is going down: they drop back to the street
@@ -340,7 +342,7 @@ function aboard(l) { const c = l.c, kind = l.kind, at = ship.center.clone().setY
   award(kind === 'car' ? 150 : kind === 'soldier' ? 60 : kind === 'zombie' ? 80 : kind === 'convict' ? 90 : 30, at, label, true);
   popup(at, '+' + Math.round(gain) + '⚡' + (label ? ' ' + label : '') + (grabChain >= 2 ? '  x' + (grabChain + 1) : ''), grabChain >= 2 ? '#c8ff6a' : '#7dff3a');
   if (grabChain > 0 && grabChain % 5 === 0) { banner('👽 BEAM CHAIN x' + (grabChain + 1) + '!'); sfx.power(); }
-  ship.body.userData.domeK = 1; sfx.pickup(); fx.sparks(at, 6, { c: [0xffffff, 0x7dff3a], speed: 3, up: 3, life: 0.4 });
+  ship.body.userData.domeK = 1; shows.aboard(at); sfx.pickup(); fx.sparks(at, 6, { c: [0xffffff, 0x7dff3a], speed: 3, up: 3, life: 0.4 });
   if (kind === 'person') { c.rotation.set(0, 0, 0); c.scale.setScalar(0.25); poolP.push(c); } else if (kind === 'zombie') c.traverse((m) => { if (m.isMesh && m.material && m.material.vertexColors) m.geometry.dispose(); }); /* a zombie is never reused: free its own merged shapes (not the shared eyes and beams) */ // back in the pool: they come out of the next building to fall
   if (abd === L().abduct) { banner(pct() >= L().goal ? '👽 ENOUGH PEOPLE!' : '👽 ENOUGH PEOPLE! NOW WRECK THE TOWN'); sfx.wave(); } }
 
@@ -399,11 +401,11 @@ function nukeTick(dt) { for (const k of [0, 1]) { if (swN[k] >= 1 || swLv < 3 + 
 // a tap's shot at the picked level (the ray's own automatic shots stay plain)
 // a tap on a big target picks the gun it needs by itself (the smallest one that will do, if you have it ready)
 function autoGun(need) { if (sw + 1 >= need && (sw < 3 || swN[sw - 3] > 0)) return; for (let i = need - 1; i <= swLv; i++) if (i < 3 || swN[i - 3] > 0) { if (sw !== i) { sw = i; drawSw(); } return; } }
-function swShot(tgt, to) { if (sw >= 3) { const k = sw - 3; if (swN[k] > 0) { swN[k]--; nukeCd[k] = SW.nukeCd; if (tgt.kind === 'poi' && !pois[tgt.k].done) wreckPoi(tgt.k); /* (a nuke takes a big target out in one go) */ goNuke(to, k ? NUKE_R : SW.miniR); stats.nukes = (stats.nukes || 0) + 1; } sw = Math.min(swLv, 2); drawSw(); return; }
+function swShot(tgt, to) { if (sw >= 3) { const k = sw - 3; if (swN[k] > 0) { swN[k]--; nukeCd[k] = SW.nukeCd; if (tgt.kind === 'poi' && !pois[tgt.k].done) wreckPoi(tgt.k); /* (a nuke takes a big target out in one go) */ goNuke(to, k ? NUKE_R : SW.miniR); shows.nuke(spotNear(to), k === 1); stats.nukes = (stats.nukes || 0) + 1; } sw = Math.min(swLv, 2); drawSw(); return; }
   if (sw >= 1) { fx.glow(to, 3.2, 0xffffff, 0.5, 0.6); tgt.hit(); } /* the heavy ray: twice the damage */
   if (sw === 2) { let n = 0; for (const x of buildings) { if (n >= 2) break; if (x.done || x.pos.distanceTo(to) > 6 || x.pos.distanceTo(to) < 0.5) continue; const at = x.pos.clone().setY(Math.min(x.h * 0.6, 2.5)); rays.fire(eyePos(), at); hitBuilding(x, at); hitBuilding(x, at); n++; } } }
 function fireAt(tgt, o = {}) { if (tgt.ok && !tgt.ok()) return false; if (!o.auto && tgt.kind === 'poi') autoGun(poiNeed(tgt.k)); shotLv = o.auto ? 0 : sw; /* (the gun this shot is: a big target needs one of its E level) */ /* already gone (a waiting shot drops it) */ if (!o.auto) { if (rayCd > 0 || !inReach(tgt)) return false; rayCd = RAY_CD; stats.shots = (stats.shots || 0) + 1; } else stats.auto = (stats.auto || 0) + 1;
-  const from = eyePos(), to = tgt.pos.clone(); rays.fire(from, to); (WALK() || sk.hit(to));
+  const from = eyePos(), to = tgt.pos.clone(); rays.fire(from, to); (WALK() || sk.hit(to)); shows.shot(spotNear(to), !!o.auto, AIR_K.has(tgt.kind) || to.y > 4.5, to);
   // where every ray lands (taps and automatic shots alike)
   fx.flash(to, o.auto ? 0.6 : 0.9, 0xff9af0); fx.sparks(to, o.auto ? 7 : 12, { c: [0xffffff, 0xff5ae0], speed: 6, up: 4, life: 0.45 }); fx.glow(to, o.auto ? 1.4 : 2, 0xff3ad0, 0.4, 0.7);
   if (o.auto) sfx.rayLite(); else { sfx.ray(); sfx.zap(); jolt(0.08); /* (every shot has its laser sound: a pew for each automatic one) */ ship.vel.addScaledVector(V3(ship.x - to.x, 0, ship.z - to.z).normalize(), 0.6); } // a little kick back
@@ -705,7 +707,7 @@ const fsMode = initFullscreen(() => state === 'play' || state === 'outro'); // f
 const hudCache = {}; const setT = (id, v) => { v = String(v); if (hudCache[id] !== v) { hudCache[id] = v; $(id).textContent = v; } };
 const setC = (id, cls, on) => { const k = id + '.' + cls; if (hudCache[k] !== on) { hudCache[k] = on; $(id).classList.toggle(cls, on); } };
 function start() { endClear(); clearSwaps(); if (MODE === 'streak') level = streakLevel(LEVELS.length); if (MODE === 'endless') { level = LEVELS.length; waves.reset(); arriveT = 12; } rebuilder.clear(); RK = roundK('bu'); boss = null; bossBeat = false; mini = null; miniBeat = miniMet = false; shove.t = 0; bossBar(null); comboHud(1, 0); clearMeteors(); events.reset(); firstSong('bu', 'music/beam-beam-baby.mp3'); /* (the first round ever opens on Beam Beam Baby) */
-  fsMode.play(); coachClear(); if (!noSave) saveLast('bu', level); crowd.clear(); unlockAudio(); roundId++; timers.length = 0; sk.clear(); /* (last round's baby twisters, freed while the twisters module still has them) */
+  fsMode.play(); coachClear(); if (!noSave) saveLast('bu', level); crowd.clear(); unlockAudio(); roundId++; timers.length = 0; sk.clear(); shows.clear(); /* (last round's baby twisters, freed while the twisters module still has them) */
   buildWorld(); makePlayerShip(); setupPoiHud();
   score = 0; chain = 0; lastHit = -9; tLeft = Math.round(L().time * RK.time); played = 0; abd = 0; stats = {}; sw = swLv = swNext = 0; power = SW.start * SW.at[0] * L().abduct; swN = [0, 0]; nukeCd[0] = nukeCd[1] = 0; drawSw(); swCheck(); energy = E_MAX; /* (the E badge and bar start from this round's level, not the last one's) */ boostT = nukeT = hitT = hurtK = 0; hits = 0; lowWarned = false; rayCd = 0; moveTo = null; lastGrab = -9; grabChain = 0; dmgPop = 0; dmgPopT = hurtSfx = lowAt = -9; outro = null; beamCoach = false;
   blindT = 0; radarDown = radioDown = fireBoost = stink = false; beamHeld = false; hoverT = autoBeamT = 0; beamPress = mouseShip = botDrag = null; bumpT = autoT = 0; pend = null; warnT = -9; setWarn(null); curCard = null; cardUp = false; cardShutAt = -99; holdN = 0;
@@ -726,7 +728,7 @@ function finish(kind, why) { if (state !== 'play') return; state = 'outro'; outr
     fx.sparks(ship.center, 30, { c: [0xffffff, 0x7dff3a], speed: 9, up: 3, life: 0.6 }); fx.explode(ship.center.clone(), 0.9); jolt(0.7); flashT = 0.25; ship.body.userData.shield.visible = false; } // the shield bursts, and down it goes
   else banner("⏰ TIME'S UP!");
   if (MODE === 'endless') { if (kind !== 'win') sfx.over(); } else endCard(kind === 'win'); } /* LEVEL BEATEN! or LEVEL LOST! (with their own sounds) */
-function outroTick(dt) { const o = outro; o.t += dt; runTimers(dt); army.update(dt); updateLifted(dt); const g = ship.g; reticle.visible = false; setT('taScore', score); beam.update(dt, Math.max(0.5, ship.y - 0.34), GRAB_R, false); for (let i = blasts.length - 1; i >= 0; i--) if (!blasts[i].update(dt)) blasts.splice(i, 1);
+function outroTick(dt) { const o = outro; o.t += dt; runTimers(dt); shows.tick(dt); army.update(dt); updateLifted(dt); const g = ship.g; reticle.visible = false; setT('taScore', score); beam.update(dt, Math.max(0.5, ship.y - 0.34), GRAB_R, false); for (let i = blasts.length - 1; i >= 0; i--) if (!blasts[i].update(dt)) blasts.splice(i, 1);
   if (o.kind === 'crash') { (WALK() || sk.tick(dt, ship)); const f = ship.fall; if (f && !f.down) { f.t += dt; f.vy += 9 * dt; ship.x += Math.sin(f.head) * f.sp * dt; ship.z += Math.cos(f.head) * f.sp * dt; ship.y -= f.vy * dt; g.position.set(ship.x, ship.y, ship.z); g.rotation.set(Math.sin(f.t * 9) * 0.6, g.rotation.y + dt * 9, Math.cos(f.t * 7) * 0.6);
       f.sm -= dt; if (f.sm <= 0) { f.sm = 0.03; fx.puff('flame', g.position, 0.9); fx.puff('smoke', g.position, 1.1); if (Math.random() < 0.4) fx.sparks(g.position, 3, { speed: 3, up: 1, life: 0.5 }); }
       if (ship.y <= 0.6) { f.down = true; const at = V3(ship.x, 0, ship.z); fx.explode(at.clone().setY(0.8), 2.6); fx.scorch(at, 2.6, 30); fx.shock(at, 7, 0x7dff3a, 0.6); jolt(1); flashT = 0.4; sfx.boom(); after(0.2, () => sfx.blast());
@@ -790,6 +792,7 @@ $('taPause').addEventListener('click', togglePause); $('taResume').addEventListe
 { const rb = $('taRestart'); let armT = 0; const reset = () => { armT = 0; rb.textContent = '↺ RESTART LEVEL'; rb.classList.remove('armed'); };
   rb.addEventListener('click', () => { if (!armT || performance.now() - armT > 3000) { armT = performance.now(); rb.textContent = '↺ SURE? TAP AGAIN TO RESTART'; rb.classList.add('armed'); setTimeout(() => { if (armT && performance.now() - armT >= 2900) reset(); }, 3000); return; }
     reset(); $('taPaused').classList.add('hidden'); playNow(); }); }
+{ const b = document.createElement('button'); b.className = 'ghost'; const show = () => { b.textContent = '✨ EFFECTS: ' + FXQ_NAMES[fxQuality()]; }; show(); b.addEventListener('click', () => { fxQuality((fxQuality() + 1) % FXQ_NAMES.length); show(); sfx.click && sfx.click(); }); $('taRestart').after(b); } /* (the skin shows' shake, flashes and bits: the same switch as Zombie Air Raid's) */
 // the saucer on the start screen: live, hovering and turning, its beam on (livePreview.js)
 const pv = createPreviews({ perFrame: 1, cam: [0, 2.1, 6.4], look: [0, -0.35, 0], fov: 34 });
 const onDouble = (el, fn) => { let t0 = 0; el.addEventListener('click', () => { const t = performance.now(); if (t - t0 < 380) { t0 = 0; fn(); } else t0 = t; }); };
@@ -809,6 +812,34 @@ drawShipPv();
 addEventListener('pageshow', (e) => { if (!e.persisted) return; drawShipPv(); if (state !== 'play' && ship.g) makePlayerShip(); });
 
 // the saucer skin's looks, followers and quirks (craftSkins.js). With no skin worn, every call does nothing
+// ---------- the skin shows (shows.js, skinShows.js): what each saucer and walker skin's death ray does where it lands ----------
+// the townsfolk, as the show kit sees them (it was made for Zombie Air Raid's horde): the holds a show puts on them
+const AIR_K = new Set(['jet', 'gunship', 'missile', 'shell']);
+const townFx = { get Z() { return people; }, count: (x, z, r) => { let n = 0; for (const c of people) if (Math.hypot(c.position.x - x, c.position.z - z) < r) n++; return n; },
+  setStatus(o, k, secs, d) { const u = o.userData; if (!u || u.wb > 0 || u.stun > played) return false; if (u.fx && u.fx.k === k && u.fx.t >= secs) return false; /* (only a longer one replaces it) */
+    if (u.fx) endFx(o); if (u.ox == null) u.ox = Math.random(); if (u.frz) { u.frz = false; delete o.updateMatrixWorld; } u.fx = Object.assign({ k, t: secs, T: secs }, d || {}); u.goal = null; return true; },
+  endStatus: (o) => endFx(o), zap: () => false }; /* (the shows never take anyone: the ray and the nukes do the damage, as before) */
+function endFx(c) { const u = c.userData, f = u && u.fx; if (!f) return; u.fx = null; c.rotation.x = 0; c.rotation.z = 0; if (f.y) c.position.y = 0; }
+// one frame of a hold (false: it is over, or it is one they carry on as usual under)
+function stepFx(c, u, f, dt) { const P = c.position; f.t -= dt; if (f.t <= 0) { endFx(c); return false; } const w = Math.sin(played * 9 + u.ox * 7);
+  if (f.k === 'freeze') { animateWalk(c, dt, 0); return true; }
+  if (f.k === 'spin') { c.rotation.y += dt * (f.spin || 12); animateWalk(c, dt, 0); return true; }
+  if (f.k === 'float') { P.y = Math.sin((1 - f.t / f.T) * Math.PI) * (f.h || 0.6); f.y = 1; c.rotation.z = Math.sin(played * 3 + u.ox * 5) * 0.45; animateWalk(c, dt, 0.4); return true; }
+  if (f.k === 'push') { P.x += f.vx * dt; P.z += f.vz * dt; const dk = Math.max(0, 1 - dt * (f.drag || 3)); f.vx *= dk; f.vz *= dk; if (f.spin) c.rotation.y += dt * f.spin; if (f.hop) { P.y = Math.abs(Math.sin((f.T - f.t) * 9)) * f.hop * f.t / f.T; f.y = 1; } c.rotation.z = w * 0.2; animateWalk(c, dt, 0.3); collidePerson(c); return true; }
+  if (f.k === 'hop') { P.y = Math.abs(Math.sin((f.T - f.t) * 8)) * (f.h || 0.35); f.y = 1; animateWalk(c, dt, 0.8); return true; }
+  if (f.k === 'glitch') { const ph = Math.floor((f.T - f.t) * 7 + u.ox * 3) % 3; if (ph === 1) { P.x -= Math.sin(c.rotation.y) * dt * 1.6; P.z -= Math.cos(c.rotation.y) * dt * 1.6; collidePerson(c); } c.rotation.z = ph === 2 ? 0.3 : 0; animateWalk(c, dt, ph === 1 ? 1 : 0); return true; }
+  if (f.k === 'stun' || f.k === 'root' || f.k === 'dance') { if (f.flip) { const k = Math.min(1, (f.T - f.t) / 0.2) * Math.min(1, f.t / 0.3); c.rotation.x = -1.45 * k; P.y = 0.08 * k; f.y = 1; } else c.rotation.z = w * (f.k === 'dance' ? 0.3 : 0.14);
+    if (f.k === 'dance') c.rotation.y += dt * 4; animateWalk(c, dt, f.k === 'stun' ? 0 : f.k === 'root' ? 1.6 : 0.9); return true; } /* (root: legs going, stuck to the spot) */
+  let tx = f.x, tz = f.z, v = 1.2 * (f.v || 1.15);
+  if (f.k === 'flee') { const dx = P.x - f.x, dz = P.z - f.z, d = Math.hypot(dx, dz) || 1; tx = P.x + dx / d; tz = P.z + dz / d; v = 1.2 * (f.v || 1.6); }
+  else if (f.k === 'spiral') { const dx = P.x - f.x, dz = P.z - f.z, d = Math.hypot(dx, dz) || 0.01, a = Math.atan2(dz, dx) + 1.1, r = Math.max(0, d - 0.45); tx = f.x + Math.cos(a) * r; tz = f.z + Math.sin(a) * r; v = 1.2 * (f.v || 2.2); c.rotation.z = w * 0.2; }
+  else if (f.k !== 'lure') return false;
+  const dx = tx - P.x, dz = tz - P.z, d = Math.hypot(dx, dz); if (d > (f.k === 'lure' ? 0.6 : 0.05)) { const st = Math.min(d, v * dt); P.x += dx / d * st; P.z += dz / d * st; c.rotation.y = Math.atan2(dx, dz); animateWalk(c, dt, 0.5 + v * 0.4); collidePerson(c); } else animateWalk(c, dt, 0); return true; }
+// open street: not in a building, inside the town
+const openAt = (x, z) => !!T && Math.abs(x) < T.lim.x + 0.5 && Math.abs(z) < T.lim.z + 0.5 && !blockerAt(x, z, 0.25);
+// where a show plays for a ray that hit at `to`: there, or the street just in front of the building it hit (toward the ship)
+function spotNear(to) { if (openAt(to.x, to.z)) return to; const dx = ship.x - to.x, dz = ship.z - to.z, d = Math.hypot(dx, dz) || 1; for (let s = 0.5; s < 7; s += 0.5) { const x = to.x + dx / d * s, z = to.z + dz / d * s; if (openAt(x, z)) return V3(x, 0, z); } return to; }
+const shows = createUfoShows({ scene, fx, sfx, popup, jolt, cam, horde: townFx, punch: (k) => { punchK = Math.min(punchK, 1 - Math.min(0.2, k)); }, craft: () => ({ pos: { x: ship.x, z: ship.z }, head: ship.face || 0 }), ground: openAt, walker: WALK, key: () => craftSkinKey(craftKind) });
 const sk = ufoSkin({ scene, fx, twisters, popup, sfx, jolt, people: () => people, buildings: () => buildings, army, addPerson, collide: collidePerson, played: () => played, beamOn: () => beamOn, lim: () => (T ? T.lim : null) });
 // ---------- update ----------
 function update(dt) {
@@ -817,7 +848,7 @@ function update(dt) {
   if (cardUp && !coachBusy()) { cardUp = false; curCard = null; cardShutAt = played; } /* a first-time card has just been closed */
   coachBU(); if (played > 30) tip('bu_map', '🗺️ Tap the minimap to fly across town. Green dots are people.');
   /* the beam comes down by itself once people have stayed in the circle under the saucer for a second, and stays on while there are people about */ { let near = false; if (ship.alive && state === 'play') for (const c of people) if (Math.hypot(c.position.x - ship.x, c.position.z - ship.z) < PULL_R * 0.8) { near = true; break; } if (!near && ship.alive && state === 'play') for (const d of drivers) if (Math.hypot(d.g.position.x - ship.x, d.g.position.z - ship.z) < PULL_R * 0.8) { near = true; break; } /* (a car counts too) */ if (!near && ship.alive && state === 'play') { const q = army.minis.beamSpot(); if (q && Math.hypot(q.x - ship.x, q.z - ship.z) < PULL_R * 0.8) near = true; } /* (and the General's) */ hoverT = near ? hoverT + dt : 0; autoBeamT = hoverT >= AUTO_BEAM ? 0.45 : Math.max(0, autoBeamT - dt); }
-  beamOn = (beamHeld || autoBeamT > 0) && ship.alive; if (WALK() && ship.alive) walkerBeam(dt); if (swapIn > 0) { ship.vel.set(0, 0, 0); ship.center.set(ship.x, ship.y, ship.z); } else fly(dt); shoveTick(dt); shipLook(dt); (WALK() || sk.tick(dt, ship)); swapTick(dt); /* (while the new skin swoops in, it isn't steered) */
+  beamOn = (beamHeld || autoBeamT > 0) && ship.alive; if (WALK() && ship.alive) walkerBeam(dt); if (swapIn > 0) { ship.vel.set(0, 0, 0); ship.center.set(ship.x, ship.y, ship.z); } else fly(dt); shoveTick(dt); shipLook(dt); (WALK() || sk.tick(dt, ship)); shows.tick(dt); swapTick(dt); /* (while the new skin swoops in, it isn't steered) */
   boostT -= dt; nukeT = Math.max(0, nukeT - dt); blindT = Math.max(0, blindT - dt); rayCd -= dt;
   /* (flying costs nothing now: power, the E bar, is the only health) */
   const sx = ship.x, sz = ship.z, bl = ship.y - 0.42 * SHIP_SCALE; beam.g.position.set(sx, bl, sz); beam.update(dt, bl, GRAB_R, beamOn);
@@ -833,8 +864,9 @@ function update(dt) {
     if (u.frz && d <= 34) { u.frz = false; delete c.updateMatrixWorld; }
     if (beamOn && d < GRAB_R && lifted.length < LIFT_MAX) { people.splice(i, 1); lift(c, u.kind || 'person'); continue; }
     if (u.wb > 0) { u.panic = true; c.rotation.y = Math.atan2(-dx, -dz); c.position.y = Math.min(0.5, u.wb * 0.15); animateWalk(c, dt, 0); continue; } /* caught in the walker's searchlight: frozen to the spot, lifting a little off the ground */
-    if (u.stun > played) { animateWalk(c, dt, 0); continue; } // knocked flat (a blast, a flood): they can't run
+    if (u.stun > played) { if (u.fx && (u.fx.t -= dt) <= 0) endFx(c); animateWalk(c, dt, 0); continue; } /* (a show's hold runs out meanwhile) */ // knocked flat (a blast, a flood): they can't run
     if (beamOn && d < PULL_R) { const k = 1 - d / PULL_R, sp = (2.3 + 2.4 * k) * dt; c.position.x -= dx / d * sp; c.position.z -= dz / d * sp; c.rotation.y = Math.atan2(dx, dz); u.panic = true; animateWalk(c, dt, 1.4); collidePerson(c); u.goal = null; if (Math.random() < dt * 0.25) (popup(c.position, SHOUTS[(Math.random() * SHOUTS.length) | 0], '#ffffff'), sfx.scream()); continue; } // dragged in, legs going, arms up
+    if (u.fx && stepFx(c, u, u.fx, dt)) continue; /* a skin show has them for a moment: frozen, dizzy, dancing, floating, lured... */
     if (d < PANIC_R * (WALK() ? 1 : sk.panic) && !u.zombie && !(!WALK() && sk.lured(c, d))) { const sp = (stink ? 0.5 : 1.7) * dt, x0 = c.position.x, z0 = c.position.z; c.position.x += dx / d * sp; c.position.z += dz / d * sp; c.rotation.y = Math.atan2(dx, dz); u.panic = !stink; collidePerson(c); /* a wall in the way: run along it instead of running on the spot */ if (Math.hypot(c.position.x - x0, c.position.z - z0) < sp * 0.4) { const sd = u.side || (u.side = Math.random() < 0.5 ? 1 : -1); c.position.x = x0 - dz / d * sp * sd; c.position.z = z0 + dx / d * sp * sd; c.rotation.y = Math.atan2(-dz * sd, dx * sd); collidePerson(c); if (Math.hypot(c.position.x - x0, c.position.z - z0) < sp * 0.4) u.side = -sd; } if (Math.hypot(c.position.x - x0, c.position.z - z0) > sp * 0.25) animateWalk(c, dt, stink ? 0.6 : 1.3); u.goal = null; if (u.panic && Math.random() < dt * 0.04) (popup(c.position, SHOUTS[(Math.random() * SHOUTS.length) | 0], '#ffffff'), sfx.scream()); continue; }
     if ((u.zombie || (!WALK() && sk.lured(c, d))) && d < 14) { const sp = 0.7 * dt; c.position.x -= dx / d * sp; c.position.z -= dz / d * sp; c.rotation.y = Math.atan2(-dx, -dz); animateWalk(c, dt, 0.8); collidePerson(c); continue; } // the dead shamble toward the light
     if (d > 34) { if (!u.frz) { u.frz = true; c.updateMatrixWorld(true); c.updateMatrixWorld = noop; } continue; } // out of sight: hold still, matrices frozen
@@ -891,7 +923,7 @@ function frame(now) {
 }
 // camera: angled top-down, following the saucer (a little ahead of it), centred between the ship and the spot under it
 function placeCam(dt) {
-  const a = innerWidth / innerHeight, half = (a < 1 ? 10.5 / a * 0.8 : 11.5) * zoom; // a phone sees a little closer (its screen is narrow), a computer a little wider
+  const a = innerWidth / innerHeight, half = (a < 1 ? 10.5 / a * 0.8 : 11.5) * zoom * punchK; punchK += (1 - punchK) * Math.min(1, dt * 3); // a phone sees a little closer (its screen is narrow), a computer a little wider
   const lift = innerHeight < 520 && a > 1 ? hudH / innerHeight * half : 0; /* a phone held sideways: the top bar is a quarter of the screen, so the view centres on the space under it (and the saucer sits clear of the arrows along its edge) */
   cam.left = -half * a; cam.right = half * a; cam.top = half + lift; cam.bottom = -half + lift; cam.updateProjectionMatrix();
   camTarget.lerp(tmp.set(ship.x + ship.vel.x * 0.35, Math.min(ship.y, 9) * 0.5, ship.z + ship.vel.z * 0.35), Math.min(1, dt * 3)); cam.position.copy(camTarget).addScaledVector(isoDir, CAM_D); cam.lookAt(camTarget);
@@ -910,7 +942,7 @@ if (params.has('quick')) { level = quickLevel('bu'); if (devLevel >= 1 && devLev
 else if (MODE === 'daily') { level = dailyLevel(unlocked()); drawLevels(); start(); } else if (MODE === 'streak' || MODE === 'endless') start(); /* a daily challenge or a town streak: straight in */
 else { buildWorld(); makePlayerShip(); setupPoiHud(); for (const k of poiOrder) pois[k].arrow.style.display = 'none'; }
 requestAnimationFrame(frame); requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove('booting'))); // the start screen is ready now
-window.__bu = { startMini, miniDown, get mini() { return mini; }, get shipObj() { return ship; }, set beam(v) { beamHeld = !!v; }, get beamOn() { return beamOn; }, get halfDone() { return halfDone(); }, waves, rebuilder, crumble, get people() { return people; }, get buildings() { return buildings; }, hurtShip: (d) => hurt(d, 'test', ship.center), startBoss, get boss() { return boss; }, get RK() { return RK; }, events, army, stomp: (p) => stomp(p), get sw() { return [sw, swLv, swN.slice(), swNext, abd, L().abduct]; }, start, finish, tapAt, fireAt, zapKey, sim, L, LEVELS, wreckPoi, hitPoi, hitBuilding, crumble, blast, hurt, setZoom, THREE, renderer, scene, cam, army, crowd, fx, toScreen, foes, goTo, blockerAt, bldAhead, onShip, shipPx, answerCard, BLD, flyY,
+window.__bu = { shows, set energy(v) { energy = v; }, set tLeft(v) { tLeft = v; }, setSw(v) { if (v > 0) power = Math.max(power, SW.at[Math.min(v, 4) - 1] * L().abduct + 1); swCheck(); sw = Math.min(v, swLv); swN[0] = swN[1] = 3; drawSw(); }, /* (the test pages: keep the ship up, the clock going, a nuke ready) */ startMini, miniDown, get mini() { return mini; }, get shipObj() { return ship; }, set beam(v) { beamHeld = !!v; }, get beamOn() { return beamOn; }, get halfDone() { return halfDone(); }, waves, rebuilder, crumble, get people() { return people; }, get buildings() { return buildings; }, hurtShip: (d) => hurt(d, 'test', ship.center), startBoss, get boss() { return boss; }, get RK() { return RK; }, events, army, stomp: (p) => stomp(p), get sw() { return [sw, swLv, swN.slice(), swNext, abd, L().abduct]; }, start, finish, tapAt, fireAt, zapKey, sim, L, LEVELS, wreckPoi, hitPoi, hitBuilding, crumble, blast, hurt, setZoom, THREE, renderer, scene, cam, army, crowd, fx, toScreen, foes, goTo, blockerAt, bldAhead, onShip, shipPx, answerCard, BLD, flyY,
   get card() { return curCard; }, get beamPress() { return beamPress; }, get warnB() { return warnB; }, get bumpT() { return bumpT; }, get pend() { return pend; }, get bAt() { return bAt; }, drag(d) { botDrag = d ? { x: d.x, z: d.z } : null; },
   get state() { return state; }, get level() { return level; }, set level(v) { level = v; }, get ship() { return ship; }, get energy() { return energy; }, set energy(v) { energy = v; }, get abd() { return abd; }, set abd(v) { abd = v; },
   get beamOn() { return beamOn; }, set beam(v) { beamHeld = !!v; }, get moveTo() { return moveTo; }, set moveTo(v) { moveTo = v; }, get tLeft() { return tLeft; }, set tLeft(v) { tLeft = v; }, get score() { return score; }, get stats() { return stats; },

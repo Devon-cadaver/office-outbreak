@@ -42,6 +42,7 @@ import { makeBomber, makeHeli, makeAirfield, makeRocket, makeCanister, setPods, 
 import { craftSmoke } from '../craftSkins.js';
 import { endCard, endClear } from '../endFx.js';
 import { createSkinFx, FXQ_NAMES, fxQuality } from './skinFx.js';
+import { SHOWS } from './skinShows.js';
 import { CRAFT_SKINS } from '../craftSkinData.js';
 import { airSkin, craftPreview, craftSkinKey, craftSkinName, pauseCraftSkins, craftSkinButton, unlockCraftBonus, disposeCraft, craftPrize } from '../craftSkins.js';
 import { airTownSkin, setHordeRound, hordeMix } from '../hordeSkins.js';
@@ -326,7 +327,7 @@ function hitThings(x, z, how) { const rocket = how === 'rocket';
   if (city.knock(x, z, 1.4, 0, 0)) freeKnocked(); }
 
 // the craft skin's looks, trail and quirks (craftSkins.js). With no skin worn, every call does nothing
-const skinFx = createSkinFx({ scene, fx, horde, popup, sfx, jolt, hitThings, cam, punch: (k) => { punchK = Math.min(punchK, 1 - Math.min(0.2, k)); }, craft: () => craft, ground: (x, z) => Math.abs(x) < hx - 0.5 && Math.abs(z) < hz - 0.5 && !blockerAt(x, z, 0, 0.25) }); /* each skin's bigger, sillier show where its bombs and rockets land */
+const skinFx = createSkinFx({ shows: SHOWS, scene, fx, horde, popup, sfx, jolt, hitThings, cam, punch: (k) => { punchK = Math.min(punchK, 1 - Math.min(0.2, k)); }, craft: () => craft, ground: (x, z) => Math.abs(x) < hx - 0.5 && Math.abs(z) < hz - 0.5 && !blockerAt(x, z, 0, 0.25) }); /* each skin's bigger, sillier show where its bombs and rockets land */
 const sk = airSkin({ scene, fx, horde, twisters, popup, sfx, jolt, hitThings, rocketR: ROCKET_R, skinFx });
 // ---------- weapons ----------
 const cans = [], rockets = [], arBlasts = []; let drops = 0, shots = 0;

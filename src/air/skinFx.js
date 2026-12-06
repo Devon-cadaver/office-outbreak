@@ -17,7 +17,6 @@ import * as THREE from 'three';
 import { STORM_ITEMS as I } from '../tornado.js';
 import { skinCanister, skinRocket } from '../craftSkins.js';
 import { mergeParts } from '../perf.js';
-import { SHOWS } from './skinShows.js';
 import { liteNow } from '../lite.js';
 
 // ---- the effects setting: 0 BIG, 1 MEDIUM, 2 CALM ----
@@ -108,7 +107,7 @@ function glowUp(root) { root.traverse((m) => { if (!m.isMesh || !m.material || A
 // fit a model into a box of size, standing on y = 0 (stand) or centred
 function fitTo(o, size, stand) { const g = new THREE.Group(), h = new THREE.Group(); h.add(o); g.add(h); /* (h holds the fit scale: g's own scale is the show's to animate) */ const bb = new THREE.Box3().setFromObject(o), s = bb.getSize(new THREE.Vector3()), c = bb.getCenter(new THREE.Vector3()); const k = size / Math.max(s.x, s.y, s.z, 0.001); o.position.sub(c); if (stand) o.position.y += s.y / 2; h.scale.setScalar(k); return g; }
 
-export function createSkinFx(env) { const { scene, fx, horde } = env, sfx = env.sfx || {};
+export function createSkinFx(env) { const { scene, fx, horde } = env, sfx = env.sfx || {}, SHOWS = env.shows || {}; /* (env.shows: the game's own table, air/skinShows.js or ufo/skinShows.js) */
   const Q = QV, S = (k, ...a) => { if (sfx[k]) sfx[k](...a); }, snd = (n) => S('kit', n);
   const say = (x, z, t, c, y = 0.6) => env.popup && env.popup(new THREE.Vector3(x, y, z), t, c), jolt = (k) => { const s = Q().shake; if (env.jolt && s > 0.05) env.jolt(k * s); };
   const camQ = () => (env.cam ? env.cam.quaternion : new THREE.Quaternion());
@@ -305,6 +304,7 @@ export function createSkinFx(env) { const { scene, fx, horde } = env, sfx = env.
     bomb(key, x, z, C) { const f = key && SHOWS.bomber[key]; return f ? f(K, C || {}, x, z) === true : false; },
     rocket(key, p, C) { const f = key && SHOWS.heli[key]; return f ? f(K, C || {}, p.x, p.z, p) === true : false; },
     has: (kind, key) => !!(SHOWS[kind] && SHOWS[kind][key]),
+    play(kind, key, ...a) { const f = key && SHOWS[kind] && SHOWS[kind][key]; return f ? f(K, ...a) : false; }, /* (Beam 'Em Up's shows: (K, C, x, z, S)) */
     tick(dt) { clock += dt; for (let i = 0; i < steps.length; i++) { const s = steps[i]; s.t -= dt; if (s.t <= 0) { steps.splice(i--, 1); s.f(); } }
       for (const b of bs) b.tick(dt); tickActs(dt); drawMarks(); tickLamps(dt); },
     clear() { steps = []; K.state = {}; for (const b of bs) b.clear(); for (const a of acts) { scene.remove(a.o); spare.get(a.k).push(a.o); } acts.length = 0; for (const m of [iceBlock, stars, cream, ...icons.values()]) m.count = 0; for (const s of lamps) { s.t = s.life; s.L.intensity = 0; } },

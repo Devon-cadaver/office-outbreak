@@ -18,6 +18,8 @@ import { WALKER_LOOKS } from './walkerSkins.js';
 import { getEquipped, pauseSkinRow, grantSkin, getOwned, equip } from './skins.js';
 import { CRAFT_SKINS, CRAFT_STORMS } from './craftSkinData.js';
 import { setFlamePalette } from './fire.js';
+import { styleSaucer, dressWalker } from './craftLooks.js';
+export { dressWalker };
 
 // the skin a craft wears (the storm key), or null for its own look
 export function craftSkinName(kind) { const k = craftSkinKey(kind); return k ? CRAFT_SKINS[kind][k].name : null; } /* (the craft cards say which skin is on) */
@@ -140,7 +142,7 @@ const LOOK = {
       deco: [['c', 0x8a5a2a, 0.04, 0.36, 0.04, 0, 0.68, -1.1], ['k', 0xc23b3b, 0.22, 0.16, 0.22, 0, 0.9, -1.1, S, 0, 0], ...tipDrips(0x7a8a24, -0.02, -0.18, [0.5, 1.0, 1.45], 'm')] },
     h: { paint: { body: 0x6a7a24, belly: 0x4a3018, stripe: 0xf4f2ea, fin: 0x6a7a24, tip: 0xf4f2ea, dark: 0x3a3424, glass: 0x9ab07a }, blur: 0x9aaa5a, pilot: 'gasmask', trail: ['tp', 'flies'], rocket: () => { const t = I.tp(); t.rotation.y = Math.PI; return grp(t); },
       deco: [['b', 0xf4f2ea, 0.66, 0.2, 0.36, 0, 0.02, 0.2], ['b', 0x9ab0b8, 0.67, 0.02, 0.37, 0, 0.02, 0.2], ['t', 0xc87a3a, 0.36, 0.36, 0.5, 0, 0.12, -0.62], ['t', 0xc87a3a, 0.3, 0.3, 0.5, 0, 0.12, -1.4]] },
-    u: { hull: [0xffffff, 0x0a0804], map: 'manhole', under: 0x2e2812, lights: [0x9ad83a], band: 0x7a8a2a, dome: [0x7a8a2a, 0x1a2a0a, 0.72], pods: 0x9ad83a, eye: 0x9ad83a, shield: 0x8ac83a, beam: [0x8a9a3a, 0xc8d88a, 0x9ad83a, 0x7a8a2a], ray: [0x8a6a3a, 0xd8c890], pilot: 'rat', trail: ['fliesU'],
+    u: { hull: [0xffffff, 0x0a0804], map: 'manhole', under: 0x2e2812, lights: [0x9ad83a], band: 0x7a8a2a, dome: [0x7a8a2a, 0x1a2a0a, 0.72], pods: 0x9ad83a, eye: 0x9ad83a, shield: 0x8ac83a, beam: [0x8aff2a, 0xe0ff9a, 0xffffff, 0x6ad81a], ray: [0x9dff3a, 0xeaffc8], pilot: 'rat', trail: ['fliesU'],
       deco: rep(10, (i) => { const a = i / 10 * S * 2; return ['k', 0x7a8a24, 0.1, 0.24, 0.1, Math.cos(a) * 1.95, -0.12, Math.sin(a) * 1.95, S, 0, 0]; }) } },
   halloween: { fire: [[0xff7a1a, 0xffa02a, 0x7dff3a], 0xff7a1a], blast: [0xff8a1a, 0x7dff3a, 0xb05cff], boom: [0xff8a1a, 0x16121c, 0x7dff3a, 0xf07a1a],
     b: { paint: { body: 0x16121c, wing: 0x16121c, sand: 0xf07a1a, glass: 0x3a1f4a, dark: 0x0a080e }, pilot: 'skeleton', fol: 'bats', can: () => I.pumpkin(),
@@ -197,13 +199,13 @@ const LOOK = {
       deco: [['b', 0x8a8f96, 0.08, 0.52, 0.44, 0, 0.3, -1.05], ...rep(4, (i) => ['b', 0x1a1a10, 0.44, 0.02, 0.03, 0, 0.21, -0.6 + i * 0.4]), ['b', 0x7a2a22, 0.16, 0.02, 0.2, 0.08, 0.212, 0.2], ['b', 0x6a8a3a, 0.4, 0.012, 0.3, 0.9, 0.095, 0.2, 0, 0.3, 0, 'm'], ['b', 0x7a2a22, 0.2, 0.012, 0.14, 1.3, 0.096, 0.0, 0, 0, 0, 'm']] },
     h: { paint: { body: 0x5a3a22, belly: 0x3a2412, stripe: 0xc9a35a, fin: 0x8a8f96, tip: 0xe8e2c8, dark: 0x2a1a0e, glass: 0x6a7a4a }, blur: 0x6a8a3a, pilot: 'zombie', fol: 'crows', rocket: BUILD.bone,
       deco: [['c', 0x8a8f96, 0.32, 0.06, 0.32, 0, 0.64, -1.82, 0, 0, S / 2], ['b', 0xc9a35a, 0.04, 0.06, 0.2, 0.32, 0.06, 0.4, 0, 0, 0, 'm'], ['b', 0xc9a35a, 0.04, 0.06, 0.2, 0.32, 0.06, -0.2, 0, 0, 0, 'm']] },
-    u: { hull: [0x3a4a2a, 0x0e1a08], under: 0x26321a, lights: [0x9dff3a, 0xff4a3a], band: 0x5a6a2a, dome: [0x9dff3a, 0x2a5a0a, 0.65], pods: 0x9dff3a, eye: 0xff4a3a, shield: 0x9dff3a, beam: [0x7a9a3a, 0xc8e08a, 0x9dff3a, 0x7a9a3a], ray: [0xff2a2a, 0xffb0a0], pilot: 'zombieAlien', fol: 'crows', trail: ['mist'], tombs: true } },
+    u: { hull: [0x3a4a2a, 0x0e1a08], under: 0x26321a, lights: [0x9dff3a, 0xff4a3a], band: 0x5a6a2a, dome: [0x9dff3a, 0x2a5a0a, 0.65], pods: 0x9dff3a, eye: 0xff4a3a, shield: 0x9dff3a, beam: [0x7dff3a, 0xd8ffb0, 0xffffff, 0x5ad82a], ray: [0x9dff3a, 0xeaffd8], pilot: 'zombieAlien', fol: 'crows', trail: ['mist'], tombs: true } },
   ghost: { fire: [[0x6affb8, 0xd8fff0, 0x3aff9a], 0x3aff9a], blast: [0x7dffb0, 0xffffff, 0x3aff9a], glowC: 0x7dffb0, boom: [0xffffff, 0x7dffb0, 0x3aff9a], ghosts: true,
     b: { paint: { body: 0xd8fff0, wing: 0xbff0e0, sand: 0x7dffb0, glass: 0x9affd0, dark: 0xa8e8d0 }, pilot: 'ghost', fol: 'ghosts', trail: ['ecto'], look: { ghost: 0.6 }, can: BUILD.jar,
       deco: tipDrips(0x3aff9a, -0.02, -0.18, [0.4, 0.9, 1.4], 'mg') },
     h: { paint: { body: 0xbfe8d8, belly: 0x9ad8c0, stripe: 0x7dffb0, fin: 0xd8fff0, tip: 0xffffff, dark: 0x5a7a70, glass: 0xd8fff0 }, blur: 0x7dffb0, pilot: 'ghost', fol: 'ghosts', trail: ['ecto'], look: { ghost: 0.6 }, rocket: () => I.ghost(),
       deco: [0.3, -0.3].flatMap((x) => rep(4, (i) => ['t', 0x5a5e62, 0.08, 0.08, 0.08, x, -0.6 - i * 0.07, 0.15, 0, i % 2 ? S / 2 : 0, 0])) },
-    u: { hull: [0xd8fff0, 0x3a8a6a], under: 0x9affd0, lights: [0x7dffb0], band: 0x6affb8, dome: [0x9affd0, 0x2a8a6a, 0.45], pods: 0x7dffb0, eye: 0x7dffb0, shield: 0x7dffb0, beam: [0xd8fff0, 0xffffff, 0x7dffb0, 0x9affd0], ray: [0x3aff9a, 0xd8fff0], pilot: 'ghost', fol: 'furniture', trail: ['ectoU'], flicker: true,
+    u: { hull: [0xd8fff0, 0x3a8a6a], under: 0x9affd0, lights: [0x7dffb0], band: 0x6affb8, dome: [0x9affd0, 0x2a8a6a, 0.45], pods: 0x7dffb0, eye: 0x7dffb0, shield: 0x7dffb0, beam: [0x5ad8ff, 0xd8f4ff, 0xffffff, 0x3a8aff], ray: [0x7ad8ff, 0xe8f8ff], pilot: 'ghost', fol: 'furniture', trail: ['ectoU'], flicker: true,
       deco: rep(8, (i) => { const a = i / 8 * S * 2; return ['k', 0x3aff9a, 0.1, 0.26, 0.1, Math.cos(a) * 1.95, -0.12, Math.sin(a) * 1.95, S, 0, 0, 'g']; }) } },
   mallow: { fire: [[0xffb06a, 0xffd28a, 0xfff0d0], 0xffb06a], blast: [0xffffff, 0xffe8f0, 0xfff4e4], pool: 0xf4ece0, boom: [0xffffff, 0x5a3420, 0xffd28a],
     b: { paint: { body: 0xf8f2e8, wing: 0xc89a5a, sand: 0xe8b070, glass: 0xffd0e0, dark: 0x5a3420 }, pilot: 'mallow', trail: ['mallows', 'smoke'], can: () => I.choc(),
@@ -234,7 +236,7 @@ const LOOK = {
   void: { fire: [[0x6a3aff, 0x3a1f7a, 0x9a6aff], 0x3a1f7a], blast: [0x6a3aff, 0x3a1f7a, 0x9a6aff], ring: 0x6a3aff, boom: [0x6a3aff, 0x1a0f2e, 0x9a6aff], boomRing: 0x6a3aff, implode: true,
     b: { paint: { body: 0x020104, wing: 0x08040f, sand: 0x08040f, glass: 0x0a0612, dark: 0x020104 }, pilot: 'eyes', look: { edges: [0x6a3aff, 0.55] }, dim: true, can: BUILD.voidBall },
     h: { paint: { body: 0x020104, belly: 0x08040f, stripe: 0x08040f, fin: 0x08040f, tip: 0x3a1f7a, dark: 0x050308, glass: 0x0a0612 }, blur: 0x3a1f7a, pilot: 'eyes', look: { edges: [0x6a3aff, 0.55] }, dim: true, rocket: BUILD.darkStreak },
-    u: { hull: [0x020104, 0x000000], under: 0x08040f, lights: [0x1a0f2e], band: 0x08040f, dome: [0x0a0612, 0x000000, 0.85], pods: 0x1a0f2e, eye: 0x3a1f7a, shield: 0x3a1f7a, beam: [0x6a3aff, 0x1a0f2e, 0x9a6aff, 0x3a1f7a], ray: [0x6a3aff, 0x2a1a5a], pilot: 'eyes', dim: true,
+    u: { hull: [0x020104, 0x000000], under: 0x08040f, lights: [0x1a0f2e], band: 0x08040f, dome: [0x0a0612, 0x000000, 0.85], pods: 0x1a0f2e, eye: 0x3a1f7a, shield: 0x3a1f7a, beam: [0xffc82a, 0xfff0a0, 0xffffff, 0xffb01a], ray: [0xffc82a, 0xffffff], pilot: 'eyes', dim: true,
       deco: [['r', 0x9a6aff, 4.2, 4.2, 4.2, 0, 0.04, 0, S / 2, 0, 0, 'g']] } },
   glitch: { fire: [[0xff2a4a, 0x2aff6a, 0x2a6aff], 0xff2ad0], blast: [0xff2a4a, 0x2aff6a, 0x2a6aff, 0xffffff], words: ['ERROR', '404', 'NaN', 'CRASH'], wordC: '#ff2ad0', boom: [0xff2a4a, 0x2aff6a, 0x2a6aff], boomText: 'FATAL ERROR', boomTextU: 'SAUCER NOT FOUND',
     b: { paint: { body: 0xff2ad0, wing: 0x1a1a22, sand: 0x2aff6a, glass: 0x2a6aff, dark: 0x1a1a22 }, pilot: 'pixel', trail: ['pixels'], look: { glitch: true }, can: BUILD.errBox,
@@ -250,16 +252,16 @@ const mk = (a, b, c, dk, gl, o = {}) => ({ fire: [[a, b, c], a], blast: [a, b, c
   h: { paint: { body: a, belly: dk, stripe: b, fin: b, tip: c, dark: dk, glass: gl }, blur: b, ...(o.tb ? { trail: o.tb } : {}), rocket: o.rocket, deco: bandsH(b) },
   u: { hull: [a, dk], ...(o.map ? { map: o.map } : {}), under: dk, lights: [b, c], band: b, dome: [gl, dk, 0.55], pods: c, eye: c, shield: b, beam: [b, c, 0xffffff, a], ray: [b, c], ...(o.tu ? { trail: o.tu } : {}), ...(o.u || {}) } });
 Object.assign(LOOK, {
-  toon: mk(0xffd400, 0xff3b30, 0x1e90ff, 0x111111, 0xffffff, { words: ['POW!', 'BAM!', 'ZAP!', 'WHAM!'], wordC: '#ffe100', tb: ['confetti'], tu: ['confettiU'], can: () => I.anvil(), rocket: () => I.anvil(), map: 'dots' }),
-  noir: mk(0x2a2a2e, 0xe6e6ea, 0x8a8a90, 0x0c0c0e, 0xe6e6ea, { tb: ['smoke'], tu: ['smokeU'], can: () => I.fedora(), rocket: () => I.paper(), map: 'checker' }),
-  slasher: mk(0xa80c14, 0x1a1a1c, 0xe8343a, 0x2a0406, 0xff5a5a, { words: ['SLASH!', 'CHOP!'], wordC: '#ff5a5a', tb: ['embers'], tu: ['embersU'], can: () => I.cleaver(), rocket: () => I.saw(), map: 'lava' }),
-  disco: mk(0xff3bd4, 0x19c3ff, 0xffe100, 0x2a0a3a, 0xffffff, { words: ['BOOGIE!'], wordC: '#ff9af0', tb: ['confetti'], tu: ['confettiU'], can: () => I.mirrorball(), rocket: () => I.record(), map: 'checker', u: { fastRing: true, spinRings: [0xff3bd4, 0x19c3ff] } }),
-  bit: mk(0x1a3cff, 0xffd21a, 0xff2a6a, 0x0a0a2a, 0x00c8ff, { tb: ['pixels'], can: () => I.qblock(), rocket: () => I.coin(), map: 'grid' }),
-  cat: mk(0xe8862a, 0xfff4e6, 0xff5aa8, 0x3a2010, 0x7dff3a, { words: ['MEOW!'], wordC: '#ff9ad8', can: () => I.yarn(), rocket: () => I.cat(), map: 'bands' }),
-  cash: mk(0x3aa84a, 0xffd21a, 0xe8f4d8, 0x0a2a10, 0xffd21a, { words: ['KA-CHING!'], wordC: '#ffd21a', tb: ['confetti'], tu: ['confettiU'], can: () => I.cash(), rocket: () => I.piggy() }),
-  duck: mk(0xffd21a, 0xff7a1a, 0xa8e4ff, 0x2a6a9a, 0xffffff, { words: ['QUACK!'], wordC: '#ffe27a', tb: ['bubbles'], tu: ['bubbles'], can: () => I.duck(), rocket: () => I.duck(), map: 'waves' }),
-  cow: mk(0xf4f2ec, 0x1c1c1e, 0xf0a0b0, 0x3a2a1a, 0xa8d8ff, { words: ['MOO!'], wordC: '#ffffff', tb: ['smoke'], tu: ['smokeU'], can: () => I.hay(), rocket: () => I.cow(), map: 'dots' }),
-  doodle: mk(0xf6f1e0, 0x2a2a30, 0x3c6edc, 0x8a8a90, 0xffffff, { words: ['SCRIBBLE!'], wordC: '#3c6edc', can: () => I.eraser(), rocket: () => I.pencil(), map: 'grid' }),
+  toon: mk(0xffd400, 0xff3b30, 0x1e90ff, 0x111111, 0xffffff, { words: ['POW!', 'BAM!', 'ZAP!', 'WHAM!'], wordC: '#ffe100', tb: ['confetti'], tu: ['confettiU'], can: () => I.anvil(), rocket: () => I.anvil(), map: 'dots', u: { beam: [0xffe14a, 0xffffff, 0xfff4a0, 0xffd400] } }),
+  noir: mk(0x2a2a2e, 0xe6e6ea, 0x8a8a90, 0x0c0c0e, 0xe6e6ea, { tb: ['smoke'], tu: ['smokeU'], can: () => I.fedora(), rocket: () => I.paper(), map: 'checker', u: { beam: [0xffffff, 0xe6e6ea, 0xffffff, 0xc8c8d0] } }),
+  slasher: mk(0xa80c14, 0x1a1a1c, 0xe8343a, 0x2a0406, 0xff5a5a, { words: ['SLASH!', 'CHOP!'], wordC: '#ff5a5a', tb: ['embers'], tu: ['embersU'], can: () => I.cleaver(), rocket: () => I.saw(), map: 'lava', u: { beam: [0xff3a3a, 0xffd0d0, 0xffffff, 0xd81a2a] } }),
+  disco: mk(0xff3bd4, 0x19c3ff, 0xffe100, 0x2a0a3a, 0xffffff, { words: ['BOOGIE!'], wordC: '#ff9af0', tb: ['confetti'], tu: ['confettiU'], can: () => I.mirrorball(), rocket: () => I.record(), map: 'checker', u: { fastRing: true, beam: [0xc87aff, 0xffffff, 0xff9af0, 0xa05aff] } }),
+  bit: mk(0x1a3cff, 0xffd21a, 0xff2a6a, 0x0a0a2a, 0x00c8ff, { tb: ['pixels'], can: () => I.qblock(), rocket: () => I.coin(), map: 'grid', u: { beam: [0x3ad8ff, 0xd8f8ff, 0xffffff, 0x1a8aff] } }),
+  cat: mk(0xe8862a, 0xfff4e6, 0xff5aa8, 0x3a2010, 0x7dff3a, { words: ['MEOW!'], wordC: '#ff9ad8', can: () => I.yarn(), rocket: () => I.cat(), map: 'bands', u: { beam: [0xb05aff, 0xe8c8ff, 0xffffff, 0x8a3ad8] } }),
+  cash: mk(0x3aa84a, 0xffd21a, 0xe8f4d8, 0x0a2a10, 0xffd21a, { words: ['KA-CHING!'], wordC: '#ffd21a', tb: ['confetti'], tu: ['confettiU'], can: () => I.cash(), rocket: () => I.piggy(), u: { beam: [0xffd21a, 0xfff0a0, 0xffffff, 0xffb01a] } }),
+  duck: mk(0xffd21a, 0xff7a1a, 0xa8e4ff, 0x2a6a9a, 0xffffff, { words: ['QUACK!'], wordC: '#ffe27a', tb: ['bubbles'], tu: ['bubbles'], can: () => I.duck(), rocket: () => I.duck(), map: 'waves', u: { beam: [0x9ad8ff, 0xffffff, 0xd8f0ff, 0x7ab8ff] } }),
+  cow: mk(0xf4f2ec, 0x1c1c1e, 0xf0a0b0, 0x3a2a1a, 0xa8d8ff, { words: ['MOO!'], wordC: '#ffffff', tb: ['smoke'], tu: ['smokeU'], can: () => I.hay(), rocket: () => I.cow(), map: 'dots', u: { beam: [0xfff4e0, 0xffffff, 0xffe8c8, 0xf0d8b0] } }),
+  doodle: mk(0xf6f1e0, 0x2a2a30, 0x3c6edc, 0x8a8a90, 0xffffff, { words: ['SCRIBBLE!'], wordC: '#3c6edc', can: () => I.eraser(), rocket: () => I.pencil(), map: 'grid', u: { beam: [0xe8e8f0, 0xffffff, 0xc8c8d0, 0xd8d8e0] } }),
 });
 TEX.checkerDisc = () => tex('checkerDisc', 16, 16, (x) => { x.fillStyle = '#ff2ad0'; x.fillRect(0, 0, 16, 16); x.fillStyle = '#111118'; x.fillRect(0, 0, 8, 8); x.fillRect(8, 8, 8, 8); }, 6, 6);
 export const hasCraftLook = (key) => !!LOOK[key];
@@ -311,22 +313,11 @@ export function skinRocket(key) { return cached('rk:' + key, () => makeSkinRocke
 function makeSkinRocket(key) { const L = LOOK[key], s = L && L.h; if (!s || !s.rocket) return null; const raw = s.rocket(), d = new THREE.Box3().setFromObject(raw).getSize(new THREE.Vector3()), o = fit(raw, Math.max(d.x, d.y, d.z) / Math.max(0.001, Math.min(d.x, d.y, d.z)) < 1.8 ? 0.42 : 0.62); mergeParts(o); const g = new THREE.Group(); g.add(o); P(g, 's', L.fire ? L.fire[1] : 0xffc060, 0.12, 0.12, 0.16, 0, 0, -0.34, 0, 0, 0, true); return g; }
 
 // the saucer in a skin (body from makeShip)
+// the saucer in a skin: craftLooks.js builds its look after the concept cards (hull, rim, dome or top, pilot, extras); the
+// glitching and the fast running lights are added here
 export function dressShip(body, key) { const L = LOOK[key], s = L && L.u; if (!s) return body; const u = body.userData;
-  let hull = null; body.traverse((m) => { if (m.isMesh && m.geometry.type === 'LatheGeometry') hull = m; });
-  if (hull) { const hm = hull.material = hull.material.clone(); hm.color.setHex(s.hull[0]); hm.emissive.setHex(s.hull[1]); if (s.map) { const t = TEX[s.map](); hm.map = t; if (s.glowMap != null) { hm.emissiveMap = t; hm.emissive.setHex(s.glowMap); } } hm.needsUpdate = true; u.hullMat = hm; }
-  recolor(body, [[0x3a2260, s.under], [0xc9a6ff, s.band], [0xff5ae0, s.pods]]);
-  const dm = u.dome.material = u.dome.material.clone(); dm.color.setHex(s.dome[0]); dm.emissive.setHex(s.dome[1]); dm.opacity = s.dome[2]; if (s.wireDome) dm.wireframe = true; u.domeE = s.dome[1];
-  const rm = u.ring.material = u.ring.material.clone(); rm.map = ringTex(s.lights[0], s.lights[1]).clone(); rm.map.needsUpdate = true; rm.color.setHex(0xffffff);
-  u.eye.material = u.eye.material.clone(); u.eye.material.color.setHex(s.eye); u.shield.material = u.shield.material.clone(); u.shield.material.color.setHex(s.shield);
-  const pg = u.pilot; for (const c of pg.children.slice()) pg.remove(c); pg.add(ufoPilot(s.pilot)); mergeParts(pg);
-  const swim = pg.getObjectByName('swim'), snow = pg.getObjectByName('snow'); if (swim) addAnim(body, (dt) => { swim.rotation.y += dt * 1.6; }); if (snow) addAnim(body, (dt, t) => { snow.rotation.y += dt * 0.9; snow.position.y = Math.sin(t * 1.7) * 0.05; });
-  const d = new THREE.Group(); d.name = 'skinDeco'; body.add(d); if (s.deco) parts(d, s.deco);
-  if (s.tombs) for (let i = 0; i < 6; i++) { const a = i / 6 * S * 2, tb = fit(I.tomb(), 0.32); tb.position.set(Math.cos(a) * 1.45, 0.38, Math.sin(a) * 1.45); tb.rotation.y = -a + S / 2; d.add(tb); }
-  if (s.flag) { const f = I.flag(); f.scale.setScalar(0.9); f.position.set(0, 1.5, 0); d.add(f); }
-  mergeParts(d);
-  if (s.spinRings) { const rg = s.spinRings.map((c, i) => { const r = new THREE.Mesh(GEO.r, B(c)); r.scale.setScalar(4.6 + i * 0.3); r.rotation.x = S / 2 + (i ? -0.35 : 0.35); body.add(r); return r; }); addAnim(body, (dt) => { rg[0].rotation.z += dt * 2.4; rg[1].rotation.z -= dt * 2.0; }); }
-  if (s.flicker && u.hullMat) addAnim(body, (dt, t) => { const k = 0.55 + Math.sin(t * 3.1) * 0.25 + (Math.random() < 0.02 ? -0.4 : 0); u.hullMat.transparent = true; u.hullMat.opacity = Math.max(0.15, k); dm.opacity = Math.max(0.15, k * 0.8); });
-  if (s.glitch && u.hullMat) { let gt = 0; addAnim(body, (dt) => { gt -= dt; if (gt > 0) return; gt = 0.06 + Math.random() * 0.2; u.hullMat.color.setHex(Math.random() < 0.3 ? 0xff2ad0 : s.hull[0]); body.position.x = Math.random() < 0.18 ? (Math.random() - 0.5) * 0.5 : 0; }); }
+  styleSaucer(body, key, { ufoPilot }); mergeParts(u.pilot);
+  if (s.glitch && u.hullMat) { let gt = 0; addAnim(body, (dt) => { gt -= dt; if (gt > 0) return; gt = 0.06 + Math.random() * 0.2; u.hullMat.color.setHex(Math.random() < 0.12 ? 0xff2ad0 : 0x1a1a3a); body.position.x = Math.random() < 0.18 ? (Math.random() - 0.5) * 0.5 : 0; }); }
   if (s.fastRing) addAnim(body, (dt) => { u.ring.material.map.offset.x += dt * 2.5; }); body.userData.skinKey = key; return body; }
 // the tractor beam and death ray colours
 export function skinBeam(beam, key) { const ch = beam.g.children, ix = [0, 1, 2, 5]; if (!beam.g.userData.baseC) beam.g.userData.baseC = ix.map((i) => ch[i].material.color.getHex()); /* (its own colours, for Default) */ const s = LOOK[key] && LOOK[key].u, cols = s && s.beam ? s.beam : beam.g.userData.baseC; ix.forEach((i, j) => ch[i].material.color.setHex(cols[j])); }
@@ -460,8 +451,8 @@ export function crashFx(fx, key, at, kind, popup) { const L = LOOK[key]; if (!L 
 // the Longshanks walker's colours for a skin (or its own)
 export const walkerPal = (key) => (key && WALKER_LOOKS[key]) || WALKER_PAL.base;
 export function craftPreview(kind, key, { fitTo = 2.7, y = 0, tilt = 0 } = {}) {
-  if (kind === 'walker') { const o = new THREE.Group(), g = makeWalker(walkerPal(key)), k = fitTo / 7.4; o.add(g); g.scale.setScalar(k); g.position.y = WALK_Y * k - (WALK_Y + 0.8) * k * 0.55; /* (the whole walker, feet to head, fills the picture) */ o.position.y = y * 0.4; let face = 0; walkerTick(g, 0.016, 0, 0, WALK_Y, 0, 0, 0); /* (the preview walks on the spot: legs set once, the head looks round) */
-    o.userData.tick = (dt, t) => { o.rotation.y = 0.6 + t * 0.4; face = Math.sin(t * 0.8) * 0.6; g.userData.pilot.rotation.y = face; g.userData.head.position.y = Math.sin(t * 1.6) * 0.06; g.userData.ring.material.map.offset.x += dt * 0.6; }; return o; }
+  if (kind === 'walker') { const o = new THREE.Group(), g = dressWalker(makeWalker(walkerPal(key)), key), k = fitTo / 7.4; o.add(g); g.scale.setScalar(k); g.position.y = WALK_Y * k - (WALK_Y + 0.8) * k * 0.55; /* (the whole walker, feet to head, fills the picture) */ o.position.y = y * 0.4; let face = 0; walkerTick(g, 0.016, 0, 0, WALK_Y, 0, 0, 0); /* (the preview walks on the spot: legs set once, the head looks round) */
+    o.userData.tick = (dt, t) => { o.rotation.y = 0.6 + t * 0.4; face = Math.sin(t * 0.8) * 0.6; g.userData.pilot.rotation.y = face; g.userData.head.position.y = Math.sin(t * 1.6) * 0.06; g.userData.ring.material.map.offset.x += dt * 0.6; if (g.userData.skinAnim) g.userData.skinAnim(dt, t); }; return o; }
   const o = new THREE.Group(), stage = new THREE.Group(); o.add(stage); o.position.y = y; o.rotation.x = tilt; let g, beam = null;
   if (kind === 'ufo') { g = makeShip(); if (key) dressShip(g, key); g.scale.setScalar(fitTo / 4.1); beam = makeBeam(); if (key) skinBeam(beam, key); beam.g.position.y = -0.45 * fitTo / 4.1; stage.add(beam.g); }
   else { g = kind === 'heli' ? makeHeli() : makeBomber(); if (key) dressCraft(g, kind, key); const bb = new THREE.Box3().setFromObject(g), sz = bb.getSize(new THREE.Vector3()); g.scale.multiplyScalar(fitTo / Math.max(sz.x, sz.z)); bb.setFromObject(g); g.position.sub(bb.getCenter(new THREE.Vector3())); }

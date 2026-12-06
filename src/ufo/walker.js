@@ -30,9 +30,10 @@ export function makeWalker(pal = WALKER_PAL.base) { const [cBody, cLeg, cGlow, c
   const driver = new THREE.Group(); driver.position.y = 1.78; head.add(driver); const skinM = L(0x7dd84a, 0x0e2a08), blackM = G(0x0a0a12);
   { const bodyD = new THREE.Mesh(sph, L(0x5a3a8a)); bodyD.scale.set(0.26, 0.16, 0.22); driver.add(bodyD); const hd = new THREE.Mesh(sph, skinM); hd.scale.set(0.24, 0.22, 0.22); hd.position.y = 0.24; driver.add(hd);
     for (const x of [-0.08, 0.08]) { const e = new THREE.Mesh(sph, blackM); e.scale.set(0.07, 0.09, 0.04); e.position.set(x, 0.26, 0.19); e.rotation.z = x > 0 ? -0.5 : 0.5; driver.add(e); } const ant = new THREE.Mesh(cyl, skinM); ant.scale.set(0.012, 0.14, 0.012); ant.position.y = 0.6; driver.add(ant); const tip = new THREE.Mesh(sph, G(0xffd24a)); tip.scale.setScalar(0.04); tip.position.y = 0.6; driver.add(tip); }
-  for (let i = 0; i < 4; i++) { const r = new THREE.Mesh(ringG, darkM), y = 0.2 + i * 0.28, k = Math.sqrt(Math.max(0, 1 - ((y - 0.8) / 0.95) ** 2)); r.rotation.x = Math.PI / 2; r.scale.set(0.84 * k, 0.74 * k, 0.6); r.position.y = y; head.add(r); } // armour bands
+  const bands = [], fins = [], lamps = [];
+  for (let i = 0; i < 4; i++) { const r = new THREE.Mesh(ringG, darkM), y = 0.2 + i * 0.28, k = Math.sqrt(Math.max(0, 1 - ((y - 0.8) / 0.95) ** 2)); r.rotation.x = Math.PI / 2; r.scale.set(0.84 * k, 0.74 * k, 0.6); r.position.y = y; head.add(r); bands.push(r); } // armour bands
   
-  for (const s of [-1, 1]) { const fin = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.9, 4), darkM); fin.position.set(s * 0.8, 1.35, -0.05); fin.rotation.z = s * -1.15; head.add(fin); } // swept fins either side of the hood
+  for (const s of [-1, 1]) { const fin = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.9, 4), darkM); fin.position.set(s * 0.8, 1.35, -0.05); fin.rotation.z = s * -1.15; head.add(fin); fins.push(fin); } // swept fins either side of the hood
   const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.6, 0.38, 12), darkM); skirt.position.y = 0.02; head.add(skirt); // where the legs join
   const c = document.createElement('canvas'); c.width = 64; c.height = 8; const x2 = c.getContext('2d'); x2.fillStyle = '#0a0c0a'; x2.fillRect(0, 0, 64, 8); x2.fillStyle = '#ffffff'; x2.fillRect(6, 1, 18, 6);
   const tex = new THREE.CanvasTexture(c); tex.wrapS = THREE.RepeatWrapping; tex.repeat.set(8, 1); tex.colorSpace = THREE.SRGBColorSpace;
@@ -40,14 +41,14 @@ export function makeWalker(pal = WALKER_PAL.base) { const [cBody, cLeg, cGlow, c
   const pilot = new THREE.Group(); head.add(pilot); // the face: the big eye, a lamp each side, the searchlight
   const eye = new THREE.Mesh(new THREE.CircleGeometry(0.28, 22), glowM); eye.position.set(0, 0.95, 0.72); pilot.add(eye);
   const eyeRim = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.05, 6, 22), darkM); eyeRim.position.copy(eye.position); pilot.add(eyeRim);
-  for (const s of [-1, 1]) { const lampL = new THREE.Mesh(sph, glowM); lampL.scale.setScalar(0.12); lampL.position.set(s * 0.52, 0.72, 0.56); pilot.add(lampL); }
+  for (const s of [-1, 1]) { const lampL = new THREE.Mesh(sph, glowM); lampL.scale.setScalar(0.12); lampL.position.set(s * 0.52, 0.72, 0.56); pilot.add(lampL); lamps.push(lampL); }
   const lamp = new THREE.Group(); lamp.position.set(0, 0.92, 0.78); pilot.add(lamp);
   const beamM = new THREE.MeshBasicMaterial({ color: cBeam, transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
   const searchlight = new THREE.Mesh(cone, beamM); searchlight.renderOrder = 3; lamp.add(searchlight);
   // two tentacle arms hanging from the sides, a chain of short parts each, swaying as it walks
-  const arms = []; for (const s of [-1, 1]) { let parent = new THREE.Group(); parent.position.set(s * 0.72, 0.75, 0.2); head.add(parent); const chain = [];
+  const arms = []; for (const s of [-1, 1]) { let parent = new THREE.Group(); parent.position.set(s * 0.72, 0.75, 0.2); head.add(parent); const chain = [], root = parent;
     for (let i = 0; i < 6; i++) { const seg = new THREE.Group(), m = new THREE.Mesh(cyl, legM); m.scale.set(0.06 - i * 0.006, 0.34, 0.06 - i * 0.006); seg.add(m); if (i) seg.position.y = -0.34; parent.add(seg); chain.push(seg); parent = seg; }
-    const claw = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.2, 5), glowM); claw.position.y = -0.4; claw.rotation.x = Math.PI; parent.add(claw); arms.push({ s, chain }); }
+    const claw = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.2, 5), glowM); claw.position.y = -0.4; claw.rotation.x = Math.PI; parent.add(claw); arms.push({ s, chain, root, claw }); }
   const pods = new THREE.Group(); head.add(pods); for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2, p = new THREE.Mesh(sph, glowM); p.scale.setScalar(0.07); p.position.set(Math.cos(a) * 0.7, -0.18, Math.sin(a) * 0.7); pods.add(p); }
   const shield = new THREE.Mesh(new THREE.SphereGeometry(1.8, 20, 12), new THREE.MeshBasicMaterial({ color: cGlow, transparent: true, opacity: 0.1, depthWrite: false, blending: THREE.AdditiveBlending })); shield.scale.y = 1.2; shield.position.y = 1; shield.renderOrder = 3; head.add(shield);
   // three legs: a hip ball, a long thigh up and out to a knee, a longer shin down to a ball foot
@@ -57,7 +58,8 @@ export function makeWalker(pal = WALKER_PAL.base) { const [cBody, cLeg, cGlow, c
     for (const p of [thigh, shin]) p.userData.rings.forEach((r, j, a2) => { r.userData.k = (j + 1) / (a2.length + 1); });
     kb.scale.setScalar(0.16); foot.scale.set(0.24, 0.18, 0.24); knee.add(kb, shin); hip.add(thigh, knee); g.add(foot);
     legs.push({ a, hip, thigh, knee, shin, foot, at: new THREE.Vector3(), from: new THREE.Vector3(), to: new THREE.Vector3(), t: 1, i }); }
-  g.userData = { walker: true, head, dome, driver, ring, pilot, eye, pods, shield, legs, arms, searchlight, lamp, beamM, phase: 0, look: pal };
+  g.userData = { walker: true, head, dome, driver, ring, pilot, eye, pods, shield, legs, arms, searchlight, lamp, beamM, phase: 0, look: pal,
+    shell, bands, fins, skirt, collar, eyeRim, lamps, mats: { legM, bodyM, glowM, darkM } }; /* (the parts a skin repaints: craftLooks.js dressWalker) */
   return g; }
 
 const v = new THREE.Vector3(), w = new THREE.Vector3(), DOWN = new THREE.Vector3(0, -1, 0), q = new THREE.Quaternion();
