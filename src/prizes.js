@@ -7,33 +7,48 @@
 // for another game or another craft.
 // WORLD SKINS (Sean, 2026-11-30: so they drop often): in every game, 1 prize game in 3 also drops a zombie horde, a townsfolk
 // outfit or a car in town, on one go picked at random, on top of whatever that go pays (chests.js worldSkin).
-import { roll, worldSkin } from './chests.js';
+// GRADED GOES (Dec 2026): a prize game may pass take() a grade for the go (how well it was played, chests.js GRADE). Then each
+// go has its own chance of the world skin and of the game's own prize, scaled by the grade (still at most one of each a round),
+// and the coin and the rare free skin are scaled too. SUPPLY DROP and ABDUCTION grade their goes (prizeGames.js).
+// ONE VEHICLE SKIN A PRIZE GAME (Sean, Dec 2026): a skin won here goes straight onto the vehicle, so a second one would hide
+// the first before it was ever seen. Once a go pays the game's own prize (a craft, storm or monster) or the rare free skin, no
+// later go pays either; the world skin (zombies, townsfolk, cars) is not on the vehicle and still comes.
+// lost: the round was lost (fun.js roundLost): skins only very rarely (chests.js LOST), and the note under the goes says so
+import { roll, worldSkin, goChance, LOST } from './chests.js';
 import { fmtCoins } from './skins.js';
 
 const GAMES = ['claw', 'wheel', 'egg'], WORLD_ODDS = 1 / 3;
 // which go of a prize game drops the world skin: one of them 1 time in 3, none (-1) otherwise
-export const worldGoFor = (goes) => (Math.random() < WORLD_ODDS ? (Math.random() * goes) | 0 : -1);
+export const worldGoFor = (goes, p = WORLD_ODDS) => (Math.random() < p ? (Math.random() * goes) | 0 : -1);
 import { ICON, SETS, NAMES, MINI } from './prizeGames.js';
 /* which game's page this is: each has its own set of prize games (prizeGames.js) and its own turn counter, so they alternate */
 const SET = /kaiju/.test(location.pathname) ? 'kaiju' : /airraid/.test(location.pathname) ? 'air' : /beamup/.test(location.pathname) ? 'ufo' : /tornado/.test(location.pathname) ? 'tornado' : '';
 
+// one prize game's payouts, go by go: take(q) is the result of the next go (q: its grade, if any); take.bonus() hands over, once,
+// the world skin that came on the same go as the game's own prize (it shows as a second line). The tests drive it directly
+export function prizeTaker(goes, extra = null, only = null, lost = false) {
+  const wOdds = lost ? LOST.world : WORLD_ODDS, worldGo = worldGoFor(goes, wOdds); let goN = 0, bonus = null, worldGot = false, mainGot = false; /* (mainGot: the one vehicle skin has been paid) */
+  const take = (q) => { const i = goN++, w = (q ? !worldGot && Math.random() < goChance(wOdds, goes, q, lost) : i === worldGo) ? worldSkin() : null, e = !mainGot && extra ? extra(q) : null; if (w) worldGot = true; if (e && e.kind !== 'dupe') mainGot = true; if (e && w) { bonus = w; return e; }
+    if (e || w) return e || w; const r = roll(only, q, { lost, noSkin: mainGot }); if (r.kind === 'skin') mainGot = true; return r; };
+  take.bonus = () => { const b = bonus; bonus = null; return b; }; return take; }
+
 // onDone: once every go is used, a SEE YOUR SCORE button calls it (the prize screen comes before the score screen)
-export function showPrizes(el, goes, why = '', onShop = null, extra = null, onDone = null, special = 'kaiju', only = null) {
+export function showPrizes(el, goes, why = '', onShop = null, extra = null, onDone = null, special = 'kaiju', only = null, lost = false) {
   const list = SETS[SET] || GAMES, key = 'prize_game' + (SET ? '_' + SET : ''), force = new URLSearchParams(location.search).get('mini'); let n = 0; try { n = +localStorage.getItem(key) || 0; localStorage.setItem(key, String(n + 1)); } catch { /* ignore */ }
   const game = force && (MINI[force] || GAMES.includes(force)) ? force : list[n % list.length]; /* ?mini=NAME: play that one (testing) */
   el.innerHTML = ''; el.classList.remove('hidden'); el.classList.add('prizes');
   const head = document.createElement('div'); head.className = 'chestHead'; el.appendChild(head);
   const box = document.createElement('div'); box.className = 'prizeBox prize-' + game; el.appendChild(box);
   const log = document.createElement('div'); log.className = 'prizeLog'; el.appendChild(log);
-  if (why) { const w = document.createElement('div'); w.className = 'chestWhy'; w.textContent = 'You earned ' + goes + (goes === 1 ? ' go' : ' goes') + ': ' + why + '.'; el.appendChild(w); }
+  if (why) { const w = document.createElement('div'); w.className = 'chestWhy'; w.textContent = 'You earned ' + goes + (goes === 1 ? ' go' : ' goes') + ': ' + why + '.' + (lost ? ' Round lost: skins are rare this time.' : ''); el.appendChild(w); }
   let left = goes; const name = { claw: '🕹️ CLAW MACHINE', wheel: '🎡 PRIZE WHEEL', egg: '🥚 KAIJU EGG', ...NAMES }[game];
   const draw = () => { head.textContent = name + '  ·  ' + (left > 0 ? left + (left === 1 ? ' go left' : ' goes left') : 'all done') + '  ·  🪙 ' + fmtCoins(); };
-  const worldGo = worldGoFor(goes); let goN = 0, bonus = null; /* (bonus: the world skin, when its go also paid the game's own prize: it shows as a second line) */
+  const take = prizeTaker(goes, extra, only, lost);
   const line = (res) => { const d = document.createElement('div'); d.className = 'prizeWin ' + res.kind; d.textContent = ICON[res.kind] + ' ' + res.text; log.appendChild(d); };
-  const won = (res) => { line(res); if (bonus) { line(bonus); bonus = null; } draw();
+  const won = (res) => { line(res); const b = take.bonus(); if (b) line(b); draw();
     if (left <= 0 && onDone && !el.querySelector('.doneBtn')) { const d = document.createElement('button'); d.className = 'doneBtn'; d.textContent = 'SEE YOUR SCORE ▶'; d.addEventListener('click', (ev) => { ev.stopPropagation(); onDone(); }); el.appendChild(d); }
     if (left <= 0 && onShop && !el.querySelector('.shopBtn')) { const s = document.createElement('button'); s.className = 'ghost shopBtn'; s.textContent = '🪙 SPEND COINS IN THE SKIN SHOP'; s.addEventListener('click', (ev) => { ev.stopPropagation(); onShop(); }); el.appendChild(s); } };
-  draw(); ({ claw, wheel, egg, ...MINI })[game](box, () => left > 0, () => { left--; draw(); const w = goN++ === worldGo ? worldSkin() : null, e = extra && extra(); if (e && w) { bonus = w; return e; } return e || w || roll(only); }, won, extra ? special : null);
+  draw(); ({ claw, wheel, egg, ...MINI })[game](box, () => left > 0, (q) => { left--; draw(); return take(q); }, won, extra ? special : null);
 }
 
 // ---------- claw machine: the claw slides; tap to drop it on whatever capsule is below ----------

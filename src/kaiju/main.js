@@ -22,7 +22,8 @@ import { stampVersion } from '../version.js';
 import { initFullscreen } from '../fullscreen.js';
 import { showHowTo, tip, clearTips } from '../howto.js';
 import { coach, coachSeen, coachIdle, coachBusy, coachFrame, coachClear, tipsSetup } from '../coach.js';
-import { FUN, MODE, funInit, diffPicker, roundK, starTag, awardStars, comboHud, bossBar, bossDue, miniDue, makeEvents, meteorShower, clearMeteors, funTick, buzz, dailyLevel, dailyWon, streakLevel, streakEnd, streakLine, makeWaves, endlessOver } from '../fun.js';
+import { LOST } from '../chests.js';
+import { FUN, MODE, funInit, roundLost, diffPicker, roundK, starTag, awardStars, comboHud, bossBar, bossDue, miniDue, makeEvents, meteorShower, clearMeteors, funTick, buzz, dailyLevel, dailyWon, streakLevel, streakEnd, streakLine, makeWaves, endlessOver } from '../fun.js';
 import { makeRebuilder } from '../rebuild.js';
 import { quickLevel, saveLast } from '../progress.js';
 import { createCrowd } from '../crowd.js';
@@ -508,10 +509,10 @@ function megaBlast() {
   banner(kind === 'nuke' ? '☢️ MEGA NUKE!' : '🔊 MEGA ROAR!'); me.act('cast'); flashT = kind === 'nuke' ? 1.2 : 0.5; sfx.boom(); setTimeout(() => sfx.blast(), 200); setTimeout(() => sfx.blast(), 450);
   let done = 0; blasts.push(nukeBlast(scene, at, R, { kind, color: me.tint ?? null, green: me.id === 'mike', secs: kind === 'nuke' ? 1.6 : 1.1, onRadius: (r) => { if (r - done < 1.2) return; done = r; hitArea(at, r, 45, o); } }));
 }
-// each round's prize games hand out monsters: 90% of rounds give at least one, 20% give two (on the first goes; if the
-// round has fewer goes, the last go gives the rest). One you already have pays a whole coin
+// each round's prize games hand out a monster: 9 rounds in 10 (Sean, Dec 2026: one a prize game, no longer two; and after a
+// lost round only 1 in 20, chests.js LOST). It comes on the first go. One you already have pays a whole coin
 let kjLeft = 0, goesLeft = 0;
-function kaijuRound(goes) { const r = Math.random(); kjLeft = r < 0.2 ? 2 : r < 0.9 ? 1 : 0; goesLeft = goes; }
+function kaijuRound(goes, lost = false) { const r = Math.random(); kjLeft = r < (lost ? LOST.main : 0.9) ? 1 : 0; goesLeft = goes; }
 function kaijuPrize() { goesLeft--; if (kjLeft <= 0) return null; const n = goesLeft <= 0 ? kjLeft : 1; kjLeft -= n; const pool = KAIJU_IDS.filter((x) => !FREE_KAIJU.includes(x)); let fresh = false; const txt = [];
   for (let i = 0; i < n; i++) { const id = pool[(Math.random() * pool.length) | 0], name = KAIJU[id].name; if (unlockKaiju(id)) { fresh = true; txt.push('NEW: ' + name + '!'); } else { addCoins(1); txt.push(name + ' (owned): +1 coin'); } }
   if (fresh) drawPicker(); return fresh ? { kind: 'kaiju', text: txt.join('  ') } : { kind: 'dupe', slot: 'kaiju', text: txt.join('  ') }; }
@@ -1430,7 +1431,7 @@ function finishNow() {
   if (cleared && level < LEVELS.length && MODE === 'normal') level++; saveLast('kj', level); /* the next town is open and picked right away, wherever you go from here (change monster, the shop, NEXT LEVEL) */
   drawLevels(); /* and the start screen shows the new best score without a reload */
   $('taStats').innerHTML = [...(totalD ? [['💥 Total destruction', '+' + totalD]] : []), ['Buildings', bDone + ' / ' + totalB + ' (' + pct + '%)'], ['People eaten', peopleN], ['Cars wrecked', carsN], ['Rivals KO\'d', ko], ...(mbMet ? [['👹 Mini boss', mbBeat ? 'BEATEN! +' + MINIS[lvN - 1].score : 'not beaten']] : []), ['Big targets', done.length + ' / ' + poiOrder.length + ' ' + done.map((k) => POI[k].icon).join('')], ['Biggest', STAGE[topStage]], ['Score', score], ['Score coins', '+' + scoreCoins + ' 🪙'], ['Best', best]].map(([a, b]) => '<tr><td>' + a + '</td><td>' + b + '</td></tr>').join('');
-  const goes = Math.min(3, 1 + (cleared ? 1 : 0) + Math.floor(done.length / 2)) + (totalD ? 1 : 0) + (mbBeat ? 1 : 0); kaijuRound(goes); showPrizes($('taChests'), goes, '1 go, +1 for clearing the level, +1 for every 2 big targets destroyed (max 3)' + (mbBeat ? ', +1 for beating the mini boss' : ''), () => { location.href = 'store.html?from=kaiju'; }, kaijuPrize, () => { $('taPrize').classList.add('hidden'); $('taEnd').classList.remove('hidden'); }, 'kaiju', (s) => s.cat === 'kaiju');
+  const goes = Math.min(3, 1 + (cleared ? 1 : 0) + Math.floor(done.length / 2)) + (totalD ? 1 : 0) + (mbBeat ? 1 : 0); const lostR = roundLost(cleared, waves.n); kaijuRound(goes, lostR); showPrizes($('taChests'), goes, '1 go, +1 for clearing the level, +1 for every 2 big targets destroyed (max 3)' + (mbBeat ? ', +1 for beating the mini boss' : ''), () => { location.href = 'store.html?from=kaiju'; }, kaijuPrize, () => { $('taPrize').classList.add('hidden'); $('taEnd').classList.remove('hidden'); }, 'kaiju', (s) => s.cat === 'kaiju', lostR);
   $('ta').classList.add('hidden'); $('taPrize').classList.remove('hidden'); drawPicker(); // the prize game first, then the score
 }
 const HOWTO = [

@@ -28,7 +28,7 @@ import { stampVersion } from '../version.js';
 import { initFullscreen } from '../fullscreen.js';
 import { showHowTo, tip, clearTips, markSeen } from '../howto.js';
 import { coach, coachSeen, coachIdle, coachBusy, coachFrame, coachClear, tipsSetup } from '../coach.js';
-import { FUN, MODE, funInit, diffPicker, roundK, starTag, awardStars, comboHud, bossBar, bossDue, miniDue, makeEvents, meteorShower, clearMeteors, funTick, buzz, dailyLevel, dailyWon, streakLevel, streakEnd, streakLine, makeWaves, endlessOver } from '../fun.js';
+import { FUN, MODE, funInit, roundLost, diffPicker, roundK, starTag, awardStars, comboHud, bossBar, bossDue, miniDue, makeEvents, meteorShower, clearMeteors, funTick, buzz, dailyLevel, dailyWon, streakLevel, streakEnd, streakLine, makeWaves, endlessOver } from '../fun.js';
 import { makeRebuilder } from '../rebuild.js';
 import { levelKey, bestKey, quickLevel, saveLast } from '../progress.js';
 import { createCrowd } from '../crowd.js';
@@ -762,7 +762,7 @@ function finishNow() {
     ['Damage taken', Math.round(n('dmg'))], ['Score', score], ['Score coins', '+' + scoreCoins + ' 🪙'], ['Best', best]].map(([a, b]) => '<tr><td>' + a + '</td><td>' + b + '</td></tr>').join('');
   const goes = Math.min(3, 1 + (cleared ? 1 : 0) + Math.floor(done.length / 2)) + (miniBeat ? 1 : 0);
   if (simming) { $('ta').classList.add('hidden'); $('taEnd').classList.remove('hidden'); return; } /* the balance robot: no prize game */
-  showPrizes($('taChests'), goes, '1 go, +1 for clearing the level, +1 for every 2 big targets destroyed (max 3)' + (miniBeat ? ', +1 for beating the mini boss' : ''), () => { location.href = 'store.html?from=beamup'; }, craftPrize(craftKind, cleared, goes) /* the walker wins walker skins, the saucer saucer skins */, () => { $('taPrize').classList.add('hidden'); $('taEnd').classList.remove('hidden'); }, 'craft', ((k) => (s) => s.cat === 'craft' && s.craft === k)(craftKind)); /* (and the rare free skin: only for the craft just flown) */
+  showPrizes($('taChests'), goes, '1 go, +1 for clearing the level, +1 for every 2 big targets destroyed (max 3)' + (miniBeat ? ', +1 for beating the mini boss' : ''), () => { location.href = 'store.html?from=beamup'; }, craftPrize(craftKind, !roundLost(cleared, waves.n), goes) /* the walker wins walker skins, the saucer saucer skins */, () => { $('taPrize').classList.add('hidden'); $('taEnd').classList.remove('hidden'); }, 'craft', ((k) => (s) => s.cat === 'craft' && s.craft === k)(craftKind), roundLost(cleared, waves.n)); /* (and the rare free skin: only for the craft just flown) */
   $('ta').classList.add('hidden'); $('taPrize').classList.remove('hidden'); // the prize game first, then the score
 }
 const HOWTO = [

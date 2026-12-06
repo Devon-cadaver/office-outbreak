@@ -23,7 +23,8 @@ import { initFullscreen } from '../fullscreen.js';
 import { showHowTo, tip, clearTips } from '../howto.js';
 import { coach, coachSeen, coachIdle, coachBusy, coachFrame, coachClear, tipsSetup } from '../coach.js';
 import { endCard, endClear } from '../endFx.js';
-import { FUN, MODE, funInit, diffPicker, roundK, starTag, awardStars, comboHud, bossBar, bossDue, miniDue, makeEvents, meteorShower, clearMeteors, funTick, buzz, dailyLevel, dailyWon, streakLevel, streakEnd, streakLine, makeWaves, endlessOver } from '../fun.js';
+import { LOST } from '../chests.js';
+import { FUN, MODE, funInit, roundLost, diffPicker, roundK, starTag, awardStars, comboHud, bossBar, bossDue, miniDue, makeEvents, meteorShower, clearMeteors, funTick, buzz, dailyLevel, dailyWon, streakLevel, streakEnd, streakLine, makeWaves, endlessOver } from '../fun.js';
 import { makeRebuilder } from '../rebuild.js';
 import { quickLevel, saveLast } from '../progress.js';
 import { createCrowd } from '../crowd.js';
@@ -725,10 +726,10 @@ function finishNow() {
   $('taStats').innerHTML = [...(totalD ? [['💥 Total destruction', '+' + totalD]] : []), ['Buildings', bDone + ' / ' + totalB + ' (' + pct + '%)'], ['People swept up', peopleN], ['Cars thrown', carsN], ...(mbMet ? [['👹 Mini boss', mbBeat ? 'BEATEN! +' + MINIS[lvN - 1].score : 'not beaten']] : []), ['Storm chasers', chasersCaught + ' destroyed, ' + chasersLost + ' got away'], ['Big targets', done.length + ' / ' + poiOrder.length + ' ' + done.map((k) => POI[k].icon).join('')], ['Peak size', 'F' + rankOf(size) + ' (' + size.toFixed(1) + 'x)'], ['Score', score], ['Score coins', '+' + scoreCoins + ' 🪙'], ['Best', best]].map(([a, b]) => '<tr><td>' + a + '</td><td>' + b + '</td></tr>').join('');
   // a new storm in the prize game: three times in four when the level was cleared, one in four when it wasn't, for as long as
   // there is one left to win. It comes on one of the goes, picked at random, goes straight on, and shows on the menu
-  const goes = Math.min(3, 1 + (cleared ? 1 : 0) + Math.floor(done.length / 2)) + (totalD ? 1 : 0) + (mbBeat ? 1 : 0); let goN = 0; const stormGo = Math.random() < (cleared ? 0.75 : 0.25) ? (Math.random() * goes) | 0 : -1;
+  const goes = Math.min(3, 1 + (cleared ? 1 : 0) + Math.floor(done.length / 2)) + (totalD ? 1 : 0) + (mbBeat ? 1 : 0); let goN = 0; const lostR = roundLost(cleared, waves.n), stormGo = Math.random() < (lostR ? LOST.main : 0.75) ? /* (a lost round: chests.js LOST) */ (Math.random() * goes) | 0 : -1;
   const stormPrize = () => { if (goN++ !== stormGo) return null; const own = getOwned(), left = Object.keys(TWISTER_SKINS).filter((k) => !TWISTER_SKINS[k].bonus && !own.includes('tornado:' + k)); if (!left.length) return null;
     const k = left[(Math.random() * left.length) | 0]; grantSkin('tornado:' + k); equip('tornado', 'tornado:' + k); drawTwPicker(); return { kind: 'storm', text: 'NEW STORM: ' + TWISTER_SKINS[k].name.toUpperCase() + '! It is on for your next round.' }; };
-  showPrizes($('taChests'), goes, '1 go, +1 for clearing the level, +1 for every 2 big targets destroyed (max 3), +1 for TOTAL DESTRUCTION' + (mbBeat ? ', +1 for beating the mini boss' : ''), () => { location.href = 'store.html?from=alley'; }, stormPrize, () => { $('taPrize').classList.add('hidden'); $('taEnd').classList.remove('hidden'); }, 'storm', (s) => s.cat === 'tornado');
+  showPrizes($('taChests'), goes, '1 go, +1 for clearing the level, +1 for every 2 big targets destroyed (max 3), +1 for TOTAL DESTRUCTION' + (mbBeat ? ', +1 for beating the mini boss' : ''), () => { location.href = 'store.html?from=alley'; }, stormPrize, () => { $('taPrize').classList.add('hidden'); $('taEnd').classList.remove('hidden'); }, 'storm', (s) => s.cat === 'tornado', lostR);
   $('ta').classList.add('hidden'); $('taPrize').classList.remove('hidden'); // the prize game first, then the score
 }
 const HOWTO = [

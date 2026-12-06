@@ -16,6 +16,7 @@ import { makeShip, makeBeam } from './ufo/models.js';
 import { makeWalker, walkerTick, WALKER_PAL, WALK_Y } from './ufo/walker.js';
 import { WALKER_LOOKS } from './walkerSkins.js';
 import { getEquipped, pauseSkinRow, grantSkin, getOwned, equip } from './skins.js';
+import { goChance, LOST } from './chests.js';
 import { CRAFT_SKINS, CRAFT_STORMS } from './craftSkinData.js';
 import { setFlamePalette } from './fire.js';
 import { styleSaucer, dressWalker } from './craftLooks.js';
@@ -500,9 +501,11 @@ export function pauseCraftSkins(host, kind, onPick) { if (!host) return; const i
 // heli heli skins, the saucer saucer skins, the walker walker skins): 3 in 4 after a win, 1 in 4 after a loss, on one go
 // picked at random. Own them all and there is none to win. It goes straight on. (It used to hand out a zombie horde one
 // time in four, and always once the craft's skins were all owned: that is how Beam 'Em Up gave out zombies.)
-export function craftPrize(kind, won, goes) { let n = 0; const go = Math.random() < (won ? 0.75 : 0.25) ? (Math.random() * goes) | 0 : -1;
-  return () => { if (n++ !== go) return null; const own = getOwned(), l = CRAFT_SKINS[kind], cl = Object.keys(l).filter((k) => !l[k].bonus && !own.includes(craftSkinId(kind, k)));
-    if (!cl.length) return null; const k = cl[(Math.random() * cl.length) | 0]; grantSkin(craftSkinId(kind, k)); equip('cr_' + kind, craftSkinId(kind, k)); return { kind: 'craft', text: 'NEW SKIN: ' + l[k].name.toUpperCase() + '! It is on for your next round.' }; }; }
+// A graded go (q: how well that go was played, chests.js GRADE) has its own chance instead, the 3 in 4 or 1 in 4 spread over
+// the goes and scaled by the grade, so a better drop or catch means a better chance; still at most one skin a round.
+export function craftPrize(kind, won, goes) { let n = 0, got = false; const P = won ? 0.75 : LOST.main, go = Math.random() < P ? (Math.random() * goes) | 0 : -1; /* (a lost round: chests.js LOST) */
+  return (q) => { const i = n++; if (got || !(q ? Math.random() < goChance(P, goes, q, !won) : i === go)) return null; const own = getOwned(), l = CRAFT_SKINS[kind], cl = Object.keys(l).filter((k) => !l[k].bonus && !own.includes(craftSkinId(kind, k)));
+    if (!cl.length) return null; const k = cl[(Math.random() * cl.length) | 0]; grantSkin(craftSkinId(kind, k)); equip('cr_' + kind, craftSkinId(kind, k)); got = true; return { kind: 'craft', text: 'NEW SKIN: ' + l[k].name.toUpperCase() + '! It is on for your next round.' }; }; }
 export function unlockCraftBonus(game) { const won = []; for (const k of game === 'ufo' ? ['ufo', 'walker'] : ['bomber', 'heli']) if (grantSkin(craftSkinId(k, 'acid'))) won.push(CRAFT_SKINS[k].acid.name); return won; }
 // things a quirk throws (pies, meteors, moons): they arc from a to (x, z) over T seconds, then land()
 function makeFlying(scene) { const list = [];

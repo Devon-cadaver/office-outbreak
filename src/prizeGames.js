@@ -1,19 +1,30 @@
 // The prize games that belong to each game (Nov 2026): after a round you play a quick one from that game's own set, a different
 // one each time. Tornado Time!: DEBRIS CATCH, AIM THE TWISTER, STORM CELLAR, SPIN THE FUNNEL. Kaiju Madness: STOMP THE TRUCKS,
 // ROAR METER, ARM WRESTLE (and the KAIJU EGG, prizes.js). Zombie Air Raid: SUPPLY DROP, LAST ROCKET. Beam 'Em Up!: ABDUCTION, CROP CIRCLE.
-// Each go pays out exactly as the old ones did (take() rolls the prize, chests.js): how well you play changes the fun, not the odds.
+// Each go pays out as the old ones did (take() rolls the prize, chests.js), except where a game grades the go (fin(msg, grade)):
+// in SUPPLY DROP and ABDUCTION a better drop or a better catch means better odds of a skin or a coin (Sean, Dec 2026; chests.js GRADE).
 export const ICON = { coin: '🪙', skin: '👕', dupe: '🪙', empty: '💨', kaiju: '👹', storm: '🌪️', craft: '🎁' };
 export const SETS = { tornado: ['debris', 'flick', 'cellar', 'funnel'], kaiju: ['stomp', 'roar', 'wrestle', 'egg'], air: ['supply', 'rocket'], ufo: ['beam', 'crop'] };
 export const NAMES = { debris: '🛻 DEBRIS CATCH', flick: '🌪️ AIM THE TWISTER', cellar: '🚪 STORM CELLAR', funnel: '🌀 SPIN THE FUNNEL', stomp: '🦶 STOMP THE TRUCKS', roar: '🦖 ROAR METER', wrestle: '💪 ARM WRESTLE', supply: '📦 SUPPLY DROP', rocket: '🚀 LAST ROCKET', beam: '🛸 ABDUCTION', crop: '🌾 CROP CIRCLE' };
-const HINT = { debris: 'SLIDE THE TRUCK. CATCH 3!', flick: 'TAP TO LET THE TWISTER GO!', cellar: 'PICK A CELLAR DOOR!', funnel: 'TAP TO SHAKE IT LOOSE!', stomp: 'TAP TO STOMP. HIT 3!', roar: 'TAP IN THE GOLD!', wrestle: 'TAP FAST!', supply: 'TAP TO DROP THE CRATE!', rocket: 'PICK A BARREL!', beam: 'TAP TO BEAM ONE UP!', crop: 'TRACE THE CIRCLE!' };
+const HINT = { debris: 'SLIDE THE TRUCK. CATCH 3!', flick: 'TAP TO LET THE TWISTER GO!', cellar: 'PICK A CELLAR DOOR!', funnel: 'TAP TO SHAKE IT LOOSE!', stomp: 'TAP TO STOMP. HIT 3!', roar: 'TAP IN THE GOLD!', wrestle: 'TAP FAST!', supply: 'DROP IT BETWEEN THE TWO PEOPLE!', rocket: 'PICK A BARREL!', beam: 'BEAM UP A HUMAN FOR THE BEST PRIZE!', crop: 'TRACE THE CIRCLE!' };
 const W = 720, H = 420, pick = (a) => a[(Math.random() * a.length) | 0];
+/* a graded go says how its odds came out, under the message */
+const GRADED = { best: ['★ BEST ODDS ★', '#7dff3a'], good: ['GOOD ODDS', '#fff'], low: ['LOW ODDS', '#ffb347'], miss: ['BAD ODDS', '#ff7466'] };
+/* where an emoji's drawn shape really sits, as offsets from where it is drawn (every device draws its own: Apple, Android,
+   Windows): its top and bottom, and the left and right of the top part (a building's roof). null if it cannot be read */
+const shapes = {}; const shapeOf = (ch, s) => { const k = ch + s; if (k in shapes) return shapes[k]; let out = null;
+  try { const n = Math.ceil(s * 1.6), c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d', { willReadFrequently: true }); g.font = s + 'px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ch, n / 2, n / 2);
+    const d = g.getImageData(0, 0, n, n).data, row = (y) => { let l = -1, r = -1; for (let x = 0; x < n; x++) if (d[(y * n + x) * 4 + 3] > 60) { if (l < 0) l = x; r = x; } return [l, r]; }; let t = -1, b = -1;
+    for (let y = 0; y < n; y++) if (row(y)[0] >= 0) { if (t < 0) t = y; b = y; }
+    if (t >= 0 && b - t > s * 0.3) { let l = n, r = -1; for (let y = t; y <= t + (b - t) * 0.15; y++) { const [a, z] = row(y); if (a >= 0) { l = Math.min(l, a); r = Math.max(r, z); } } out = { top: t - n / 2, bottom: b - n / 2, l: l - n / 2, r: r - n / 2 }; } } catch (e) { /* */ }
+  return (shapes[k] = out); };
 
 // the little stage every one of them plays on: a canvas that fills the prize box, drawn with emoji
 function stage(box) {
   box.innerHTML = '<canvas width="' + W + '" height="' + H + '" style="width:100%;height:100%;display:block;touch-action:none"></canvas><div class="eggHint" style="pointer-events:none"></div>';
   const cv = box.firstChild, g = cv.getContext('2d'), hint = box.lastChild;
   const pos = (e) => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H }; };
-  const em = (ch, x, y, s = 60, rot = 0, a = 1) => { g.save(); g.globalAlpha = a; g.translate(x, y); if (rot) g.rotate(rot); g.font = s + 'px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ch, 0, 0); g.restore(); };
+  const em = (ch, x, y, s = 60, rot = 0, a = 1, fx = 1) => { g.save(); g.globalAlpha = a; g.translate(x, y); if (rot) g.rotate(rot); if (fx !== 1) g.scale(fx, 1); g.font = s + 'px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ch, 0, 0); g.restore(); };
   const txt = (t, x, y, s = 34, c = '#ffd24a') => { g.save(); g.font = '900 ' + s + 'px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 6; g.strokeStyle = '#120a1f'; g.strokeText(t, x, y); g.fillStyle = c; g.fillText(t, x, y); g.restore(); };
   let last = performance.now(); const run = (frame) => { const step = (now) => { if (!box.isConnected) return; const dt = Math.min(0.05, (now - last) / 1000); last = now; g.clearRect(0, 0, W, H); frame(dt); requestAnimationFrame(step); }; requestAnimationFrame(step); };
   box.addEventListener('click', (e) => e.stopPropagation());
@@ -21,9 +32,9 @@ function stage(box) {
 }
 // one go after another: play it, the prize pops up, then the next go (or ALL DONE)
 function mini(key, make) { return (box, canGo, take, won) => { const S = stage(box); let st = 'play', pop = null; S.hint.textContent = HINT[key];
-  const fin = (msg) => { if (st !== 'play') return; st = 'show'; const res = take(); pop = { ic: ICON[res.kind], t: 0, res, msg: msg || '' }; };
+  const fin = (msg, q) => { if (st !== 'play') return; st = 'show'; const res = take(q); pop = { ic: ICON[res.kind], t: 0, res, msg: msg || '', q }; };
   const G = make(S, fin, () => st === 'play' && canGo()); if (G.hint) S.hint.textContent = G.hint();
-  S.run((dt) => { G.draw(dt, st === 'play' && canGo()); if (!pop) return; pop.t += dt; const k = Math.min(1, pop.t / 0.3); S.g.fillStyle = 'rgba(18,10,31,' + (0.55 * k) + ')'; S.g.fillRect(0, 0, W, H); S.em(pop.ic, W / 2, 215, 60 + 110 * k); if (pop.msg) S.txt(pop.msg, W / 2, 70, 40);
+  S.run((dt) => { G.draw(dt, st === 'play' && canGo()); if (!pop) return; pop.t += dt; const k = Math.min(1, pop.t / 0.3); S.g.fillStyle = 'rgba(18,10,31,' + (0.55 * k) + ')'; S.g.fillRect(0, 0, W, H); S.em(pop.ic, W / 2, 215, 60 + 110 * k); if (pop.msg) S.txt(pop.msg, W / 2, 70, 40); if (GRADED[pop.q]) S.txt(GRADED[pop.q][0], W / 2, 118, 26, GRADED[pop.q][1]);
     if (pop.t > 1.25) { const r = pop.res; pop = null; won(r); if (canGo()) { G.reset(); st = 'play'; S.hint.textContent = G.hint ? G.hint() : HINT[key]; } else { st = 'done'; S.hint.textContent = 'ALL DONE'; } } }); }; }
 
 // CROP CIRCLE's shapes (Dec 2026): a different one each go, never one of the last five. Each is drawn round the middle and
@@ -98,20 +109,39 @@ export const MINI = {
       S.em('🦖', 150, 200, 150); S.em('🦍', 570, 200, 150); S.g.save(); S.g.translate(W / 2, 300); S.g.rotate(ang); S.g.fillStyle = '#7dff3a'; S.g.fillRect(-10, -150, 20, 150); S.g.restore(); S.em('💪', W / 2 + Math.sin(ang) * 150, 300 - Math.cos(ang) * 150, 70, ang);
       S.g.fillStyle = '#2a1450'; S.g.fillRect(160, 30, 400, 22); S.g.fillStyle = '#7dff3a'; S.g.fillRect(160, 30, 400 * p, 22); } }; }),
   // ---- Zombie Air Raid ----
-  supply: mini('supply', (S, fin, act) => { let px = -40, tx = 400, crate = null; const lay = () => { tx = 200 + Math.random() * 420; crate = null; }; lay();
+  /* SUPPLY DROP (graded, Dec 2026): the crate between the two people on the roof is the best go, elsewhere on the roof a good one,
+     off the building a miss (it falls to the street and a zombie shuffles over to it). The roof is measured off the building
+     as this device draws it, so the people and the landing spot sit right on Apple, Android and Windows alike */
+  supply: mini('supply', (S, fin, act) => { let px = -40, tx = 400, crate = null, zk = 0, t = 0;
+    const B = shapeOf('🏢', 140) || { top: -64, bottom: 66, l: -49, r: 49 }, P = shapeOf('🙋', 34) || { bottom: 15 }, C = shapeOf('📦', 44) || { bottom: 18 };
+    const by = 382 - B.bottom, roof = by + B.top, mid = (B.l + B.r) / 2, half = (B.r - B.l) / 2, gap = Math.max(24, half * 0.62), best = gap - 6, onY = roof - C.bottom + 3, downY = 384 - C.bottom; /* (the building stands on the street; the people a good step apart near the roof's edges) */
+    const lay = () => { tx = 200 + Math.random() * 420; crate = null; zk = 0; }; lay(); window.__supply = { get plane() { return px; }, get spot() { return tx + mid; }, half, best, onY, get crate() { return crate; } }; /* (test hook) */
     S.on('pointerdown', () => { if (!act() || crate) return; crate = { x: px, y: 96, vx: 200, vy: 0 }; });
-    return { reset: lay, draw(dt, a) { px += 330 * dt; if (px > W + 60) px = -60; S.g.fillStyle = '#1e3a22'; S.g.fillRect(0, 380, W, 40); S.em('🏢', tx, 330, 110); S.em('🙋', tx - 16, 262, 40); S.em('🙋', tx + 22, 262, 40); S.em('🧟', tx - 130, 362, 44); S.em('🧟', tx + 140, 362, 44); S.em('✈️', px, 70, 80, 0.75);
-      if (crate && !crate.done) { crate.vy += 620 * dt; crate.x += crate.vx * dt; crate.y += crate.vy * dt; if (crate.y >= 268) { crate.y = 268; crate.done = 1; const d = Math.abs(crate.x - tx); fin(d < 55 ? 'BULLSEYE!' : d < 150 ? 'CLOSE ENOUGH!' : 'THEY RAN OUT AND GOT IT!'); } } if (crate) { S.em('📦', crate.x, crate.y, 48); if (!crate.done) S.em('🪂', crate.x, crate.y - 44, 48); } } }; }),
+    return { reset: lay, draw(dt) { px += 300 * dt; t += dt; if (px > W + 60) px = -60; const g = S.g, cx = tx + mid; g.fillStyle = '#1e3a22'; g.fillRect(0, 380, W, 40); S.em('🏢', tx, by, 140);
+      g.fillStyle = 'rgba(255,210,74,' + (0.35 + 0.2 * Math.sin(t * 6)).toFixed(2) + ')'; g.beginPath(); g.ellipse(cx, roof + 3, best, 5, 0, 0, 7); g.fill(); /* (the drop spot glows between them) */
+      const hop = crate && crate.q === 'best' ? Math.abs(Math.sin(crate.t * 11)) * 14 : 0; S.em('🙋', cx - gap, roof - P.bottom + 2 - hop, 34); S.em('🙋', cx + gap, roof - P.bottom + 2 - hop, 34, 0, 1, -1);
+      const near = crate && crate.q === 'miss' ? (crate.x < cx ? 0 : 1) : -1; if (near >= 0) zk = Math.min(1, zk + dt * 1.6);
+      [tx - 130, tx + 140].forEach((x, i) => { const zx = i === near ? x + (crate.x + (x < crate.x ? -34 : 34) - x) * zk : x; S.em('🧟', zx, 362, 44); }); S.em('✈️', px, 70, 80, 0.75);
+      if (crate && !crate.done) { crate.vy += 620 * dt; crate.x += crate.vx * dt; crate.y += crate.vy * dt; const d = Math.abs(crate.x - cx);
+        if (crate.y >= onY && d < half + 6 && crate.y - crate.vy * dt <= onY + 1) { crate.y = onY; crate.done = 1; crate.t = 0; crate.q = d < best ? 'best' : 'good'; }
+        else if (crate.y >= downY) { crate.y = downY; crate.done = 1; crate.t = 0; crate.q = 'miss'; } }
+      if (crate) { S.em('📦', crate.x, crate.y, 44); if (!crate.done) S.em('🪂', crate.x, crate.y - 40, 44); else if ((crate.t += dt) > 0.55 && !crate.told) { crate.told = 1; fin({ best: 'BULLSEYE!', good: 'ON THE ROOF!', miss: 'ZOMBIES GOT IT!' }[crate.q], crate.q); } } } }; }),
   rocket: mini('rocket', (S, fin, act) => { let pickI = -1, t = 0; const X = [120, 240, 360, 480, 600];
     S.on('pointerdown', (p) => { if (!act() || pickI >= 0) return; pickI = Math.max(0, Math.min(4, Math.floor((p.x - 60) / 120))); t = 0; });
     return { reset() { pickI = -1; }, draw(dt) { if (pickI >= 0) t += dt; X.forEach((x, i) => { if (i === pickI && t > 0.4) S.em('💥', x, 230, 110 + (t - 0.4) * 160, 0, Math.max(0, 1 - (t - 0.4) * 2)); else S.em('🛢️', x, 240, 90); });
       if (pickI < 0) S.em('🚀', W / 2, 380, 60, -0.78); else if (t <= 0.4) { const k = t / 0.4, x = W / 2 + (X[pickI] - W / 2) * k, y = 380 - 140 * k; S.em('🚀', x, y, 60, Math.atan2(X[pickI] - W / 2, 140) - 0.78); } if (pickI >= 0 && t > 0.75) fin('BOOM!'); } }; }),
   // ---- Beam 'Em Up! ----
-  beam: mini('beam', (S, fin, act) => { let sx = 100, dir = 1, ws = [], beamT = -1, got = null, miss = 0; const lay = () => { ws = ['🐄', '🚗', '🧍', '🐖', '🚜'].map((ic, i) => ({ ic, x: 90 + i * 135, v: (Math.random() < 0.5 ? -1 : 1) * (25 + Math.random() * 35), y: 350 })); beamT = -1; got = null; }; lay();
-    S.on('pointerdown', () => { if (!act() || beamT >= 0) return; beamT = 0; let b = null, bd = 80; for (const w of ws) { const d = Math.abs(w.x - sx); if (d < bd) { bd = d; b = w; } } got = b; if (!b) miss = 0.7; });
+  /* ABDUCTION (graded, Dec 2026): a human is the best catch, a cow next, a truck the lowest. The human is smaller, quicker and
+     dodges, and the beam has to be closer to catch them. A miss costs nothing: wait for the saucer to come round again */
+  beam: mini('beam', (S, fin, act) => { let sx = 100, dir = 1, ws = [], beamT = -1, got = null, miss = 0;
+    const WHO = { '🧍': ['best', 'A HUMAN', 2.4, 46, 50], '🐄': ['good', 'A COW', 1, 80, 58], '🚚': ['low', 'A TRUCK', 1.3, 80, 60], '🛻': ['low', 'A TRUCK', 1.3, 80, 58] }; /* grade, name, speed, how close the beam must be, size */
+    const lay = () => { const ics = ['🐄', '🚚', '🧍', '🐄', '🛻']; for (let i = ics.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [ics[i], ics[j]] = [ics[j], ics[i]]; }
+      ws = ics.map((ic, i) => ({ ic, x: 90 + i * 135, v: (Math.random() < 0.5 ? -1 : 1) * (25 + Math.random() * 35) * WHO[ic][2], y: 350, dodge: 0.5 + Math.random() })); beamT = -1; got = null; }; lay(); window.__beam = { get saucer() { return sx; }, get things() { return ws; }, get busy() { return beamT >= 0; } }; /* (test hook) */
+    S.on('pointerdown', () => { if (!act() || beamT >= 0) return; beamT = 0; let b = null, bd = 1e9; for (const w of ws) { const d = Math.abs(w.x - sx); if (d < WHO[w.ic][3] && d < bd) { bd = d; b = w; } } got = b; if (!b) miss = 0.7; });
     return { reset: lay, draw(dt, a) { if (beamT < 0 && a) { sx += dir * 300 * dt; if (sx > W - 70) dir = -1; if (sx < 70) dir = 1; } miss -= dt; S.g.fillStyle = '#1e3a22'; S.g.fillRect(0, 380, W, 40);
-      if (beamT >= 0) { beamT += dt; S.g.fillStyle = 'rgba(125,255,176,0.35)'; S.g.beginPath(); S.g.moveTo(sx - 16, 90); S.g.lineTo(sx + 16, 90); S.g.lineTo(sx + 80, 385); S.g.lineTo(sx - 80, 385); S.g.fill(); if (got) { got.x += (sx - got.x) * Math.min(1, dt * 8); got.y = 350 - Math.min(1, beamT / 0.7) * 250; if (beamT > 0.75) { fin('BEAMED UP!'); beamT = 0.5; got = null; ws = ws.filter((w) => w.y > 300); } } else if (beamT > 0.5) beamT = -1; }
-      for (const w of ws) { if (w !== got) { w.x += w.v * dt; if (w.x < 50 || w.x > W - 50) w.v *= -1; } S.em(w.ic, w.x, w.y, 58); } S.em('🛸', sx, 70, 90); if (miss > 0) S.txt('MISSED!', W / 2, 200, 32, '#ff7466'); } }; }),
+      if (beamT >= 0) { beamT += dt; S.g.fillStyle = 'rgba(125,255,176,0.35)'; S.g.beginPath(); S.g.moveTo(sx - 16, 90); S.g.lineTo(sx + 16, 90); S.g.lineTo(sx + 80, 385); S.g.lineTo(sx - 80, 385); S.g.fill(); if (got) { got.x += (sx - got.x) * Math.min(1, dt * 8); got.y = 350 - Math.min(1, beamT / 0.7) * 250; if (beamT > 0.75) { const k = WHO[got.ic]; fin('BEAMED UP ' + k[1] + '!', k[0]); beamT = 0.5; got = null; ws = ws.filter((w) => w.y > 300); } } else if (beamT > 0.5) beamT = -1; }
+      for (const w of ws) { const k = WHO[w.ic]; if (w !== got) { if (k[0] === 'best' && (w.dodge -= dt) < 0) { w.dodge = 0.4 + Math.random() * 1.1; if (Math.random() < 0.5) w.v *= -1; } w.x += w.v * dt; if (w.x < 50) w.v = Math.abs(w.v); if (w.x > W - 50) w.v = -Math.abs(w.v); }
+        S.em(w.ic, w.x, w.y + (58 - k[4]) * 0.4, k[4], 0, 1, k[0] !== 'best' && w.v > 0 ? -1 : 1); } S.em('🛸', sx, 70, 90); if (miss > 0) S.txt('MISSED!', W / 2, 200, 32, '#ff7466'); } }; }),
   crop: mini('crop', (S, fin, act) => { const R = 140, cx = W / 2 - 60, cy = 205; let name = 'CIRCLE', sh = null, dots = [], left = 9, down = false;
     const lay = () => { name = pickCrop(); sh = fitCrop(CROPS[name](), cx, cy, R, Math.random() < 0.5 && /MOON|LIGHTNING|SPIRAL/.test(name)); dots = sh.parts.flatMap((p) => p.pts); left = 6 + dots.length * 0.2; }; lay(); window.__crop = { get shape() { return name; }, get dots() { return dots; } }; /* (test hook) */
     const mark = (p) => { if (!act() || !down) return; for (const d of dots) if (Math.hypot(d.x - p.x, d.y - p.y) < 46) d.lit = true; if (dots.every((d) => d.lit)) fin('PERFECT ' + name + '!'); };

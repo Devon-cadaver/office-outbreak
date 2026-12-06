@@ -296,7 +296,7 @@ export function createSkinFx(env) { const { scene, fx, horde } = env, sfx = env.
   // everything a show may use
   const K = { env, horde, fx, rnd, pick, ease, pop, PAL, later, every, snd, S, say, jolt, Zs, near: (x, z, r) => near(Zs(), x, z, r), ground, hit, hitOne, status, pushOut, cluster, spotFrom, lane, heading,
     spray, sparks, flash, ring, pool, glow, bits, comic, words, picture, decal, flare, flares, ringAt, cloud, cloudMound, flame, fireRing, burst, sparkle, splash, gdecal, twister, beam, light, punch, rain, clouds, flames, sparkles, twisters, beams, discAt, barAt, crystal, shatterAll, prop, popProp, toss, run,
-    state: {}, V: (x, y, z) => new THREE.Vector3(x, y, z), crystals, meteorRock, meteorGlow, shadows, rings, discs, bars, glowBars, columns, cones, domes, tiles, cubes, get clock() { return clock; }, get detail() { return D(); } };
+    batch, state: {}, V: (x, y, z) => new THREE.Vector3(x, y, z), crystals, meteorRock, meteorGlow, shadows, rings, discs, bars, glowBars, columns, cones, domes, tiles, cubes, get clock() { return clock; }, get detail() { return D(); } };
 
   return {
     // a skin's bomb lands (bomber) or rocket hits (heli); key 'plain' for the craft's own look. Returns true when the show
