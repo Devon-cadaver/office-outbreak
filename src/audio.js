@@ -176,11 +176,11 @@ const crackle = (n, from, to, vol) => { for (let i = 0; i < n; i++) noise(rnd(0.
 // one diving note, with no bass under it (twin: a second note a hair above the first, so the pair shimmers)
 function sweep(f0, f1, dur, type, vol, when = 0, twin = 0) { if (!ctx) return; const t = ctx.currentTime + when; f0 *= VP; f1 *= VP; dur *= VD; vol *= VV; const g = ctx.createGain(), hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 420; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.006); g.gain.exponentialRampToValueAtTime(0.001, t + dur); hp.connect(g).connect(master);
   for (const k of twin ? [1, 1 + twin] : [1]) { const o = ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(f0 * k, t); o.frequency.exponentialRampToValueAtTime(Math.max(40, f1 * k), t + dur); o.connect(hp); o.start(t); o.stop(t + dur + 0.02); } }
-const laserMake = () => { const k = Math.random();
-  if (k < 0.4) sweep(rnd(2600, 3400), rnd(300, 420), rnd(0.16, 0.22), 'sawtooth', 0.04, 0, 0.012); /* the classic: a bright dive that shimmers */
-  else if (k < 0.65) { sweep(rnd(3200, 4200), 900, 0.07, 'square', 0.03); sweep(rnd(1800, 2200), 260, 0.18, 'sawtooth', 0.036, 0.03, 0.02); } /* a chirp, then the dive */
-  else if (k < 0.85) { for (let i = 0; i < 3; i++) sweep(rnd(2800, 3300), 900, 0.06, 'square', 0.032, i * 0.055); } /* three quick pulses */
-  else { tone(1600, 0.2, 'sawtooth', 0.035, -1300); tone(800, 0.16, 'square', 0.02, -600); } }; /* the old pew, now and then */
+const laserMake = (m = 1) => { const k = Math.random(); /* m: louder (the saucer's own ray stands out over the crackle where it lands) */
+  if (k < 0.4) sweep(rnd(2600, 3400), rnd(300, 420), rnd(0.16, 0.22), 'sawtooth', 0.04 * m, 0, 0.012); /* the classic: a bright dive that shimmers */
+  else if (k < 0.65) { sweep(rnd(3200, 4200), 900, 0.07, 'square', 0.03 * m); sweep(rnd(1800, 2200), 260, 0.18, 'sawtooth', 0.036 * m, 0.03, 0.02); } /* a chirp, then the dive */
+  else if (k < 0.85) { for (let i = 0; i < 3; i++) sweep(rnd(2800, 3300), 900, 0.06, 'square', 0.032 * m, i * 0.055); } /* three quick pulses */
+  else { tone(1600, 0.2, 'sawtooth', 0.035 * m, -1300); tone(800, 0.16, 'square', 0.02 * m, -600); } }; /* the old pew, now and then */
 const boomMake = () => { const k = Math.random();
   if (k < 0.45) { noise(0.9, 0.6, 140, 0.4); tone(48, 1.1, 'sawtooth', 0.25, -20); noise(0.5, 0.25, 900, 0.8, 0.06); }
   else if (k < 0.75) { noise(0.5, 0.42, 118, 0.4, 0, 70); tone(64, 0.9, 'sine', 0.2, -36); tone(42, 1.2, 'sawtooth', 0.14, -12); noise(0.4, 0.16, 700, 0.8, 0.07); } /* a deeper thump */
@@ -234,6 +234,8 @@ export const sfx = {
     if (big) { tone(rnd(55, 70), 0.6, 'sawtooth', 0.07, -18); noise(0.5, 0.14, rnd(120, 180), 0.5, 0.05); if (Math.random() < 0.4) for (let i = 0; i < 3; i++) tone(rnd(2200, 3600), 0.05, 'triangle', 0.014, 0, master, rnd(0.1, 0.5)); } }, /* a big building: a low rumble under it, and sometimes glass */
   flap: () => { noise(0.18, 0.12, 520, 0.7); tone(180, 0.12, 'triangle', 0.05, -60); },
   laser: () => laserMake(),
+  ray: () => laserMake(2.4), /* Beam 'Em Up: a tapped shot of the death ray, clear over the zap and the crunch where it lands */
+  rayLite: () => { if (Math.random() < 0.5) sweep(rnd(2600, 3600), rnd(520, 760), rnd(0.07, 0.1), 'sawtooth', 0.07, 0, 0.012); else sweep(rnd(3000, 4000), rnd(700, 1000), rnd(0.06, 0.08), 'square', 0.055); }, /* the ray's own automatic shots: a short, lighter pew each, varied */
   // the big targets going up, each in its own way: a burst tank, a fire engine's two-tone horn, a police whoop, a firework, a balloon
   splash: () => { noise(1.1, 0.4, 700, 0.5); noise(1.6, 0.22, 2600, 0.6); tone(90, 0.5, 'sine', 0.12, -40); },
   neenaw: () => { if (real('siren')) return; for (let i = 0; i < 6; i++) tone(i % 2 ? 520 : 660, 0.26, 'square', 0.045, 0, master, i * 0.27); },

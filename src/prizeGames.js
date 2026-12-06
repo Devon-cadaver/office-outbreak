@@ -22,9 +22,43 @@ function stage(box) {
 // one go after another: play it, the prize pops up, then the next go (or ALL DONE)
 function mini(key, make) { return (box, canGo, take, won) => { const S = stage(box); let st = 'play', pop = null; S.hint.textContent = HINT[key];
   const fin = (msg) => { if (st !== 'play') return; st = 'show'; const res = take(); pop = { ic: ICON[res.kind], t: 0, res, msg: msg || '' }; };
-  const G = make(S, fin, () => st === 'play' && canGo());
+  const G = make(S, fin, () => st === 'play' && canGo()); if (G.hint) S.hint.textContent = G.hint();
   S.run((dt) => { G.draw(dt, st === 'play' && canGo()); if (!pop) return; pop.t += dt; const k = Math.min(1, pop.t / 0.3); S.g.fillStyle = 'rgba(18,10,31,' + (0.55 * k) + ')'; S.g.fillRect(0, 0, W, H); S.em(pop.ic, W / 2, 215, 60 + 110 * k); if (pop.msg) S.txt(pop.msg, W / 2, 70, 40);
-    if (pop.t > 1.25) { const r = pop.res; pop = null; won(r); if (canGo()) { G.reset(); st = 'play'; S.hint.textContent = HINT[key]; } else { st = 'done'; S.hint.textContent = 'ALL DONE'; } } }); }; }
+    if (pop.t > 1.25) { const r = pop.res; pop = null; won(r); if (canGo()) { G.reset(); st = 'play'; S.hint.textContent = G.hint ? G.hint() : HINT[key]; } else { st = 'done'; S.hint.textContent = 'ALL DONE'; } } }); }; }
+
+// CROP CIRCLE's shapes (Dec 2026): a different one each go, never one of the last five. Each is drawn round the middle and
+// fitted to the field; a polygon keeps its corners as dots, a curve gets evenly spaced dots
+const TAU = Math.PI * 2;
+const even = (P, n, closed) => { if (closed) P = P.concat([P[0]]); const acc = [0]; for (let i = 1; i < P.length; i++) acc.push(acc[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1])); const L = acc[acc.length - 1], m = closed ? n : n - 1, out = []; let i = 1;
+  for (let k = 0; k < n; k++) { const d = L * k / m; while (i < acc.length - 1 && acc[i] < d) i++; const f = (d - acc[i - 1]) / Math.max(1e-9, acc[i] - acc[i - 1]); out.push([P[i - 1][0] + (P[i][0] - P[i - 1][0]) * f, P[i - 1][1] + (P[i][1] - P[i - 1][1]) * f]); } return out; };
+const curve = (f, n, closed = true) => { const P = []; for (let i = 0; i < 400; i++) P.push(f(i / (closed ? 400 : 399))); return even(P, n, closed); };
+const poly = (vs, n) => { let L = 0; vs.forEach((v, i) => { const w = vs[(i + 1) % vs.length]; L += Math.hypot(w[0] - v[0], w[1] - v[1]); }); const out = [];
+  vs.forEach((v, i) => { const w = vs[(i + 1) % vs.length], k = Math.max(1, Math.round(Math.hypot(w[0] - v[0], w[1] - v[1]) / L * n)); for (let j = 0; j < k; j++) out.push([v[0] + (w[0] - v[0]) * j / k, v[1] + (w[1] - v[1]) * j / k]); }); return out; };
+const arc = (x, y, rx, ry, a0, a1, n = 40) => { const P = []; for (let i = 0; i <= n; i++) { const q = a0 + (a1 - a0) * i / n; P.push([x + Math.cos(q) * rx, y + Math.sin(q) * ry]); } return P; };
+const ring = (r, n) => curve((u) => [Math.cos(u * TAU) * r, Math.sin(u * TAU) * r], n);
+const CROPS = {
+  CIRCLE: () => ({ parts: [[ring(1, 16), 1]] }),
+  'DOUBLE RING': () => ({ parts: [[ring(1, 16), 1], [ring(0.45, 8), 1]] }),
+  STAR: () => { const v = []; for (let i = 0; i < 10; i++) { const q = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 0.42 : 1; v.push([Math.cos(q) * r, Math.sin(q) * r]); } return { parts: [[poly(v, 20), 1]] }; },
+  HEART: () => ({ parts: [[curve((u) => { const t = u * TAU, n = Math.sin(t); return [16 * n * n * n, -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t))]; }, 22), 1]] }),
+  TRIANGLE: () => ({ parts: [[poly([[0, -1], [0.95, 0.72], [-0.95, 0.72]], 15), 1]] }),
+  DIAMOND: () => ({ parts: [[poly([[0, -1], [0.78, 0], [0, 1], [-0.78, 0]], 16), 1]] }),
+  SPIRAL: () => ({ parts: [[curve((u) => { const q = u * 2.25 * TAU, r = 0.12 + 0.88 * u; return [Math.cos(q) * r, Math.sin(q) * r]; }, 22, false), 0]] }),
+  'FIGURE 8': () => ({ parts: [[curve((u) => { const t = u * TAU, d = 1 + Math.sin(t) ** 2; return [Math.cos(t) / d, Math.sin(t) * Math.cos(t) / d]; }, 22), 1]] }),
+  MOON: () => ({ parts: [[even(arc(0, 0, 1, 1, 1.015, TAU - 1.015).concat(arc(0.5, 0, 0.85, 0.85, 4.7448, 1.5384).slice(1, -1)), 20, true), 1]] }),
+  SAUCER: () => ({ parts: [[even(arc(0, -0.172, 0.42, 0.42, Math.PI, TAU).concat(arc(0, 0.1, 1, 0.3, -1.137, Math.PI).slice(1), arc(0, 0.1, 1, 0.3, Math.PI, 4.279).slice(1, -1)), 24, true), 1]] }),
+  ALIEN: () => ({ parts: [[curve((u) => { const t = u * TAU, n = Math.sin(t); return [Math.cos(t) * (0.86 - 0.5 * Math.max(0, n)), n > 0 ? n : 0.8 * n]; }, 22), 1]], eyes: [[-0.33, 0.1, 0.26, 0.12, 0.5], [0.33, 0.1, 0.26, 0.12, -0.5]] }),
+  LIGHTNING: () => ({ parts: [[poly([[-0.25, -1], [0.85, -1], [0.2, -0.18], [0.95, -0.18], [-0.55, 1], [-0.05, 0.14], [-0.8, 0.14]], 24), 1]] }),
+  FLOWER: () => ({ parts: [[curve((u) => { const t = u * TAU, r = 0.42 + 0.58 * Math.abs(Math.cos(2.5 * t)); return [Math.cos(t - Math.PI / 2) * r, Math.sin(t - Math.PI / 2) * r]; }, 30), 1]] }), /* five round petals */
+  PLANET: () => ({ parts: [[ring(0.62, 13), 1], [curve((u) => { const t = 5.277 + u * 5.153, x = 1.3 * Math.cos(t), y = 0.3 * Math.sin(t), c = Math.cos(-0.3), n = Math.sin(-0.3); return [x * c - y * n, x * n + y * c]; }, 16, false), 0]] }), /* the ring goes round the front; its back is hidden behind the planet */
+};
+/* fit a shape to the field: as big as fits a box 2.9 R wide and 2 R tall, centred; flip mirrors it */
+const fitCrop = (d, cx, cy, R, flip) => { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const [P] of d.parts) for (const [x, y] of P) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  const k = Math.min(2.9 / (x1 - x0), 2 / (y1 - y0)) * R, mx = (x0 + x1) / 2, my = (y0 + y1) / 2, X = (x) => cx + (flip ? -1 : 1) * (x - mx) * k, Y = (y) => cy + (y - my) * k;
+  const seen = []; /* (a dot right on top of one from an earlier part is left out: where a ring crosses its planet) */
+  return { parts: d.parts.map(([P, closed]) => { const pts = P.map(([x, y]) => ({ x: X(x), y: Y(y), lit: false })).filter((p) => !seen.some((q) => Math.hypot(p.x - q.x, p.y - q.y) < 24)); seen.push(...pts); return { closed, pts }; }), eyes: (d.eyes || []).map(([x, y, rx, ry, r]) => [X(x), Y(y), rx * k, ry * k, flip ? -r : r]) }; };
+const pickCrop = () => { let last = []; try { last = JSON.parse(localStorage.getItem('oo_crop_last') || '[]'); } catch (e) { /* */ } const all = Object.keys(CROPS), fresh = all.filter((n) => !last.includes(n)), name = pick(fresh.length ? fresh : all);
+  try { localStorage.setItem('oo_crop_last', JSON.stringify([name].concat(last).slice(0, 5))); } catch (e) { /* */ } return name; };
 
 export const MINI = {
   // ---- Tornado Time! ----
@@ -78,10 +112,15 @@ export const MINI = {
     return { reset: lay, draw(dt, a) { if (beamT < 0 && a) { sx += dir * 300 * dt; if (sx > W - 70) dir = -1; if (sx < 70) dir = 1; } miss -= dt; S.g.fillStyle = '#1e3a22'; S.g.fillRect(0, 380, W, 40);
       if (beamT >= 0) { beamT += dt; S.g.fillStyle = 'rgba(125,255,176,0.35)'; S.g.beginPath(); S.g.moveTo(sx - 16, 90); S.g.lineTo(sx + 16, 90); S.g.lineTo(sx + 80, 385); S.g.lineTo(sx - 80, 385); S.g.fill(); if (got) { got.x += (sx - got.x) * Math.min(1, dt * 8); got.y = 350 - Math.min(1, beamT / 0.7) * 250; if (beamT > 0.75) { fin('BEAMED UP!'); beamT = 0.5; got = null; ws = ws.filter((w) => w.y > 300); } } else if (beamT > 0.5) beamT = -1; }
       for (const w of ws) { if (w !== got) { w.x += w.v * dt; if (w.x < 50 || w.x > W - 50) w.v *= -1; } S.em(w.ic, w.x, w.y, 58); } S.em('🛸', sx, 70, 90); if (miss > 0) S.txt('MISSED!', W / 2, 200, 32, '#ff7466'); } }; }),
-  crop: mini('crop', (S, fin, act) => { const N = 16, R = 140, cx = W / 2 - 60, cy = 205; let lit = [], left = 9, down = false; const lay = () => { lit = Array(N).fill(false); left = 9; }; lay();
-    const mark = (p) => { if (!act() || !down) return; for (let i = 0; i < N; i++) { const a = i / N * 6.2832; if (Math.hypot(cx + Math.cos(a) * R - p.x, cy + Math.sin(a) * R - p.y) < 46) lit[i] = true; } if (lit.every(Boolean)) fin('PERFECT CIRCLE!'); };
+  crop: mini('crop', (S, fin, act) => { const R = 140, cx = W / 2 - 60, cy = 205; let name = 'CIRCLE', sh = null, dots = [], left = 9, down = false;
+    const lay = () => { name = pickCrop(); sh = fitCrop(CROPS[name](), cx, cy, R, Math.random() < 0.5 && /MOON|LIGHTNING|SPIRAL/.test(name)); dots = sh.parts.flatMap((p) => p.pts); left = 6 + dots.length * 0.2; }; lay(); window.__crop = { get shape() { return name; }, get dots() { return dots; } }; /* (test hook) */
+    const mark = (p) => { if (!act() || !down) return; for (const d of dots) if (Math.hypot(d.x - p.x, d.y - p.y) < 46) d.lit = true; if (dots.every((d) => d.lit)) fin('PERFECT ' + name + '!'); };
     S.on('pointerdown', (p) => { down = true; mark(p); }); S.on('pointermove', mark); S.on('pointerup', () => { down = false; }); S.on('pointerleave', () => { down = false; });
-    return { reset: lay, draw(dt, a) { S.g.fillStyle = '#5a7a1e'; S.g.fillRect(0, 0, W, H); for (let y = 14; y < H; y += 26) { S.g.fillStyle = '#6a8a26'; S.g.fillRect(0, y, W, 10); } if (a) { left -= dt; if (left <= 0) fin('HE WOKE UP! RUN!'); }
-      for (let i = 0; i < N; i++) { const q = i / N * 6.2832; S.g.fillStyle = lit[i] ? '#2a3a0c' : 'rgba(255,255,255,0.55)'; S.g.beginPath(); S.g.arc(cx + Math.cos(q) * R, cy + Math.sin(q) * R, lit[i] ? 26 : 9, 0, 7); S.g.fill(); }
+    return { reset: lay, hint: () => 'TRACE THE ' + name + '!', draw(dt, a) { const g = S.g; g.fillStyle = '#5a7a1e'; g.fillRect(0, 0, W, H); for (let y = 14; y < H; y += 26) { g.fillStyle = '#6a8a26'; g.fillRect(0, y, W, 10); } if (a) { left -= dt; if (left <= 0) fin('HE WOKE UP! RUN!'); }
+      const got = dots.filter((d) => d.lit).length / dots.length; g.save(); g.lineCap = g.lineJoin = 'round'; /* a faint guide along the shape, and the crop flattened between every two lit dots side by side */
+      for (const { pts: P, closed } of sh.parts) { g.setLineDash([5, 11]); g.strokeStyle = 'rgba(255,255,255,0.32)'; g.lineWidth = 3; g.beginPath(); P.forEach((d, i) => (i ? g.lineTo(d.x, d.y) : g.moveTo(d.x, d.y))); if (closed) g.closePath(); g.stroke(); g.setLineDash([]);
+        g.strokeStyle = '#2a3a0c'; g.lineWidth = 34; for (let i = 0; i < P.length - (closed ? 0 : 1); i++) { const d = P[i], e = P[(i + 1) % P.length]; if (d.lit && e.lit) { g.beginPath(); g.moveTo(d.x, d.y); g.lineTo(e.x, e.y); g.stroke(); } } }
+      g.fillStyle = 'rgba(42,58,12,' + (0.25 + 0.75 * got).toFixed(2) + ')'; for (const [x, y, rx, ry, r] of sh.eyes) { g.beginPath(); g.ellipse(x, y, rx, ry, r, 0, TAU); g.fill(); } g.restore(); /* (the alien's eyes darken as you go) */
+      for (const d of dots) { g.fillStyle = d.lit ? '#2a3a0c' : 'rgba(255,255,255,0.55)'; g.beginPath(); g.arc(d.x, d.y, d.lit ? 22 : 9, 0, 7); g.fill(); }
       S.em('🏚️', W - 90, 110, 90); S.em(left > 3 ? '😴' : '😠', W - 90, 210, 60); S.txt(Math.max(0, Math.ceil(left)) + 's', W - 90, 280, 34, left > 3 ? '#fff' : '#ff7466'); } }; }),
 };

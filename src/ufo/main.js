@@ -406,7 +406,7 @@ function fireAt(tgt, o = {}) { if (tgt.ok && !tgt.ok()) return false; if (!o.aut
   const from = eyePos(), to = tgt.pos.clone(); rays.fire(from, to); (WALK() || sk.hit(to));
   // where every ray lands (taps and automatic shots alike)
   fx.flash(to, o.auto ? 0.6 : 0.9, 0xff9af0); fx.sparks(to, o.auto ? 7 : 12, { c: [0xffffff, 0xff5ae0], speed: 6, up: 4, life: 0.45 }); fx.glow(to, o.auto ? 1.4 : 2, 0xff3ad0, 0.4, 0.7);
-  if (o.auto) sfx.zap(); else { sfx.laser(); sfx.zap(); jolt(0.08); ship.vel.addScaledVector(V3(ship.x - to.x, 0, ship.z - to.z).normalize(), 0.6); } // a little kick back
+  if (o.auto) sfx.rayLite(); else { sfx.ray(); sfx.zap(); jolt(0.08); /* (every shot has its laser sound: a pew for each automatic one) */ ship.vel.addScaledVector(V3(ship.x - to.x, 0, ship.z - to.z).normalize(), 0.6); } // a little kick back
   tgt.hit(); if (!o.auto) swShot(tgt, to); return true; }
 // the ray's own shots: the nearest standing building the saucer is over or right beside, every AUTO_CD (free). Aimed at the
 // nearest point of the building to the saucer's lamp: down onto a roof below, straight across at a wall alongside
@@ -826,7 +826,7 @@ function update(dt) {
   nukeTick(dt);
   { const u = ship.body && ship.body.userData, on = boostT > 0 && ship.alive; if (u) { const k = on ? 1.6 + Math.sin(played * 18) * 0.25 : 1; if (u.pods) { u.pods.scale.setScalar(k); u.pods.rotation.y += on ? dt * 9 : 0; } if (u.eye) u.eye.scale.setScalar(on ? 1.5 : 1); if (u.shield) u.shield.material.opacity = Math.max(u.shield.material.opacity, on ? 0.28 + Math.sin(played * 14) * 0.08 : 0); if (u.ring) u.ring.material.map.offset.x += on ? dt * 3 : 0; }
     if (on) { boostRayT -= dt; if (boostRayT <= 0) { boostRayT = 0.16; const a = Math.random() * 6.283, r = 3 + Math.random() * 5, to = V3(ship.x + Math.sin(a) * r, 0.2, ship.z + Math.cos(a) * r); let best = null, bd = 6; for (const x of buildings) { if (x.done) continue; const d = Math.hypot(x.pos.x - to.x, x.pos.z - to.z); if (d < bd) { bd = d; best = x; } }
-      if (best) { const at = best.pos.clone().setY(Math.min(best.h * 0.6, 2.5)); fireAt({ kind: 'building', pos: at, hit: () => hitBuilding(best, at) }, { auto: true }); } else { rays.fire(eyePos(), to); fx.flash(to, 0.6, 0xff9af0); } } } } /* boosted: the ray fires all round, by itself */
+      if (best) { const at = best.pos.clone().setY(Math.min(best.h * 0.6, 2.5)); fireAt({ kind: 'building', pos: at, hit: () => hitBuilding(best, at) }, { auto: true }); } else { rays.fire(eyePos(), to); fx.flash(to, 0.6, 0xff9af0); sfx.rayLite(); } } } } /* boosted: the ray fires all round, by itself */
   if (boostT > 0 && Math.random() < dt * 30) fx.sparks(V3(sx - ship.vel.x * 0.15 + rnd(-1, 1), ship.y - 0.2, sz - ship.vel.z * 0.15 + rnd(-1, 1)), 1, { c: [0xffffff, 0xc9a6ff], speed: 1, up: 0.5, life: 0.5 }); // a speed boost leaves a sparkling trail
   // people: they wander, run from the saucer, and once the beam has them they are dragged in and lifted
   for (let i = people.length - 1; i >= 0; i--) { const c = people[i], u = c.userData; u.panic = false; const dx = c.position.x - sx, dz = c.position.z - sz, d = Math.hypot(dx, dz) || 0.01;

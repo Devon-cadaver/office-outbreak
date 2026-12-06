@@ -1,6 +1,6 @@
 # Tornado Time! — itch.io page kit
 
-Everything needed to set up https://devs66.itch.io/ for the game. Current version: **1.52.0**. Upload `release/tornado-time-web-v1.52.0.zip` as an **HTML** project. Each version gets its own zip (`-vX.Y`), so older builds stay in `release/` to fall back to. All the images below are in `release/itch/tornado-time/`.
+Everything needed to set up https://devs66.itch.io/ for the game. Current version: **1.52.1**. Upload `release/tornado-time-web-v1.52.1.zip` as an **HTML** project. Each version gets its own zip (`-vX.Y`), so older builds stay in `release/` to fall back to. All the images below are in `release/itch/tornado-time/`.
 
 The game used to be called Dead City: Tornado Alley. From 1.28.0 it is **Tornado Time!**, with Kaiju Madness as its bonus game. Older zips keep their old `survive-dead-city-web` names.
 
@@ -15,7 +15,7 @@ The game used to be called Dead City: Tornado Alley. From 1.28.0 it is **Tornado
 | Short description / tagline | You are the tornado. Wreck six towns, swallow rival twisters, zap UFOs and blow up everything worth blowing up. |
 | Classification | Game |
 | Kind of project | **HTML** |
-| Uploads | `tornado-time-web-v1.52.0.zip` (about 40 MB, mostly the eleven songs). On an update, upload the new zip and delete or hide the old upload. Tick **This file will be played in the browser**. |
+| Uploads | `tornado-time-web-v1.52.1.zip` (about 40 MB, mostly the eleven songs). On an update, upload the new zip and delete or hide the old upload. Tick **This file will be played in the browser**. |
 | Embed options | Viewport **Click to launch in fullscreen**, or embed 480 × 854 (phone portrait) / 960 × 640 (desktop). Tick **Mobile friendly** and **Fullscreen button**. Orientation: Portrait for phones. |
 | Frame options | Leave SharedArrayBuffer off. No special headers needed. |
 | Pricing | Free (or "No payments"). |
@@ -123,6 +123,7 @@ Small browser games built fast, tested on a phone, and tuned by playing. Tornado
 
 ## Version history
 
+- **1.52.1** (2026-12-05): Beam 'Em Up!: every death ray shot now has its laser sound, from the saucer and the walker: a short pew for each automatic shot, and a much louder laser for a tapped shot so it carries over the zap and the crunch. Prize game CROP CIRCLE: a different shape each go (circle, double ring, star, heart, triangle, diamond, spiral, figure 8, moon, saucer, alien head, lightning bolt, flower, planet), never one of your last five. The crop flattens between the dots as you trace it.
 - **1.52.0** (2026-12-05): Zombie Air Raid: every aircraft skin's bombs and rockets put on a much bigger show, closer to the concept cards: giant props, walls of fire, fireworks high over town, twisters, light beams, glowing swirls and cracks on the ground, the skin's own ammo raining down, coloured light on the buildings round each show and a small camera punch on the big moment. All four games: change your skin mid-round from the pause menu (CHOOSE SKIN), in every mode. The old plane peels off and lands itself at the nearest airfield while the new one dives in, the heli lands on its pad, the saucer shoots off as the new one swoops in, the walker leaps away and the new one stomps down, the tornado ropes out as the new one touches down, and the kaiju steps out of a cloud of smoke in its new look. New LITE graphics for slower devices (an old iPad): it switches on by itself when a device keeps struggling, or set it with GRAPHICS in the pause menu. Lower resolution, a steady 30 frames a second, calmer effects, and the music plays straight from the device so it no longer slows down and speeds up when the game lags. The aircraft cards say which skin each is wearing.
 - **1.51.0** (2026-12-05): Zombie Air Raid: every aircraft skin's bombs and rockets now put on their own big, silly show where they land (all 56, Plain included). A giant pumpkin bursts out of a ring of vines, sharks leap out of a flooded street, a giant anvil bounces into a second WHAM, a doodled monster stomps, a coin pings from zombie to zombie, the Flushcopter's toilet rises and flushes, and so on. The old specials work exactly as before. Pause menu: EFFECTS BIG / MEDIUM / CALM turns down the screen shake, flashes and flying bits. ?skintest adds a skin picker and FORCE SPECIAL to the pause menu for trying any skin's weapons.
 - **1.50.2** (2026-12-05): Tornado Time!: the wind now grabs people and cars from much further out. They tumble in with arms and legs flailing, bounce and skid along the ground, slam into the buildings in their way (BONK! SPLAT! CRUNCH!) and get dragged round them, then the funnel takes them up. If the storm moves off they drop: people get up again, cars stay where they land.
