@@ -60,6 +60,9 @@
     /* green text instead of purple so it pops (the shop only) */
     button.ghost { color: #7dff3a; border-color: #7dff3a99; }
     .skin.plain span { color: #b8ffa0; }
+    /* the top bar stays put while the cards scroll: the title and coins slide away, the way back stays (store.js sets the offsets) */
+    #top { position: sticky; z-index: 6; padding-bottom: 8px; background: #160c28f0; box-shadow: 0 0 0 100vmax #160c28f0; clip-path: inset(0 -100vmax); } #tabs { box-shadow: 0 0 0 100vmax #160c28f0; clip-path: inset(0 -100vmax); }
+    @media (max-height: 500px) { #tabs { padding: 6px !important; } #tabs button { flex-basis: 58px; width: 58px; height: 58px; font-size: 9px !important; } #top .btns button { padding: 6px !important; } }
   </style>
 </head>
 <body>

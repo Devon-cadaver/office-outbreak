@@ -14,7 +14,7 @@ import { isFuture, isPast, hoverize, futurePlane, pastPlane, buildCannon, buildC
 import { createTwisters } from '../tornado.js';
 import { createFires } from '../fire.js';
 import { unlockAudio, soundToggle, setMusicDuck, setSfxPaused, skipSongBtn, sfx, stopMusic, setPlaneEngine, setStormLevel, stormBoost, playSongs, songState, gameMusic, SONGS_KAIJU, soundsMenu, readySfx, crowdHit } from '../audio.js';
-import { armySkin, townSkin, equippedSkin, skinnedCarArgs, addCoins, CHAR_SKINS, getEquipped, totalReward, getOwned, equip } from '../skins.js';
+import { armySkin, townSkin, equippedSkin, skinnedCarArgs, addCoins, CHAR_SKINS, getEquipped, totalReward, getOwned, equip, psHead } from '../skins.js';
 import { forceSeason, seasonChoice, seasonPicker } from '../season.js';
 import { showPrizes } from '../prizes.js';
 import { nukeBlast } from '../nuke.js';
@@ -1371,14 +1371,13 @@ function drawPauseSkins() { const host = $('taPaused'); let b = host.querySelect
   const slot = 'kj_' + pick, owned = getOwned(), skins = [[null, 'Default'], ...Object.keys(KAIJU_SKINS[pick] || {}).map((lk) => ['kaiju:' + pick + ':' + lk, KAIJU_SKINS[pick][lk].short || KAIJU_SKINS[pick][lk].name.split(' ')[0]]).filter(([id]) => owned.includes(id))];
   const cur = getEquipped()[slot] || null; b.textContent = '👹 CHANGE KAIJU (' + KAIJU[pick].name + ')';
   b.onclick = (e) => { e.stopPropagation(); const m = document.createElement('div'); m.className = 'psMenu'; const box = document.createElement('div'); box.className = 'psBox'; m.appendChild(box); const add = (el) => box.appendChild(el);
-    box.innerHTML = '<h2>👹 CHANGE KAIJU</h2><p class="psSub">' + KAIJU[pick].name + ': SKIN</p>' + (skins.length < 2 ? '<p class="psHint">No skins yet for this one. Win them in TOTAL DESTRUCTION and prize games, or buy them in the skin shop.</p>' : '');
+    psHead(box, m, host, '👹 CHANGE KAIJU'); box.insertAdjacentHTML('beforeend', '<p class="psSub">' + KAIJU[pick].name + ': SKIN</p>' + (skins.length < 2 ? '<p class="psHint">No skins yet for this one. Win them in TOTAL DESTRUCTION and prize games, or buy them in the skin shop.</p>' : ''));
     for (const [id, name] of skins) { const o = document.createElement('button'); o.className = 'ghost psOpt' + (id === cur ? ' on' : ''); o.textContent = (id === cur ? '✓ ' : '') + name;
       o.onclick = (ev) => { ev.stopPropagation(); const same = id === cur; equip(slot, id); if (!same) swapMe(); m.remove(); drawPauseSkins(); if (state === 'paused') togglePause(); }; add(o); }
     const others = unlockedKaiju().filter((id) => id !== pick && KAIJU[id]); const h = document.createElement('p'); h.className = 'psSub'; h.textContent = '🤼 TAG IN A NEW KAIJU'; add(h);
     if (!others.length) { const t = document.createElement('p'); t.className = 'psHint'; t.textContent = 'Win more monsters in the prize games to tag them in.'; add(t); }
     for (const id of others) { const o = document.createElement('button'); o.className = 'ghost psOpt'; o.textContent = KAIJU[id].name;
       o.onclick = (ev) => { ev.stopPropagation(); if (tagBusy()) { o.textContent = 'NOT IN THE MIDDLE OF A MOVE'; return; } m.remove(); startTag(id); }; add(o); }
-    const back = document.createElement('button'); back.className = 'psBack'; back.textContent = 'BACK'; back.onclick = (ev) => { ev.stopPropagation(); m.remove(); }; add(back);
     m.addEventListener('pointerdown', (ev) => ev.stopPropagation()); document.body.appendChild(m); }; }
 function togglePause() { if (state === 'play') { state = 'paused'; drawPauseSkins(); setPlaneEngine(0); stopMusic(); $('taPaused').classList.remove('hidden'); } else if (state === 'paused') { state = 'play'; $('taPaused').classList.add('hidden'); playSongs(); setStormLevel(stage * 2 - 1); } }
 function die() { if (died) return; died = true; me.act('ko'); banner('KAIJU DOWN!'); if (MODE === 'endless') sfx.over(); else endCard(false); setTimeout(finishNow, 2800); state = 'dying'; } /* (LEVEL LOST! has its own sad sound) */

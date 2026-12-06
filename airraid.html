@@ -111,6 +111,41 @@
     /* RESTART asks twice: the second time it is red, so it is plain that one more tap restarts */
     #taRestart.armed { background-color: #d8302a; background-image: linear-gradient(#ffffff26, #ffffff00 55%); color: #fff; border-color: #ff8a7a; font-size: 17px; box-shadow: 0 5px 0 #5a0e0a, 0 0 14px #ff5a3a88; }
     .craftCard.on { border-color: #7dff3a; box-shadow: 0 0 14px #7dff3a88; } .craftCard:active { transform: translateY(2px); }
+    /* ---------- the in-round HUD round the edges (Dec 2026), so as little as possible covers the town ----------
+       one row along the top: the horde left and the people left (top left), the horde bar to its GOAL line and the COLLATERAL
+       meter (along the top), the clock (top right), pause under it. The level, aircraft and score: one small line under the
+       top left. The aircraft's health, ammo and supplies: one slim strip at the bottom in the middle. Mini map and zoom row
+       bottom left, weapons bottom right, DROP / FIRE on the right edge */
+    #hudSize { gap: 8px; } #ta #taRank { font-size: 15px; padding: 3px 8px; }
+    #arPeople { flex: none; padding: 3px 8px; border-radius: 10px; background: #0b1416c4; border: 2px solid #ffd24aaa; color: #ffd24a; font-size: 15px; font-weight: 900; line-height: 1.15; white-space: nowrap; text-shadow: none; } #arPeople b { margin-left: 3px; color: #fff; } #arPeople b.low { color: #ff7a5a; }
+    #ta #arColl { flex: 0 1 26%; min-width: 60px; flex-direction: row; align-items: center; gap: 5px; margin-bottom: 10px; } #ta #arColl small { font-size: 10px; } #ta #arCollBar { flex: 1; width: auto; height: 8px; }
+    #taSub { max-width: none; margin-right: 56px; gap: 9px; font-size: 11px; } #ta #taScore { margin-left: 0; font-size: 11.5px; color: #fff; } #ta #taScore::before { content: 'SCORE '; font-size: 9.5px; color: #c9a6ff; letter-spacing: .5px; }
+    #ta #arCraft { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(10px + env(safe-area-inset-bottom, 0px)); width: 300px; display: flex; align-items: center; gap: 10px; padding: 5px 10px; border-radius: 12px; background: #0b1416c4; border: 2px solid #ffffff44; z-index: 2; }
+    #ta #arCraft .arRow { flex: 1; min-width: 0; gap: 4px; } #ta #arCraft .arRow em { width: 15px; font-size: 12px; } #ta #arCraft .arBar { height: 8px; } #ta #arCraft #arAmmoTxt { font-size: 11px; min-width: 14px; }
+    /* a phone on its side: smaller mini map, buttons and DROP, and the strip in the gap between the zoom row and the weapons */
+    @media (max-height: 520px) and (orientation: landscape) {
+      #ta #taMap { width: 112px !important; height: 112px !important; } #ta #taPct { width: 112px !important; bottom: calc(128px + env(safe-area-inset-bottom, 0px)) !important; font-size: 11px; padding: 2px 4px; }
+      #ta .zoomBtn, #ta .skipHud { width: 40px !important; height: 40px !important; } #ta .zoomBtn { font-size: 24px; } #ta .skipHud { font-size: 16px !important; }
+      #ta #taZoomIn { left: 130px !important; } #ta #taZoomOut { left: 176px !important; } #ta .skipHud { left: 222px !important; }
+      #ta #taPause { width: 40px; height: 40px; top: calc(42px + env(safe-area-inset-top, 0px)); }
+      #ta #arDrop { width: 66px; height: 66px; } #ta #arWpns button { width: 40px; height: 40px; }
+      #ta #arCraft { left: max(272px, calc(50% - 150px)); transform: none; width: min(300px, calc(100vw - 472px)); } }
+    /* a phone upright: the top row squeezed (COLLATERAL is just its 💥), the strip just above the zoom row */
+    @media (max-width: 760px) and (orientation: portrait) {
+      #ta #taRank, #arPeople { font-size: 14px; padding: 2px 6px; } #ta #taTime { font-size: 17px; min-width: 40px; } #hudSize { gap: 6px; } #ta #arColl small span { display: none; } #ta #arColl { flex-basis: 24%; min-width: 50px; }
+      #ta .zoomBtn, #ta .skipHud { width: 40px !important; height: 40px !important; } #ta .zoomBtn { font-size: 24px; } #ta .skipHud { font-size: 16px !important; }
+      #ta #taZoomIn { left: 112px !important; } #ta #taZoomOut { left: 158px !important; } #ta .skipHud { left: 204px !important; }
+      #ta #taPause { width: 40px; height: 40px; } #ta #arDrop { width: 66px; height: 66px; } #ta #arWpns button { width: 40px; height: 40px; }
+      #ta #arCraft { left: 112px; transform: none; bottom: calc(58px + env(safe-area-inset-bottom, 0px)); width: calc(100vw - 172px); gap: 7px; padding: 4px 8px; } }
+    /* ---------- the words in a round and the boss bar (Dec 2026) ----------
+       the status line, then the banner: two small lines just under the top bar, so nothing in the middle of the screen or
+       along the bottom covers the action. The boss bar (fun.js) sits small at the bottom, just over the aircraft strip. DROP / FIRE is smaller */
+    #ta #taBanner { top: calc(var(--hudH, 110px) + 30px) !important; bottom: auto !important; font-size: 12.5px; padding: 3px 9px; max-width: min(calc(100vw - 160px), 420px) !important; } /* (clear of the combo counter on the left) */
+    #ta #arBaseMsg { top: calc(var(--hudH, 60px) + 4px) !important; bottom: auto !important; font-size: 12px; padding: 3px 10px; border-width: 1.5px; }
+    body { --bossB: 46px; --bossW: 300px; }
+    #ta #arDrop { width: 62px; height: 62px; border-width: 3px; } #ta #arDrop b { font-size: 17px; } #ta #arDrop span { font-size: 11px; } #ta #arDrop i { font-size: 8px; }
+    @media (max-height: 520px) and (orientation: landscape) { body { --bossL: max(272px, calc(50% - 150px)); --bossX: none; --bossW: min(300px, calc(100vw - 472px)); } #ta #arDrop { width: 54px; height: 54px; } }
+    @media (max-width: 760px) and (orientation: portrait) { body { --bossB: 92px; --bossL: 112px; --bossX: none; --bossW: calc(100vw - 172px); } #ta #arDrop { width: 54px; height: 54px; } }
   </style>
 </head>
 <body class="booting">
@@ -119,11 +154,10 @@
   <canvas id="game"></canvas>
   <div id="ta" class="hidden">
     <div class="top">
-      <div id="hudSize"><b id="taRank">🧟 300</b><div id="taGrow"><div id="taGrowFill"></div><i class="tick" id="arGoalTick" style="left:10%"><b>GOAL</b></i></div><span id="taTime">3:00</span></div>
-      <div id="hudGoal"><span class="goalLbl">👥 PEOPLE<b id="taTargets">0</b></span><div id="arColl"><small>💥 COLLATERAL</small><div id="arCollBar"><i id="arCollFill"></i></div></div><div id="arCraft"><div class="arRow"><em>❤️</em><div class="arBar"><i id="arHpFill"></i></div></div><div class="arRow"><em id="arAmmoIcon">🔥</em><div class="arBar ammo"><i id="arAmmoFill"></i></div><b id="arAmmoTxt">8</b></div><div class="arRow"><em>📦</em><div class="arBar sup"><i id="arSupFill" style="width:0"></i></div></div></div></div>
+      <div id="hudSize"><b id="taRank">🧟 300</b><span id="arPeople" title="People still alive">👥<b id="taTargets">0</b></span><div id="taGrow"><div id="taGrowFill"></div><i class="tick" id="arGoalTick" style="left:10%"><b>GOAL</b></i></div><div id="arColl"><small>💥<span> COLLATERAL</span></small><div id="arCollBar"><i id="arCollFill"></i></div></div><span id="taTime">3:00</span></div>
       <div id="taSub"><span id="taLevel"></span><span id="arCraftTag"></span><span id="taScore">0</span><span id="taCombo"></span></div>
     </div>
-    <canvas id="taMap"></canvas><div id="taPct"></div>
+    <canvas id="taMap"></canvas><div id="taPct"></div><div id="arCraft"><div class="arRow"><em>❤️</em><div class="arBar"><i id="arHpFill"></i></div></div><div class="arRow"><em id="arAmmoIcon">🔥</em><div class="arBar ammo"><i id="arAmmoFill"></i></div><b id="arAmmoTxt">8</b></div><div class="arRow"><em>📦</em><div class="arBar sup"><i id="arSupFill" style="width:0"></i></div></div></div>
     <div id="arWpns"></div>
     <button id="arDrop" class="hidden" aria-label="Drop napalm or fire rockets"><b>🔥</b><span>DROP</span><i id="arDropN">8 LEFT</i></button>
     <div id="arBaseMsg"></div>

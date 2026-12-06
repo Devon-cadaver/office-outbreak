@@ -86,9 +86,10 @@ const LEVELS = [
 ];
 let level = 1; const L = () => LEVELS[level - 1];
 const Z_MAX = 900, zombiesIn = (lv) => Math.max(1, Math.min(Z_MAX, +Q.get('z') || lv.zombies)); // ?z=N (tests): that many zombies in every town instead, up to Z_MAX (horde.js CROWD_MAX has room for that many plus the townsfolk)
+// hp doubled Dec 2026 (100 to 200): twice the hits before you go down; repair doubled with it, so a full repair takes as long as before
 const CRAFTS = {
-  bomber: { name: 'NAPALM BOMBER', tag: 'BOMBER', icon: '🔥', speed: 7.6, turn: 1.8, ammo: 10, hp: 100, alt: 6.4, low: 3.1, acid: 12, r: 1.3, reload: 1.6, repair: 45, ammoName: 'NAPALM', desc: 'Fast, and it never stops. Double tap a spot to swoop over it and drop a wall of fire.', best: 'Best on big crowds in open streets' },
-  heli: { name: 'ROCKET HELI', tag: 'HELI', icon: '🚀', speed: 6.4, ammo: 24, hp: 100, alt: 3.3, acid: 9, r: 1.05, reload: 1.8, repair: 40, ammoName: 'ROCKETS', desc: 'Hovers. Tap to fly there, double tap a spot to fire a rocket at it.', best: 'Precise: best near people and houses' },
+  bomber: { name: 'NAPALM BOMBER', tag: 'BOMBER', icon: '🔥', speed: 7.6, turn: 1.8, ammo: 10, hp: 200, alt: 6.4, low: 3.1, acid: 12, r: 1.3, reload: 1.6, repair: 90, ammoName: 'NAPALM', desc: 'Fast, and it never stops. Double tap a spot to swoop over it and drop a wall of fire.', best: 'Best on big crowds in open streets' },
+  heli: { name: 'ROCKET HELI', tag: 'HELI', icon: '🚀', speed: 6.4, ammo: 24, hp: 200, alt: 3.3, acid: 9, r: 1.05, reload: 1.8, repair: 80, ammoName: 'ROCKETS', desc: 'Hovers. Tap to fly there, double tap a spot to fire a rocket at it.', best: 'Precise: best near people and houses' },
 }; // alt: how high each flies. The heli's height is set so houses and small shops pass under it and anything of three floors or more does not
 const NAPALM_R = 1.5, NAPALM_T = 8, ROCKET_R = 1.75; // a fire patch's radius and how long it burns; a rocket's blast
 const AIM_D = 6.5; // the heli's rockets land on a circle this far ahead of its nose
@@ -101,7 +102,7 @@ const BLD = { margin: 0.25, rc: { bomber: 0.55, heli: 0.5 }, dmg: 34, bump: 1.0,
 // into; hold: how long it holds the chunk up; cd: seconds between throws; dmg: a chunk that reaches the aircraft (a quarter of
 // full health); hitR: how much of the chunk's size counts for a hit; fire / rocket: what each new fire patch it touches and
 // each rocket take off its health; rise: when the first climbs out of the ground, then the gap; g: the chunk's gravity
-const GIANT = { range: 15, reach: 3.6, hold: 0.8, lock: 0.35, cd: [3.2, 4.6], grabR: 2.3, grab: 0.75, swipe: 0.55, hitK: 0.33, dmg: 25, hitR: 0.8, fire: 1.5, rocket: 1, rise: [14, 24], score: 5000, g: 15 }; // lock: how long before the throw its aim (the red ring) stops following you
+const GIANT = { range: 15, reach: 3.6, hold: 0.8, lock: 0.35, cd: [3.2, 4.6], grabR: 2.3, grab: 0.75, swipe: 0.55, hitK: 0.165, dmg: 25, hitR: 0.8, fire: 1.5, rocket: 1, rise: [14, 24], score: 5000, g: 15 }; // lock: how long before the throw its aim (the red ring) stops following you
 const COLL = { civ: 8, bHit: 2, bLost: 3, poi: 25 }; // what fills the collateral meter (100 = mission failed): about a dozen people, or twenty buildings
 const SC = { kill: 100, spit: 250, saved: 150, civ: -2000, bHit: -1000, bLost: -1000, poi: -10000, civEnd: 500, sec: 100 }; // points
 // the big landmarks are the town's pride: hit one and it goes up in its own way (poiFx), and that is a lot of collateral

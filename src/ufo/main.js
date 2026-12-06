@@ -106,7 +106,7 @@ const SPEED = 7.2, BEAM_SLOW = 0.55, BOOST = 1.6, ACC = 3.4; // flying speed, th
 // the death ray is free. A tapped shot waits RAY_CD after the last one; the ray also fires by itself every AUTO_CD at the
 // nearest building within AUTO_R of the saucer's middle (measured to its walls), the way the tornado wrecks what it touches
 const AUTO_BEAM = 3; /* seconds people (or a car) must stay in the circle under the saucer before the beam comes down by itself */
-const E_MAX = 100, RAY_CD = 0.3, RAY_RANGE = 30, AUTO_CD = 0.5, AUTO_R = 2.4;
+const E_MAX = 200 /* (doubled Dec 2026: twice the hits before you go down; hits and refills keep their sizes) */, RAY_CD = 0.3, RAY_RANGE = 30, AUTO_CD = 0.5, AUTO_R = 2.4;
 // big buildings are solid: one blocks the saucer when its roof is higher than the saucer's underside (under: how far below
 // its middle that is) less margin. rc: how far round its middle counts (less than its rim, so it fits down a street with a
 // big building on each side); dmg: what flying into one costs; bump: how long before another can hurt it; warn: how far

@@ -19,11 +19,11 @@ const css = `
 #comboBox b { display: block; font-size: 34px; line-height: 1; font-weight: 900; color: #ffd24a; text-shadow: 0 2px 0 #7a3a00, 0 0 12px #ff9a3a; } #comboBox span { display: block; font-size: 9.5px; font-weight: 900; letter-spacing: 1px; color: #fff; text-shadow: 0 1px 2px #000; min-height: 11px; }
 #comboBox i { display: block; height: 5px; margin-top: 3px; border-radius: 3px; background: #0008; overflow: hidden; } #comboBox i u { display: block; height: 100%; width: 100%; background: #ffd24a; transform-origin: left; }
 #comboBox.pop b { animation: comboPop .28s ease-out; } @keyframes comboPop { 0% { transform: scale(1.9); } 100% { transform: scale(1); } }
-#bossBar { position: fixed; left: 50%; top: calc(var(--hudH, 116px) + 6px); transform: translateX(-50%); z-index: 6; width: min(300px, calc(100vw - 110px)); pointer-events: none; display: none; font-family: inherit; text-align: center; }
-#bossBar b { display: block; font-size: 12px; font-weight: 900; letter-spacing: 1px; color: #ff6a5a; text-shadow: 0 1px 2px #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#bossBar i { display: block; height: 11px; margin-top: 2px; border-radius: 6px; border: 2px solid #ff4a3a; background: #1a0606d0; overflow: hidden; box-shadow: 0 0 10px #ff4a3a88; } #bossBar i u { display: block; height: 100%; background: linear-gradient(#ff7a5a, #c2241a); transform-origin: left; }
-#bossBar em { display: block; margin-top: 2px; font-style: normal; font-size: 13px; font-weight: 900; color: #fff; text-shadow: 0 1px 2px #000; } #bossBar.low em { color: #ff5a4a; }
-#bossBar small { display: block; margin-top: 1px; font-size: 11px; font-weight: 900; letter-spacing: .3px; color: #ffe14a; text-shadow: 0 1px 2px #000, 0 0 6px #000; white-space: nowrap; } #bossBar small:empty { display: none; }
+#bossBar { position: fixed; left: var(--bossL, 50%); bottom: calc(var(--bossB, 10px) + env(safe-area-inset-bottom, 0px)); transform: var(--bossX, translateX(-50%)); z-index: 6; width: var(--bossW, min(240px, calc(100vw - 120px))); box-sizing: border-box; padding: 3px 8px 4px; border-radius: 10px; background: #1a0606a8; pointer-events: none; display: none; font-family: inherit; text-align: center; }
+#bossBar b { display: block; padding-right: 40px; text-align: left; font-size: 10px; font-weight: 900; letter-spacing: .5px; color: #ff6a5a; text-shadow: 0 1px 2px #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#bossBar i { display: block; height: 7px; margin-top: 2px; border-radius: 4px; border: 1.5px solid #ff4a3a; background: #1a0606d0; overflow: hidden; box-shadow: 0 0 6px #ff4a3a66; } #bossBar i u { display: block; height: 100%; background: linear-gradient(#ff7a5a, #c2241a); transform-origin: left; }
+#bossBar em { position: absolute; right: 8px; top: 3px; font-style: normal; font-size: 10px; font-weight: 900; line-height: 1.25; color: #fff; text-shadow: 0 1px 2px #000; } #bossBar.low em { color: #ff5a4a; }
+#bossBar small { display: block; margin-top: 2px; font-size: 9.5px; font-weight: 900; letter-spacing: .3px; color: #ffe14a; text-shadow: 0 1px 2px #000, 0 0 6px #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #bossBar small:empty { display: none; }
 #funCard { position: fixed; inset: 0; z-index: 44; display: none; align-items: center; justify-content: center; background: #0a0614d8; padding: 20px; font-family: inherit; text-align: center; color: #fff; }
 #funCard.show { display: flex; } #funCard h2 { margin: 0 0 6px; font-size: 30px; color: #7dff3a; text-shadow: 0 3px 0 #1f4a12; } #funCard p { margin: 0; font-size: 15px; font-weight: 800; color: #e8dcff; line-height: 1.4; } #funCard p b { color: #ffd24a; }
 body.cine #comboBox, body.cine #bossBar { visibility: hidden !important; }
@@ -70,7 +70,8 @@ export function comboHud(mult, left) { if (!FUN.combo) return; if (!comboEl) { s
   comboEl.lastChild.firstChild.style.transform = 'scaleX(' + Math.max(0, Math.min(1, left)).toFixed(2) + ')'; }
 
 // ---------- the boss bar: its name, what it has left (0..1), the boss clock, and a line under it on how to beat it (the mini
-// bosses have one). bossBar(null) takes it down ----------
+// bosses have one). bossBar(null) takes it down. Small and at the bottom of the screen (Dec 2026: in the middle it hid the
+// town); each game moves it clear of its own buttons with --bossB (up from the bottom), --bossL, --bossX and --bossW ----------
 let bossEl = null, bossKey = '';
 export function bossBar(name, frac = 1, secs = 0, hint = '') { if (name == null) { if (bossEl && bossKey !== '') { bossKey = ''; bossEl.style.display = 'none'; } return; } if (!bossEl) { style(); bossEl = el('div', 'bossBar', '<b></b><i><u></u></i><em></em><small></small>'); document.body.appendChild(bossEl); }
   const s = Math.max(0, Math.ceil(secs)), k = name + '|' + s + '|' + hint; if (k !== bossKey) { bossKey = k; bossEl.style.display = 'block'; bossEl.firstChild.textContent = name; bossEl.lastChild.textContent = hint; bossEl.children[2].textContent = '⏱ ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); bossEl.classList.toggle('low', s <= 15); }

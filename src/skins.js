@@ -27,12 +27,16 @@ export function pauseSkinRow(host, icon, slot, opts, onPick) { let b = host.quer
   const owned = getOwned(), list = [[null, 'Default'], ...opts.filter(([id]) => owned.includes(id))], nameNow = () => (list.find(([id]) => id === (getEquipped()[slot] || null)) || list[0])[1];
   b.textContent = icon + ' CHOOSE SKIN (' + nameNow() + ')';
   b.onclick = (e) => { e.stopPropagation(); const m = document.createElement('div'); m.className = 'psMenu'; const box = document.createElement('div'); box.className = 'psBox'; m.appendChild(box);
-    box.innerHTML = '<h2>' + icon + ' CHOOSE SKIN</h2>' + (list.length < 2 ? '<p class="psHint">No skins yet. Win them in TOTAL DESTRUCTION and prize games, or buy them in the skin shop.</p>' : '');
+    psHead(box, m, host, icon + ' CHOOSE SKIN'); if (list.length < 2) box.insertAdjacentHTML('beforeend', '<p class="psHint">No skins yet. Win them in TOTAL DESTRUCTION and prize games, or buy them in the skin shop.</p>');
     const cur = getEquipped()[slot] || null; for (const [id, name] of list) { const o = document.createElement('button'); o.className = 'ghost psOpt' + (id === cur ? ' on' : ''); o.textContent = (id === cur ? '✓ ' : '') + name;
       o.onclick = (ev) => { ev.stopPropagation(); equip(slot, id); if (onPick(id) === false) equip(slot, cur); m.remove(); pauseSkinRow(host, icon, slot, opts, onPick); }; box.appendChild(o); }
-    const back = document.createElement('button'); back.className = 'psBack'; back.textContent = 'BACK'; back.onclick = (ev) => { ev.stopPropagation(); m.remove(); }; box.appendChild(back);
     m.addEventListener('pointerdown', (ev) => ev.stopPropagation()); document.body.appendChild(m); };
 }
+// a skin menu's top bar: the title and the way out stay put while the list scrolls under them. Opened from a paused game
+// (host is the pause screen) the button goes straight back into the game; from a start screen it just closes the menu
+export function psHead(box, m, host, title) { const top = document.createElement('div'); top.className = 'psTop'; top.innerHTML = '<h2>' + title + '</h2>';
+  const res = host && host.querySelector('#taResume'), go = document.createElement('button'); go.className = 'psGo'; go.textContent = res ? '▶ BACK TO GAME' : '◀ BACK';
+  go.onclick = (ev) => { ev.stopPropagation(); m.remove(); if (res) res.click(); }; top.appendChild(go); box.appendChild(top); return top; }
 export function totalReward(ids, nameOf, host) { const pool = ids.slice(); for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
   const id = pool.find((x) => grantSkin(x)); if (id) equipWon(id); else addCoins(5); const u = document.createElement('div'); u.className = 'bonusSkin';
   u.innerHTML = id ? '💥 TOTAL DESTRUCTION REWARD: <b>' + nameOf(id).toUpperCase() + '</b><br><small>A free skin, and it\'s on for your next round. Switch skins from the pause menu.</small>' : '💥 TOTAL DESTRUCTION REWARD: <b>+5 🪙</b><br><small>You already own every skin, so have some coins.</small>'; host.appendChild(u); return id; }

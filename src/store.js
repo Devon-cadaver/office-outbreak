@@ -87,6 +87,10 @@ function build() {
 }
 { const from = new URLSearchParams(location.search).get('from'); const ok = { extract: 'zombieville.html', alley: 'tornado.html', survival: 'deadcity.html', kaiju: 'kaiju.html', airraid: 'airraid.html', beamup: 'beamup.html' }[from];
   if (ok) { const b = $('backBtn'); b.style.display = 'inline-block'; b.textContent = '◀ ' + { extract: 'EXTRACT', alley: 'TORNADO TIME!', survival: 'DEAD CITY', kaiju: 'KAIJU MADNESS', airraid: 'ZOMBIE AIR RAID', beamup: "BEAM 'EM UP!" }[from]; b.addEventListener('click', () => { location.href = ok; }); } }
+/* the top bar stays on screen as the cards scroll: the title and coins slide off, the way back stays, the tabs sit just under it */
+{ const W = $('wrap'), T = $('top'), B = T.querySelector('.btns'), tb = $('tabs');
+  const fit = () => { const pad = parseFloat(getComputedStyle(W).paddingTop) || 0, keep = B.getBoundingClientRect().top - T.getBoundingClientRect().top, y = 6 - pad - keep; T.style.top = y + 'px'; tb.style.top = (y + T.offsetHeight - 8) + 'px'; };
+  fit(); addEventListener('resize', fit); if (window.ResizeObserver) new ResizeObserver(fit).observe(T); }
 build();
 function renderAll() {} // the cards draw themselves now, a few each frame (livePreview.js)
 renderAll();
