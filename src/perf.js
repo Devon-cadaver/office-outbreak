@@ -1,6 +1,7 @@
 // Performance helpers shared by all modes.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { liteNow, onLite, autoLite } from './lite.js';
 
 // Merge the plain, solid-coloured meshes directly under each group into one mesh per group (colours baked into the
 // vertices). Animated parts are groups, so they keep moving; see-through, textured or glowing-emissive meshes stay apart.
@@ -43,16 +44,21 @@ const vcl = new Map(); const vcLam = (flat, side) => { const key = flat + '|' + 
 // Keep the frame rate up by drawing at a lower resolution when frames run long, and creeping back up when there's room.
 // Big screens (tablets, laptops) get a pixel budget, so they don't draw several times a phone's pixels.
 const BUDGET = 1.3e6;
+// LITE (lite.js): a lower ceiling and floor, aiming at a steady 30 frames. On AUTO, a device still
+// below 36 frames a second at the lowest resolution for five checks running (about seven seconds, after the drops) goes lite by itself
 export function autoResolution(renderer, cap = 1.5) {
-  const top = () => Math.max(0.6, Math.min(devicePixelRatio, cap, Math.sqrt(BUDGET / Math.max(1, innerWidth * innerHeight))));
-  let maxRatio = top(), minRatio = Math.min(maxRatio, innerWidth * innerHeight > 6e5 ? 0.65 : 0.8), ratio = maxRatio, acc = 0, n = 0, last = performance.now(), good = 0;
+  const top = () => Math.max(0.6, Math.min(devicePixelRatio, cap, Math.sqrt(BUDGET / Math.max(1, innerWidth * innerHeight)))) * (liteNow() ? 0.72 : 1);
+  const bottom = () => Math.min(maxRatio, liteNow() ? 0.5 : innerWidth * innerHeight > 6e5 ? 0.65 : 0.8);
+  let maxRatio = top(), minRatio = bottom(), ratio = maxRatio, acc = 0, n = 0, last = performance.now(), good = 0, slow = 0;
   renderer.setPixelRatio(ratio);
-  addEventListener('resize', () => { maxRatio = top(); minRatio = Math.min(maxRatio, innerWidth * innerHeight > 6e5 ? 0.65 : 0.8); if (ratio > maxRatio) { ratio = maxRatio; renderer.setPixelRatio(ratio); } });
+  const refit = () => { maxRatio = top(); minRatio = bottom(); if (ratio > maxRatio || liteNow()) { ratio = Math.min(ratio, maxRatio); renderer.setPixelRatio(ratio); } };
+  addEventListener('resize', refit); onLite(() => { refit(); if (!liteNow()) { ratio = maxRatio; renderer.setPixelRatio(ratio); } slow = good = 0; });
   const fn = function tick() {
     const now = performance.now(), ms = now - last; last = now; if (ms > 250) return; // tab was hidden or paused
-    acc += ms; n++; if (acc < 1500) return; const fps = 1000 * n / acc; acc = 0; n = 0;
-    if (fps < 48 && ratio > minRatio) { ratio = Math.max(minRatio, ratio - 0.15); good = 0; renderer.setPixelRatio(ratio); }
-    else if (fps > 58 && ratio < maxRatio) { if (++good >= 6) { good = 0; ratio = Math.min(maxRatio, ratio + 0.1); renderer.setPixelRatio(ratio); } }
+    acc += ms; n++; if (acc < 1500) return; const fps = 1000 * n / acc; acc = 0; n = 0; const L = liteNow(), lo = L ? 26 : 48, hi = L ? 29 : 58;
+    if (!L) { slow = fps < 36 && ratio <= minRatio + 0.001 ? slow + 1 : 0; if (slow >= 5) { slow = 0; autoLite(); return; } }
+    if (fps < lo && ratio > minRatio) { ratio = Math.max(minRatio, ratio - 0.15); good = 0; renderer.setPixelRatio(ratio); }
+    else if (fps > hi && ratio < maxRatio) { if (++good >= 6) { good = 0; ratio = Math.min(maxRatio, ratio + 0.1); renderer.setPixelRatio(ratio); } }
     else good = 0;
   };
   Object.defineProperty(fn, 'ratio', { get: () => ratio }); return fn;

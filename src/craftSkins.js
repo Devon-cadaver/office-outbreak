@@ -20,6 +20,7 @@ import { CRAFT_SKINS, CRAFT_STORMS } from './craftSkinData.js';
 import { setFlamePalette } from './fire.js';
 
 // the skin a craft wears (the storm key), or null for its own look
+export function craftSkinName(kind) { const k = craftSkinKey(kind); return k ? CRAFT_SKINS[kind][k].name : null; } /* (the craft cards say which skin is on) */
 export function craftSkinKey(kind) { const q = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('skin') : null; if (q === 'plain') return null; if (q && CRAFT_SKINS[kind] && CRAFT_SKINS[kind][q]) return q; /* ?skin=<key>: try a skin's weapons (plain: none) */ const id = getEquipped()['cr_' + kind], k = id ? String(id).split(':')[2] : null; return k && CRAFT_SKINS[kind] && CRAFT_SKINS[kind][k] ? k : null; }
 export const craftSkinId = (kind, key) => 'craft:' + kind + ':' + key;
 
@@ -499,6 +500,10 @@ export function disposeCraft(g, kind) { if (!g) return; const keep = sharedOf(ki
 // the CHOOSE SKIN button on a game's start screen: Default plus the skins owned for that craft (skins.js pauseSkinRow)
 export function craftSkinButton(host, kind, onPick) { if (!host) return; const icon = kind === 'walker' ? '🦿' : kind === 'ufo' ? '🛸' : kind === 'heli' ? '🚁' : '✈️', l = CRAFT_SKINS[kind];
   pauseSkinRow(host, icon, 'cr_' + kind, CRAFT_STORMS.filter((k) => l[k]).map((k) => [craftSkinId(kind, k), l[k].name]), (id) => { if (onPick) onPick(id); return true; }); /* (beside SOUND and MUSIC: the start screen still fits a phone) */ const b = host.querySelector('.psBtn'), row = host.querySelector('.soundRow'); if (b && row) { if (b.parentNode !== row) row.insertBefore(b, row.firstChild); row.style.display = 'grid'; row.style.gridTemplateColumns = 'repeat(3, minmax(0, 1fr))'; b.style.margin = '0'; b.title = b.textContent; b.textContent = b.textContent.split(' ')[0] + ' SKIN'; /* (the name it wears shows in the menu) */ } }
+// the pause menu's CHOOSE SKIN for a craft, mid-round: Default plus the skins owned for it. onPick swaps it in (the game's
+// own fly-out, fly-in); returning false puts the old one back on
+export function pauseCraftSkins(host, kind, onPick) { if (!host) return; const icon = kind === 'walker' ? '🦿' : kind === 'ufo' ? '🛸' : kind === 'heli' ? '🚁' : '✈️', l = CRAFT_SKINS[kind];
+  pauseSkinRow(host, icon, 'cr_' + kind, CRAFT_STORMS.filter((k) => l[k]).map((k) => [craftSkinId(kind, k), l[k].name]), onPick); }
 // beating The Sprawl (the last town) wins that game's Acid skins, as the Acid Storm is won in Tornado Time!. Returns the names won
 // the prize game's own prize: a skin for the craft just flown, and only for that craft (the bomber wins bomber skins, the
 // heli heli skins, the saucer saucer skins, the walker walker skins): 3 in 4 after a win, 1 in 4 after a loss, on one go

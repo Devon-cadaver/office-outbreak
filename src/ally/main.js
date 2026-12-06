@@ -27,6 +27,7 @@ import { FUN, MODE, funInit, diffPicker, roundK, starTag, awardStars, comboHud, 
 import { makeRebuilder } from '../rebuild.js';
 import { quickLevel, saveLast } from '../progress.js';
 import { createCrowd } from '../crowd.js';
+import { frameGate, graphicsBtn } from '../lite.js';
 import { autoResolution, mergeStatic, bakeMovable, bakeUnits, setBakedGlow } from '../perf.js';
 import { rides, spinners } from '../landmarks.js';
 import { makePlane, makeChaser, makeTank } from './units.js';
@@ -224,7 +225,7 @@ function stormJunk() { const junk = []; const c = makeCar(...skinnedCarArgs([0xc
   return junk; }
 function makeStorm() {
   twObj = twisters.make(true, stormJunk(), stormId()); twObj.position.set(0, 0, 0); twObj.visible = true; scene.add(twObj); tw = twObj.userData.twister; tw.layers.forEach((L) => { L.userData.op0 = L.material.opacity; });
-  size = sizeShown = 1; mass = 0; twObj.scale.setScalar(S0); nukeT = 0; nukeSave = null; nukeHalo = null; for (const b of blasts) b.remove(); blasts.length = 0; roundId++; stormPrev = null;
+  size = sizeShown = 1; mass = 0; clearSwapOld(); twObj.scale.setScalar(S0); nukeT = 0; nukeSave = null; nukeHalo = null; for (const b of blasts) b.remove(); blasts.length = 0; roundId++; stormPrev = null;
 }
 const reach = () => 1.6 * sizeShown; // ground radius that wrecks things
 let obsGrid = null, obsN = -1; const OG = 6;
@@ -665,7 +666,7 @@ $('twPickDone').addEventListener('click', () => { $('twPickScr').classList.add('
 drawTwPicker();
 soundToggle($('taStart'), $('taPaused')); playerButton($('taPaused'), $('taPaused').querySelector('.menuBtn')); tipsSetup('ta', $('taPaused'), $('taPaused').querySelector('.menuBtn')); diffPicker($('seasonRow') || $('taLevels'), 'ta'); skipSongBtn($('ta')); eraPicker($('taLevels'), () => { level = unlocked(); drawLevels(); }); seasonPicker($('eraRow')); // sound on/off on the start and pause screens
 // the soundtrack starts on the first tap and keeps rotating songs for as long as you're on Tornado Alley
-gameMusic($('taPaused'), SONGS_TORNADO); radioButton($('taPaused'), $('taPaused').querySelector('.menuBtn')); soundsMenu($('taPaused')); readySfx(['wind', 'crowd', 'groan']);
+gameMusic($('taPaused'), SONGS_TORNADO); radioButton($('taPaused'), $('taPaused').querySelector('.menuBtn')); soundsMenu($('taPaused')); graphicsBtn($('taPaused')); readySfx(['wind', 'crowd', 'groan']);
 const fsMode = initFullscreen(() => state === 'play' || state === 'outro'); // full screen on play, back in after a browser drop-out, no page scrolling mid-round
 function start() { endClear();
   if (MODE === 'streak') level = streakLevel(LEVELS.length); if (MODE === 'endless') { level = LEVELS.length; waves.reset(); dyingT = 0; } rebuilder.clear(); RK = roundK('ta'); boss = null; bossBeat = bossCame = false; mb = null; mbBeat = mbMet = false; bossBar(null); comboHud(1, 0); clearMeteors(); events.reset(); fsMode.play();
@@ -679,9 +680,14 @@ function start() { endClear();
   setTimeout(() => { if (state === 'play') banner(MODE === 'endless' ? '♾️ ENDLESS\nTHEY REBUILD. THE ARMY KEEPS COMING.\nHOW LONG CAN YOU LAST?' : 'TAKE OUT ' + (L().need >= poiOrder.length ? 'ALL ' + poiOrder.length : L().need) + ' TARGETS'); }, 4600);
 }
 // a new storm skin from the pause menu: the same storm, same size and place, in its new look
-function swapStorm() { if (!twObj) return; if (nukeT > 0) { banner('NOT WHILE NUKULAR!'); return false; } const pos = twObj.position.clone(), sc = twObj.scale.x; twisters.remove(twObj);
+// a new skin mid-round (the pause menu): the old funnel ropes out, thinning and lifting into the clouds, as the new one
+// touches down where it was and grows back to the storm's size
+let swapGrow = 1; const swapOld = [];
+function swapOldTick(dt) { for (let i = swapOld.length - 1; i >= 0; i--) { const s = swapOld[i]; s.t += dt; const k = Math.max(0, 1 - s.t / 0.9); s.o.scale.set(s.sc * k * k, s.sc * (0.55 + 0.45 * k), s.sc * k * k); s.o.position.y += dt * 5; if (k <= 0) { twisters.remove(s.o); swapOld.splice(i, 1); } } }
+function clearSwapOld() { for (const s of swapOld) twisters.remove(s.o); swapOld.length = 0; swapGrow = 1; }
+function swapStorm() { if (!twObj) return; if (nukeT > 0) { banner('NOT WHILE NUKULAR!'); return false; } const pos = twObj.position.clone(), sc = twObj.scale.x; swapOld.push({ o: twObj, sc, t: 0 }); swapGrow = 0.08; fx.dust({ x: pos.x, y: 0, z: pos.z }, 1.6); sfx.whoosh && sfx.whoosh();
   twObj = twisters.make(true, stormJunk(), stormId()); twObj.position.copy(pos); twObj.scale.setScalar(sc); twObj.visible = true; scene.add(twObj); tw = twObj.userData.twister; tw.layers.forEach((L) => { L.userData.op0 = L.material.opacity; }); }
-const drawPauseSkins = () => pauseSkinRow($('taPaused'), '🌪️', 'tornado', Object.keys(TWISTER_SKINS).map((k) => ['tornado:' + k, TWISTER_SKINS[k].name]), swapStorm);
+const drawPauseSkins = () => { const was = equippedTornado(); pauseSkinRow($('taPaused'), '🌪️', 'tornado', Object.keys(TWISTER_SKINS).map((k) => ['tornado:' + k, TWISTER_SKINS[k].name]), () => { if (equippedTornado() !== was && swapStorm() === false) return false; if (state === 'paused') togglePause(); return true; }); };
 function togglePause() { if (state === 'play') { state = 'paused'; drawPauseSkins(); setPlaneEngine(0); setWind(0); stopMusic(); $('taPaused').classList.remove('hidden'); } else if (state === 'paused') { state = 'play'; $('taPaused').classList.add('hidden'); playSongs(); setStormLevel(rankOf(sizeShown)); } }
 // TOTAL DESTRUCTION: every building and every big target gone before the clock runs out. Points for every second left,
 // an extra prize go, and a free skin at the end
@@ -961,7 +967,7 @@ function update(dt) {
   else if (!moveTo) { twObj.position.x += Math.sin(played * 0.9) * dt * 0.6; twObj.position.z += Math.cos(played * 0.7) * dt * 0.6; } // a tornado never sits still
   const lim = toWorld(cols - 1, rows - 1, cols, rows); twObj.position.x = Math.max(-lim.x, Math.min(lim.x, twObj.position.x)); twObj.position.z = Math.max(-lim.z, Math.min(lim.z, twObj.position.z));
   updateNuke(dt); trackHeading();
-  sizeShown += ((nukeT > 0 ? size * 1.35 : size) - sizeShown) * Math.min(1, dt * 1.5); twObj.scale.setScalar(S0 * sizeShown);
+  sizeShown += ((nukeT > 0 ? size * 1.35 : size) - sizeShown) * Math.min(1, dt * 1.5); swapGrow = Math.min(1, swapGrow + dt * 1.3); twObj.scale.setScalar(S0 * sizeShown * swapGrow); swapOldTick(dt);
   const px = twObj.position.x, pz = twObj.position.z, R = reach();
   if (Math.random() < dt * 8) fx.puff('smoke', new THREE.Vector3(px + (Math.random() - 0.5) * R * 2, 0.3, pz + (Math.random() - 0.5) * R * 2), 0.6 + sizeShown * 0.3);
   // buildings
@@ -1033,8 +1039,9 @@ function setView(t) { third = t; document.getElementById('taView').textContent =
 document.getElementById('taView').addEventListener('pointerdown', (e) => { e.stopPropagation(); setView(!third); }); setView(third);
 addEventListener('resize', resize); resize();
 const camTarget = new THREE.Vector3(); let last = performance.now(), pausedShown = false;
+const gate = frameGate(); /* (LITE: 30 frames a second, lite.js) */
 function frame(now) {
-  requestAnimationFrame(frame); const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now;
+  requestAnimationFrame(frame); if (gate(now)) return; const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now;
   setSfxPaused(state === 'paused'); { const rb = document.getElementById('radioBox'); setMusicDuck(state === 'play' || state === 'outro' ? 1 : state === 'paused' && !(rb && !rb.classList.contains('hidden')) ? 0 : 0.5); } // music: full in a round, paused on pause (unless the radio is open), half on menus
   { const pz = state === 'paused'; if (pz !== pausedShown) { pausedShown = pz; document.body.classList.toggle('paused', pz); } } // the tags and arrows that float over the town step aside for the pause menu
   const hold = coachFrame(state === 'play'); if (hold) $('taBanner').style.opacity = 0; // a first-time prompt is up: the round waits for the player

@@ -32,6 +32,7 @@ import { FUN, MODE, funInit, diffPicker, roundK, starTag, awardStars, comboHud, 
 import { makeRebuilder } from '../rebuild.js';
 import { levelKey, bestKey, quickLevel, saveLast } from '../progress.js';
 import { createCrowd } from '../crowd.js';
+import { frameGate, graphicsBtn } from '../lite.js';
 import { autoResolution, setBakedGlow, mergeParts } from '../perf.js';
 import { createPoiFx } from '../ally/poiFx.js';
 import { createFoes } from '../ally/foes.js';
@@ -40,7 +41,7 @@ import { buildTown, POI } from './town.js';
 import { createArmy, ARMY_FIRST } from './army.js';
 import { makeShip, makeBeam, makeRay } from './models.js';
 import { endCard, endClear } from '../endFx.js';
-import { ufoSkin, craftPreview, craftSkinKey, craftSkinButton, unlockCraftBonus, craftPrize, walkerPal } from '../craftSkins.js';
+import { ufoSkin, craftPreview, craftSkinKey, craftSkinName, pauseCraftSkins, craftSkinButton, unlockCraftBonus, craftPrize, walkerPal } from '../craftSkins.js';
 import { makeWalker, walkerTick, aimLight, WALK_Y } from './walker.js';
 import { hordeLook, hordeBody, airTownSkin } from '../hordeSkins.js'; // (airTownSkin: townsfolk leave off an outfit the hordes worn borrow)
 
@@ -208,6 +209,22 @@ const hordeBodyNow = () => { const hs = hordeLook(); return hs ? hordeBody(hs) :
 function makePlayerShip() { if (ship.g) { scene.remove(ship.g); disposeTree(ship.g); } const root = new THREE.Group(); let body; if (WALK()) { body = makeWalker(walkerPal(craftSkinKey('walker'))); rays.setColors(null); beam.g.visible = true; } else { body = sk.dress(makeShip()); sk.beam(beam); rays.setColors(sk.rayColors()); body.scale.setScalar(SHIP_SCALE); beam.g.visible = true; } root.add(body); scene.add(root);
   Object.assign(ship, { g: root, body, x: 0, z: 0, y: shipY(), alive: true, fall: null, spin: 0, face: 0 }); ship.vel.set(0, 0, 0); ship.center.set(0, ship.y, 0); root.position.copy(ship.center); }
 const shipY = () => (WALK() ? WALK_Y : flyY());
+// ---------- a new skin mid-round (the pause menu's CHOOSE SKIN): the old saucer shoots off up into the sky and the new one
+// swoops down into its place (the walker: a crouch and a jump out of sight, and the new one drops in with a stomp). The
+// controls come back as it settles ----------
+const swapOut = [], SWAP_IN = 1.1; let swapIn = 0;
+function swapShip() { if (!ship.g || !ship.alive || ship.fall) return false;
+  swapOut.push({ g: ship.g, x: ship.x, y: ship.y, z: ship.z, vx: ship.vel.x, vz: ship.vel.z, t: 0, walk: WALK() }); ship.g = null; const k = { x: ship.x, z: ship.z, face: ship.face || 0 };
+  makePlayerShip(); Object.assign(ship, k); ship.y = shipY(); ship.center.set(ship.x, ship.y, ship.z); ship.g.position.copy(ship.center); moveTo = null; swapIn = SWAP_IN;
+  sfx.whoosh && sfx.whoosh(); const nm = craftSkinName(craftKind); popup(V3(ship.x, ship.y + 1.6, ship.z), (nm ? nm : 'Default paint').toUpperCase() + '!', '#7dff3a'); return true; }
+function swapTick(dt) { for (let i = swapOut.length - 1; i >= 0; i--) { const o = swapOut[i]; o.t += dt; const t = o.t;
+    if (o.walk) { const up = t < 0.3 ? -t * 1.2 : -0.36 + (t - 0.3) * (t - 0.3) * 46; o.g.position.set(o.x, o.y + up, o.z); if (t >= 0.3 && !o.hop) { o.hop = true; fx.dust({ x: o.x, y: 0, z: o.z }, 1.1); } } /* (a crouch, then a leap) */
+    else { o.g.position.set(o.x + o.vx * t + t * t * 6, o.y + t * t * 22, o.z + o.vz * t - t * t * 6); o.g.rotation.y += dt * (6 + t * 18); } /* (spinning faster as it shoots away) */
+    if (t > 1.3) { scene.remove(o.g); disposeTree(o.g); swapOut.splice(i, 1); } }
+  if (swapIn > 0 && ship.g) { swapIn = Math.max(0, swapIn - dt); const k = swapIn / SWAP_IN, e = k * k; ship.g.position.y += e * 16; if (!WALK()) { ship.g.position.x -= e * 9; ship.g.position.z += e * 9; }
+    if (swapIn === 0) { if (WALK()) { fx.dust({ x: ship.x, y: 0, z: ship.z }, 1.6); sfx.stomp && sfx.stomp(1); } else fx.puff('smoke', V3(ship.x, ship.y - 0.4, ship.z), 0.6); } } }
+function clearSwaps() { for (const o of swapOut) { scene.remove(o.g); disposeTree(o.g); } swapOut.length = 0; swapIn = 0; }
+function drawPauseSkins() { const was = craftSkinKey(craftKind); pauseCraftSkins($('taPaused'), craftKind, () => { if (craftSkinKey(craftKind) !== was) { if (!swapShip()) return false; } if (state === 'paused') togglePause(); return true; }); }
 const eyePos = () => V3(ship.x, ship.y - 0.42 * SHIP_SCALE, ship.z);
 const addEnergy = (v) => { energy = Math.min(E_MAX, energy + v); };
 const right = V3(), upv = V3(), tmp = V3(), want = V3();
@@ -683,11 +700,11 @@ addEventListener('blur', () => { beamHeld = false; beamPress = mouseShip = null;
 let state = 'start', roundId = 0, outro = null; // roundId: delayed effects from an earlier round check it and stand down
 const pct = () => Math.round((bDone / totalB) * 100);
 soundToggle($('taStart'), $('taPaused')); playerButton($('taPaused'), $('taPaused').querySelector('.menuBtn')); tipsSetup('bu', $('taPaused'), $('taPaused').querySelector('.menuBtn')); diffPicker($('taLevels'), 'bu'); skipSongBtn($('ta')); eraPicker($('taLevels'), () => { level = unlocked(); drawLevels(); }); seasonPicker($('eraRow'));
-gameMusic($('taPaused'), SONGS_ALL); radioButton($('taPaused'), $('taPaused').querySelector('.menuBtn')); soundsMenu($('taPaused')); readySfx(['crowd']);
+gameMusic($('taPaused'), SONGS_ALL); radioButton($('taPaused'), $('taPaused').querySelector('.menuBtn')); soundsMenu($('taPaused')); graphicsBtn($('taPaused')); readySfx(['crowd']);
 const fsMode = initFullscreen(() => state === 'play' || state === 'outro'); // full screen on play, back in after a browser drop-out, no page scrolling mid-round (the outro is still the round)
 const hudCache = {}; const setT = (id, v) => { v = String(v); if (hudCache[id] !== v) { hudCache[id] = v; $(id).textContent = v; } };
 const setC = (id, cls, on) => { const k = id + '.' + cls; if (hudCache[k] !== on) { hudCache[k] = on; $(id).classList.toggle(cls, on); } };
-function start() { endClear(); if (MODE === 'streak') level = streakLevel(LEVELS.length); if (MODE === 'endless') { level = LEVELS.length; waves.reset(); arriveT = 12; } rebuilder.clear(); RK = roundK('bu'); boss = null; bossBeat = false; mini = null; miniBeat = miniMet = false; shove.t = 0; bossBar(null); comboHud(1, 0); clearMeteors(); events.reset(); firstSong('bu', 'music/beam-beam-baby.mp3'); /* (the first round ever opens on Beam Beam Baby) */
+function start() { endClear(); clearSwaps(); if (MODE === 'streak') level = streakLevel(LEVELS.length); if (MODE === 'endless') { level = LEVELS.length; waves.reset(); arriveT = 12; } rebuilder.clear(); RK = roundK('bu'); boss = null; bossBeat = false; mini = null; miniBeat = miniMet = false; shove.t = 0; bossBar(null); comboHud(1, 0); clearMeteors(); events.reset(); firstSong('bu', 'music/beam-beam-baby.mp3'); /* (the first round ever opens on Beam Beam Baby) */
   fsMode.play(); coachClear(); if (!noSave) saveLast('bu', level); crowd.clear(); unlockAudio(); roundId++; timers.length = 0; sk.clear(); /* (last round's baby twisters, freed while the twisters module still has them) */
   buildWorld(); makePlayerShip(); setupPoiHud();
   score = 0; chain = 0; lastHit = -9; tLeft = Math.round(L().time * RK.time); played = 0; abd = 0; stats = {}; sw = swLv = swNext = 0; power = SW.start * SW.at[0] * L().abduct; swN = [0, 0]; nukeCd[0] = nukeCd[1] = 0; drawSw(); swCheck(); energy = E_MAX; /* (the E badge and bar start from this round's level, not the last one's) */ boostT = nukeT = hitT = hurtK = 0; hits = 0; lowWarned = false; rayCd = 0; moveTo = null; lastGrab = -9; grabChain = 0; dmgPop = 0; dmgPopT = hurtSfx = lowAt = -9; outro = null; beamCoach = false;
@@ -699,7 +716,7 @@ function start() { endClear(); if (MODE === 'streak') level = streakLevel(LEVELS
   renderer.compile(scene, cam); // compile every material in the new town now, not mid-play
   $('taLevel').textContent = MODE === 'endless' ? '♾️ ENDLESS · WAVE 1' : 'L' + level + ' · ' + L().name + (RK.tag ? ' · ' + RK.tag : ''); for (const k in hudCache) delete hudCache[k]; measureHud(); camTarget.set(0, flyY() * 0.5, 0);
 }
-function togglePause() { if (state === 'play') { state = 'paused'; beamHeld = false; beamPress = mouseShip = null; setPlaneEngine(0); setWind(0); stopMusic(); $('taPaused').classList.remove('hidden'); } else if (state === 'paused') { state = 'play'; $('taPaused').classList.add('hidden'); playSongs(); } }
+function togglePause() { if (state === 'play') { state = 'paused'; drawPauseSkins(); beamHeld = false; beamPress = mouseShip = null; setPlaneEngine(0); setWind(0); stopMusic(); $('taPaused').classList.remove('hidden'); } else if (state === 'paused') { state = 'play'; $('taPaused').classList.add('hidden'); playSongs(); } }
 // the round is over. kind: 'win' (both goals met), 'crash' (no energy left), 'time' (the clock ran out)
 let timeBonus = 0;
 function finish(kind, why) { if (state !== 'play') return; state = 'outro'; outro = { kind, why, t: 0 }; bossBar(null); comboHud(1, 0); beamHeld = false; beamPress = mouseShip = null; sUp(stick.id); clearTips(); moveTo = null; pend = null; setWarn(null); wayMark.visible = false; holdOn = false; holdEl.style.display = 'none'; foes.clear(); setPlaneEngine(0); setWind(0);
@@ -783,11 +800,13 @@ function shipPv(k) { const ck = craftSkinKey(k); if (k === 'walker') return [() 
   return ck ? [() => craftPreview('ufo', ck, { fitTo: 2.7 }), (dt, t, o) => o.userData.tick(dt, t)] : [() => { const g = new THREE.Group(), s0 = makeShip(), b = makeBeam(); s0.scale.setScalar(0.62); g.add(s0); b.g.position.y = -0.45; g.add(b.g); g.userData = { s: s0, b }; return g; },
     (dt, t, o) => { const { s: s0, b } = o.userData; s0.position.y = Math.sin(t * 2) * 0.08; s0.rotation.z = Math.sin(t * 1.3) * 0.06; s0.userData.ring.material.map.offset.x += dt * 0.8; s0.userData.pilot.rotation.y = Math.sin(t * 0.7) * 0.9; b.update(dt, 1.9, 1.1, Math.sin(t * 0.9) > -0.3); }]; }
 function drawShipPv() { const box = $('buCrafts'); box.innerHTML = ''; pv.clear(); shopBtn();
-  for (const [k, name, desc] of BU_CRAFTS) { const b = document.createElement('button'); b.className = 'craftCard' + (k === craftKind ? ' on' : ''); b.innerHTML = '<canvas width="150" height="150"></canvas><b>' + name + '</b><i class="skHint">DOUBLE TAP: SKINS</i><span>' + desc + '</span>'; box.appendChild(b);
+  for (const [k, name, desc] of BU_CRAFTS) { const b = document.createElement('button'); b.className = 'craftCard' + (k === craftKind ? ' on' : ''); b.innerHTML = '<canvas width="150" height="150"></canvas><b>' + name + '</b><i class="skWear">' + (craftSkinName(k) ? 'WEARING: ' + craftSkinName(k).toUpperCase() : 'DEFAULT PAINT') + '</i><i class="skHint">DOUBLE TAP: SKINS</i><span>' + desc + '</span>'; box.appendChild(b);
     const [mk, tk] = shipPv(k); pv.add(b.querySelector('canvas'), mk, tk);
     b.addEventListener('click', () => { if (k === craftKind) return; craftKind = k; try { localStorage.setItem('bu_craft', k); } catch { /* ignore */ } box.querySelectorAll('.craftCard').forEach((x, i) => x.classList.toggle('on', BU_CRAFTS[i][0] === k)); if (state !== 'play' && ship.g) makePlayerShip(); });
     onDouble(b, () => { try { localStorage.setItem('bu_craft', k); } catch { /* ignore */ } location.href = 'store.html?from=beamup'; }); } }
 drawShipPv();
+/* back from the skin shop through the phone's back swipe: the old page may come back as it was, so dress the cards and the ship again */
+addEventListener('pageshow', (e) => { if (!e.persisted) return; drawShipPv(); if (state !== 'play' && ship.g) makePlayerShip(); });
 
 // the saucer skin's looks, followers and quirks (craftSkins.js). With no skin worn, every call does nothing
 const sk = ufoSkin({ scene, fx, twisters, popup, sfx, jolt, people: () => people, buildings: () => buildings, army, addPerson, collide: collidePerson, played: () => played, beamOn: () => beamOn, lim: () => (T ? T.lim : null) });
@@ -798,7 +817,7 @@ function update(dt) {
   if (cardUp && !coachBusy()) { cardUp = false; curCard = null; cardShutAt = played; } /* a first-time card has just been closed */
   coachBU(); if (played > 30) tip('bu_map', '🗺️ Tap the minimap to fly across town. Green dots are people.');
   /* the beam comes down by itself once people have stayed in the circle under the saucer for a second, and stays on while there are people about */ { let near = false; if (ship.alive && state === 'play') for (const c of people) if (Math.hypot(c.position.x - ship.x, c.position.z - ship.z) < PULL_R * 0.8) { near = true; break; } if (!near && ship.alive && state === 'play') for (const d of drivers) if (Math.hypot(d.g.position.x - ship.x, d.g.position.z - ship.z) < PULL_R * 0.8) { near = true; break; } /* (a car counts too) */ if (!near && ship.alive && state === 'play') { const q = army.minis.beamSpot(); if (q && Math.hypot(q.x - ship.x, q.z - ship.z) < PULL_R * 0.8) near = true; } /* (and the General's) */ hoverT = near ? hoverT + dt : 0; autoBeamT = hoverT >= AUTO_BEAM ? 0.45 : Math.max(0, autoBeamT - dt); }
-  beamOn = (beamHeld || autoBeamT > 0) && ship.alive; if (WALK() && ship.alive) walkerBeam(dt); fly(dt); shoveTick(dt); shipLook(dt); (WALK() || sk.tick(dt, ship));
+  beamOn = (beamHeld || autoBeamT > 0) && ship.alive; if (WALK() && ship.alive) walkerBeam(dt); if (swapIn > 0) { ship.vel.set(0, 0, 0); ship.center.set(ship.x, ship.y, ship.z); } else fly(dt); shoveTick(dt); shipLook(dt); (WALK() || sk.tick(dt, ship)); swapTick(dt); /* (while the new skin swoops in, it isn't steered) */
   boostT -= dt; nukeT = Math.max(0, nukeT - dt); blindT = Math.max(0, blindT - dt); rayCd -= dt;
   /* (flying costs nothing now: power, the E bar, is the only health) */
   const sx = ship.x, sz = ship.z, bl = ship.y - 0.42 * SHIP_SCALE; beam.g.position.set(sx, bl, sz); beam.update(dt, bl, GRAB_R, beamOn);
@@ -856,8 +875,9 @@ function holdQuiet(dt) { setPlaneEngine(0); setWind(0); beamOn = false; beam.upd
 function resize() { renderer.setSize(innerWidth, innerHeight, false); }
 addEventListener('resize', resize); resize();
 const camTarget = V3(0, 2.5, 0); let last = performance.now(), pausedShown = false, frameN = 0;
+const gate = frameGate(); /* (LITE: 30 frames a second, lite.js) */
 function frame(now) {
-  requestAnimationFrame(frame); const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; placed.length = 0;
+  requestAnimationFrame(frame); if (gate(now)) return; const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; placed.length = 0;
   setSfxPaused(state === 'paused'); { const rb = document.getElementById('radioBox'); setMusicDuck(state === 'play' || state === 'outro' ? 1 : state === 'paused' && !(rb && !rb.classList.contains('hidden')) ? 0 : 0.5); } // music: full in a round, paused on pause (unless the radio is open), half on menus
   { const pz = state === 'paused'; if (pz !== pausedShown) { pausedShown = pz; document.body.classList.toggle('paused', pz); } } // the tags and arrows that float over the town step aside for the pause menu
   const hold = coachFrame(state === 'play'); if (hold) { $('taBanner').style.opacity = 0; holdQuiet(dt); } // a first-time prompt is up: the round waits for the player

@@ -18,19 +18,21 @@ import { STORM_ITEMS as I } from '../tornado.js';
 import { skinCanister, skinRocket } from '../craftSkins.js';
 import { mergeParts } from '../perf.js';
 import { SHOWS } from './skinShows.js';
+import { liteNow } from '../lite.js';
 
 // ---- the effects setting: 0 BIG, 1 MEDIUM, 2 CALM ----
 export const FXQ_NAMES = ['BIG', 'MEDIUM', 'CALM'];
 let fxq = 0; try { fxq = Math.max(0, Math.min(2, +localStorage.getItem('ar_fxq') || 0)); } catch { /* ignore */ }
 export function fxQuality(v) { if (v != null) { fxq = Math.max(0, Math.min(2, v | 0)); try { localStorage.setItem('ar_fxq', String(fxq)); } catch { /* ignore */ } } return fxq; }
-const QV = () => ({ shake: [1, 0.55, 0.15][fxq], flash: [1, 0.65, 0.3][fxq], detail: [1, 0.6, 0.35][fxq] });
+const QV = () => { const q = liteNow() ? Math.max(1, fxq) : fxq; return { shake: [1, 0.55, 0.15][q], flash: [1, 0.65, 0.3][q], detail: [1, 0.6, 0.35][q] }; }; /* (LITE: MEDIUM at most) */
 
+const lum = (h) => { const n = parseInt(h.slice(1), 16); return ((n >> 16) * 0.3 + ((n >> 8) & 255) * 0.59 + (n & 255) * 0.11) / 255; };
 const rnd = (a, b) => a + Math.random() * (b - a), pick = (a) => a[(Math.random() * a.length) | 0], ease = (k) => k * k * (3 - 2 * k);
 const pop = (k) => (k < 0.7 ? ease(k / 0.7) * 1.18 : 1.18 - 0.18 * ease((k - 0.7) / 0.3)); /* grows past full size and settles back */
 const O = new THREE.Object3D(), CL = new THREE.Color(), QZ = new THREE.Quaternion(), ZA = new THREE.Vector3(0, 0, 1);
 // how big the shows are drawn: the game is played zoomed well out (and on phones), so the props, words and pictures are
 // made big enough to read there; ground areas (who is caught) are not scaled
-const PK = 1.5, WK = 2, BK = 1.6;
+const PK = 1.5, WK = 2.6, BK = 1.6, LAMP = 40;
 const near = (list, x, z, r) => list.filter((o) => { const dx = o.position.x - x, dz = o.position.z - z; return dx * dx + dz * dz < r * r; });
 const byDist = (x, z) => (a, b) => Math.hypot(a.position.x - x, a.position.z - z) - Math.hypot(b.position.x - x, b.position.z - z);
 
@@ -100,11 +102,11 @@ const LOCAL = {
 function modelOf(name) { let o = null; if (name.startsWith('can:')) o = skinCanister(name.slice(4)); else if (name.startsWith('rk:')) o = skinRocket(name.slice(3)); else if (LOCAL[name]) o = LOCAL[name](); else if (I[name]) o = I[name]();
   return o || build([['b', 0xff2ad0, 0.4, 0.4, 0.4]]); }
 // the shows play at night: their props are lit a little from inside (their own colours) so they read in the dark
-const VCG = new THREE.MeshLambertMaterial({ vertexColors: true }); VCG.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += vColor.rgb * 0.4;'); }; VCG.customProgramCacheKey = () => 'skinfx-vcglow';
+const VCG = new THREE.MeshLambertMaterial({ vertexColors: true }); VCG.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += vColor.rgb * 0.5;'); }; VCG.customProgramCacheKey = () => 'skinfx-vcglow';
 const glowMats = new Map();
-function glowUp(root) { root.traverse((m) => { if (!m.isMesh || !m.material || Array.isArray(m.material)) return; const x = m.material; if (x.isMeshBasicMaterial) return; if (x.vertexColors) { m.material = VCG; return; } if (!x.emissive) return; let g = glowMats.get(x); if (!g) { g = x.clone(); g.emissive.copy(x.color || CL.set(0xffffff)).multiplyScalar(0.4).add(x.emissive); if (x.map && !x.emissiveMap) g.emissiveMap = x.map; glowMats.set(x, g); } m.material = g; }); }
+function glowUp(root) { root.traverse((m) => { if (!m.isMesh || !m.material || Array.isArray(m.material)) return; const x = m.material; if (x.isMeshBasicMaterial) return; if (x.vertexColors) { m.material = VCG; return; } if (!x.emissive) return; let g = glowMats.get(x); if (!g) { g = x.clone(); g.emissive.copy(x.color || CL.set(0xffffff)).multiplyScalar(0.5).add(x.emissive); if (x.map && !x.emissiveMap) g.emissiveMap = x.map; glowMats.set(x, g); } m.material = g; }); }
 // fit a model into a box of size, standing on y = 0 (stand) or centred
-function fitTo(o, size, stand) { const g = new THREE.Group(); g.add(o); const bb = new THREE.Box3().setFromObject(o), s = bb.getSize(new THREE.Vector3()), c = bb.getCenter(new THREE.Vector3()); const k = size / Math.max(s.x, s.y, s.z, 0.001); o.position.sub(c); if (stand) o.position.y += s.y / 2; g.scale.setScalar(k); return g; }
+function fitTo(o, size, stand) { const g = new THREE.Group(), h = new THREE.Group(); h.add(o); g.add(h); /* (h holds the fit scale: g's own scale is the show's to animate) */ const bb = new THREE.Box3().setFromObject(o), s = bb.getSize(new THREE.Vector3()), c = bb.getCenter(new THREE.Vector3()); const k = size / Math.max(s.x, s.y, s.z, 0.001); o.position.sub(c); if (stand) o.position.y += s.y / 2; h.scale.setScalar(k); return g; }
 
 export function createSkinFx(env) { const { scene, fx, horde } = env, sfx = env.sfx || {};
   const Q = QV, S = (k, ...a) => { if (sfx[k]) sfx[k](...a); }, snd = (n) => S('kit', n);
@@ -117,10 +119,11 @@ export function createSkinFx(env) { const { scene, fx, horde } = env, sfx = env.
   // ---- instanced batches: items { x, y, z, rx, ry, rz, s, sx, sy, sz, c (colour), k (brightness), t, life, f(it, dt) }; f returns false: gone ----
   const bs = [];
   function batch(geo, mat, max, o = {}) { const m = new THREE.InstancedMesh(geo, mat, max); m.count = 0; m.frustumCulled = false; m.visible = false; if (o.color) m.setColorAt(0, CL.set(0xffffff)); if (o.order) m.renderOrder = o.order; scene.add(m); const items = [];
+    let aa = null; if (o.alpha) { aa = new THREE.InstancedBufferAttribute(new Float32Array(max).fill(1), 1); geo.setAttribute('iA', aa); mat.onBeforeCompile = (sh) => { sh.vertexShader = 'attribute float iA;\nvarying float vIA;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvIA = iA;'); sh.fragmentShader = 'varying float vIA;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', 'diffuseColor.a *= vIA;\n#include <opaque_fragment>'); }; mat.customProgramCacheKey = () => 'skinfx-ia'; }
     const B = { items, mesh: m, add(it) { if (items.length >= max) items.shift(); const a = Object.assign({ x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, s: 1, sx: 1, sy: 1, sz: 1, t: 0 }, it); items.push(a); return a; },
       tick(dt) { let n = 0; const q = o.bill ? camQ() : null; for (let i = items.length - 1; i >= 0; i--) { const it = items[i]; it.t += dt; if ((it.f && it.f(it, dt) === false) || (it.life && it.t >= it.life)) items.splice(i, 1); }
-        for (const it of items) { if (it.s <= 0.001) continue; O.position.set(it.x, it.y, it.z); if (q) O.quaternion.copy(q).multiply(QZ.setFromAxisAngle(ZA, it.rz)); else O.rotation.set(it.rx, it.ry, it.rz); O.scale.set(it.s * it.sx, it.s * it.sy, it.s * it.sz); O.updateMatrix(); m.setMatrixAt(n, O.matrix); if (o.color) { CL.setHex(it.c == null ? 0xffffff : it.c); if (it.k != null) CL.multiplyScalar(Math.max(0, it.k)); m.setColorAt(n, CL); } n++; }
-        O.quaternion.identity(); O.rotation.set(0, 0, 0); m.count = n; m.visible = n > 0; if (n) { m.instanceMatrix.needsUpdate = true; if (o.color) m.instanceColor.needsUpdate = true; } },
+        for (const it of items) { if (it.s <= 0.001) continue; O.position.set(it.x, it.y, it.z); if (q) O.quaternion.copy(q).multiply(QZ.setFromAxisAngle(ZA, it.rz)); else O.rotation.set(it.rx, it.ry, it.rz); O.scale.set(it.s * it.sx, it.s * it.sy, it.s * it.sz); O.updateMatrix(); m.setMatrixAt(n, O.matrix); if (o.color) { CL.setHex(it.c == null ? 0xffffff : it.c); if (it.k != null) CL.multiplyScalar(Math.max(0, it.k)); m.setColorAt(n, CL); } if (aa) aa.array[n] = it.a == null ? 1 : Math.max(0, Math.min(1, it.a)); n++; }
+        O.quaternion.identity(); O.rotation.set(0, 0, 0); m.count = n; m.visible = n > 0; if (n) { m.instanceMatrix.needsUpdate = true; if (o.color) m.instanceColor.needsUpdate = true; if (aa) aa.needsUpdate = true; } },
       clear() { items.length = 0; m.count = 0; m.visible = false; } }; bs.push(B); return B; }
   const BM = (o) => new THREE.MeshBasicMaterial(Object.assign({ transparent: true, depthWrite: false }, o)), ADD = { blending: THREE.AdditiveBlending };
   const iceMat = new THREE.MeshLambertMaterial({ color: 0xbfe8ff, emissive: 0x3a7ab0, transparent: true, opacity: 0.82, flatShading: true });
@@ -140,6 +143,36 @@ export function createSkinFx(env) { const { scene, fx, horde } = env, sfx = env.
   // flares: soft balls of coloured light facing the camera (firework bursts, disco lights, sparkles)
   const flareTex = canvasTex('flare', 64, 64, (g) => { const r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.25, 'rgba(255,255,255,0.75)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); });
   const flares = batch(new THREE.PlaneGeometry(1, 1), BM(Object.assign({ map: flareTex }, ADD)), 80, { bill: true, color: true, order: 20 });
+  // ---- the big pieces (round 2: Sean wanted the shows as big as his concept cards): clouds, flames, bursts, fireworks,
+  // sparkles, splashes, glowing swirls / cracks / arrows on the ground, twisters, columns of light. Pictures drawn white so a
+  // colour can tint them ----
+  const T2 = {
+    puff: canvasTex('puff', 128, 128, (g) => { for (const [x, y, r] of [[64, 80, 38], [36, 82, 26], [92, 82, 26], [50, 56, 26], [80, 52, 25], [64, 40, 20]]) { const gr = g.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.65, 'rgba(232,232,240,1)'); gr.addColorStop(0.9, 'rgba(200,200,214,0.9)'); gr.addColorStop(1, 'rgba(190,190,205,0)'); g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 6.3); g.fill(); } }),
+    flame: canvasTex('flame2', 64, 128, (g) => { const shape = (k) => { g.beginPath(); g.moveTo(32, 4 + (1 - k) * 40); g.bezierCurveTo(32 + 14 * k, 40, 32 + 28 * k, 70, 32 + 26 * k, 100); g.bezierCurveTo(32 + 22 * k, 124, 32 - 22 * k, 124, 32 - 26 * k, 100); g.bezierCurveTo(32 - 28 * k, 70, 32 - 14 * k, 40, 32, 4 + (1 - k) * 40); }; g.shadowColor = 'rgba(255,255,255,0.8)'; g.shadowBlur = 10; let v = g.createLinearGradient(0, 0, 0, 128); v.addColorStop(0, 'rgba(255,255,255,0.05)'); v.addColorStop(0.45, 'rgba(255,255,255,0.55)'); v.addColorStop(1, 'rgba(255,255,255,0.8)'); g.fillStyle = v; shape(1); g.fill(); g.shadowBlur = 6; v = g.createLinearGradient(0, 40, 0, 128); v.addColorStop(0, 'rgba(255,255,255,0)'); v.addColorStop(1, 'rgba(255,255,255,0.7)'); g.fillStyle = v; shape(0.5); g.fill(); }),
+    burst: canvasTex('burst', 128, 128, (g) => { g.translate(64, 64); const c = g.createRadialGradient(0, 0, 0, 0, 0, 30); c.addColorStop(0, 'rgba(255,255,255,1)'); c.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = c; g.fillRect(-64, -64, 128, 128); g.lineCap = 'round'; for (let i = 0; i < 18; i++) { const a = i / 18 * 6.283, L = i % 2 ? 44 : 62, gr = g.createLinearGradient(0, 0, Math.cos(a) * L, Math.sin(a) * L); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.strokeStyle = gr; g.lineWidth = i % 2 ? 3 : 6; g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.cos(a) * L, Math.sin(a) * L); g.stroke(); } }),
+    firework: canvasTex('firework', 128, 128, (g) => { g.translate(64, 64); g.lineCap = 'round'; for (let i = 0; i < 24; i++) { const a = i / 24 * 6.283, gr = g.createLinearGradient(Math.cos(a) * 12, Math.sin(a) * 12, Math.cos(a) * 58, Math.sin(a) * 58); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(1, 'rgba(255,255,255,1)'); g.strokeStyle = gr; g.lineWidth = 3; g.beginPath(); g.moveTo(Math.cos(a) * 12, Math.sin(a) * 12); g.lineTo(Math.cos(a) * 56, Math.sin(a) * 56); g.stroke(); g.fillStyle = '#fff'; g.beginPath(); g.arc(Math.cos(a) * 58, Math.sin(a) * 58, 3.5, 0, 6.3); g.fill(); } }),
+    sparkle: canvasTex('sparkle', 64, 64, (g) => { g.translate(32, 32); const c = g.createRadialGradient(0, 0, 0, 0, 0, 14); c.addColorStop(0, 'rgba(255,255,255,1)'); c.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = c; g.fillRect(-32, -32, 64, 64); g.fillStyle = '#fff'; g.beginPath(); for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283 - Math.PI / 2, r = i % 2 ? 4 : 30; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); } g.closePath(); g.fill(); }),
+    splash: canvasTex('splash', 128, 128, (g) => { g.lineCap = 'round'; for (let i = 0; i < 9; i++) { const a = -Math.PI / 2 + (i - 4) * 0.3, L = 50 + (i % 3) * 10, ex = 64 + Math.cos(a) * L, ey = 118 + Math.sin(a) * L * 1.6; g.strokeStyle = 'rgba(255,255,255,0.95)'; g.lineWidth = 9 - Math.abs(i - 4); g.beginPath(); g.moveTo(64 + (i - 4) * 5, 122); g.quadraticCurveTo(64 + (i - 4) * 12, 70, ex, ey); g.stroke(); g.fillStyle = '#fff'; g.beginPath(); g.arc(ex, ey - 4, 6, 0, 6.3); g.fill(); } }),
+    swirl: canvasTex('swirlG', 256, 256, (g) => { g.translate(128, 128); for (let arm = 0; arm < 4; arm++) for (let i = 0; i < 60; i++) { const k = i / 60, a = arm * Math.PI / 2 + k * 4.4, r = 12 + k * 112; g.fillStyle = 'rgba(255,255,255,' + (0.95 - k * 0.6).toFixed(2) + ')'; g.beginPath(); g.arc(Math.cos(a) * r, Math.sin(a) * r, 3 + k * 9, 0, 6.3); g.fill(); } const c = g.createRadialGradient(0, 0, 0, 0, 0, 50); c.addColorStop(0, 'rgba(255,255,255,0.9)'); c.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = c; g.beginPath(); g.arc(0, 0, 50, 0, 6.3); g.fill(); }),
+    cracks: canvasTex('cracks', 256, 256, (g) => { g.translate(128, 128); g.lineCap = 'round'; g.lineJoin = 'round'; const walk = (x, y, a, n, w) => { g.lineWidth = w; g.strokeStyle = 'rgba(255,255,255,0.95)'; g.beginPath(); g.moveTo(x, y); for (let i = 0; i < n; i++) { a += (Math.random() - 0.5) * 0.9; x += Math.cos(a) * 12; y += Math.sin(a) * 12; g.lineTo(x, y); if (w > 2 && Math.random() < 0.18) { g.stroke(); walk(x, y, a + (Math.random() < 0.5 ? 0.8 : -0.8), (n - i) * 0.6 | 0, w * 0.6); g.beginPath(); g.moveTo(x, y); g.lineWidth = w; } } g.stroke(); }; for (let i = 0; i < 9; i++) walk(0, 0, i / 9 * 6.283, 9, 7); }),
+    arrows: canvasTex('arrows', 256, 256, (g) => { g.translate(128, 128); g.strokeStyle = '#fff'; g.fillStyle = '#fff'; g.lineWidth = 14; g.lineCap = 'round'; for (let i = 0; i < 4; i++) { const a0 = i * Math.PI / 2; g.beginPath(); g.arc(0, 0, 96, a0, a0 + 0.9); g.stroke(); const a = a0 + 0.9, x = Math.cos(a) * 96, y = Math.sin(a) * 96, tx = -Math.sin(a), ty = Math.cos(a); g.beginPath(); g.moveTo(x + tx * 26, y + ty * 26); g.lineTo(x - ty * 22 - tx * 6, y + tx * 22 - ty * 6); g.lineTo(x + ty * 22 - tx * 6, y - tx * 22 - ty * 6); g.closePath(); g.fill(); } }),
+    stripes: canvasTex('stripes', 128, 128, (g) => { for (let i = -4; i < 8; i++) { g.fillStyle = 'rgba(255,255,255,0.9)'; g.beginPath(); g.moveTo(i * 24, 128); g.lineTo(i * 24 + 12, 128); g.lineTo(i * 24 + 76, 0); g.lineTo(i * 24 + 64, 0); g.closePath(); g.fill(); } const v = g.createLinearGradient(0, 0, 0, 128); v.addColorStop(0, 'rgba(0,0,0,1)'); v.addColorStop(0.2, 'rgba(0,0,0,0)'); v.addColorStop(0.85, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,1)'); g.globalCompositeOperation = 'destination-out'; g.fillStyle = v; g.fillRect(0, 0, 128, 128); }),
+    beam: canvasTex('beam', 32, 128, (g) => { const v = g.createLinearGradient(0, 0, 0, 128); v.addColorStop(0, 'rgba(255,255,255,0)'); v.addColorStop(0.6, 'rgba(255,255,255,0.55)'); v.addColorStop(1, 'rgba(255,255,255,1)'); g.fillStyle = v; g.fillRect(0, 0, 32, 128); }),
+  };
+  T2.stripes.wrapS = THREE.RepeatWrapping; T2.stripes.repeat.set(3, 1);
+  const BMA = (map, add) => BM(Object.assign({ map }, add ? ADD : {})), plane = () => new THREE.PlaneGeometry(1, 1), up = () => new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
+  const clouds = batch(plane(), BMA(T2.puff), 240, { bill: true, color: true, alpha: true, order: 12 });
+  const flames = batch(up(), BMA(T2.flame, 1), 240, { bill: true, color: true, alpha: true, order: 14 });
+  const bursts = batch(plane(), BMA(T2.burst, 1), 40, { bill: true, color: true, alpha: true, order: 16 });
+  const fireworks = batch(plane(), BMA(T2.firework, 1), 30, { bill: true, color: true, alpha: true, order: 16 });
+  const sparkles = batch(plane(), BMA(T2.sparkle, 1), 240, { bill: true, color: true, alpha: true, order: 17 });
+  const splashes = batch(up(), BMA(T2.splash), 50, { bill: true, color: true, alpha: true, order: 13 });
+  const gd = (tex) => batch(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), BMA(tex, 1), 24, { color: true, alpha: true });
+  const swirls = gd(T2.swirl), cracks = gd(T2.cracks), arrowsB = gd(T2.arrows);
+  const twisters = batch(new THREE.CylinderGeometry(1, 0.16, 1, 24, 6, true).translate(0, 0.5, 0), BM(Object.assign({ map: T2.stripes, side: THREE.DoubleSide }, ADD)), 18, { color: true, alpha: true, order: 11 });
+  const beams = batch(new THREE.CylinderGeometry(0.5, 0.5, 1, 18, 1, true).translate(0, 0.5, 0), BM(Object.assign({ map: T2.beam, side: THREE.DoubleSide }, ADD)), 30, { color: true, alpha: true, order: 11 });
+  // coloured light thrown on the town round a show: two shared lights (made once, so nothing recompiles)
+  const lamps = [0, 1].map(() => { const L = new THREE.PointLight(0xffffff, 0, 16, 1.4); L.position.set(0, -40, 0); scene.add(L); return { L, t: 1, life: 0, p: 0 }; });
   // billboards and decals, a batch per picture (made the first time it is used)
   const bills = new Map(), decals = new Map();
   const billOf = (key, tex) => { let b = bills.get(key); if (!b) bills.set(key, (b = batch(new THREE.PlaneGeometry(1, 1), BM({ map: tex(), depthTest: false }), 24, { bill: true, order: 30 }))); return b; };
@@ -208,13 +241,49 @@ export function createSkinFx(env) { const { scene, fx, horde } = env, sfx = env.
   const glow = (x, z, r, c, life = 1, a = 0.5) => fx.glow({ x, z }, r, c, life, a);
   const bits = (x, y, z, n, cols, size = 0.8, sp = 8) => { for (let i = 0; i < nP(n); i++) fx.bit({ x, y, z }, size, cols[i % cols.length], sp); };
   // a comic word that pops up over (x, z) and fades (fill: the burst, ink: the letters)
-  const comic = (x, z, w, fill = '#ffe24a', ink = '#ff2a2a', size0 = 1.5, y = 1.7) => { const size = size0 * WK; return billOf('c:' + w + fill, () => comicTex(w, fill, ink)).add({ x: x + rnd(-0.3, 0.3), y, z: z + rnd(-0.3, 0.3), rz: rnd(-0.25, 0.25), s: 0, sx: size, sy: size * 0.62, life: 0.95, f(it) { it.s = it.t < 0.18 ? pop(it.t / 0.18) : it.t > 0.75 ? Math.max(0, (0.95 - it.t) / 0.2) : 1; it.y = y + it.t * 0.3; return true; } }); };
+  const comic = (x, z, w, fill = '#ffe24a', ink = '#ff2a2a', size0 = 1.5, y = 1.7) => { if (lum(ink) < 0.35 && lum(fill) > lum(ink)) { const t = fill; fill = ink; ink = t; } /* dark letters vanish in their dark outline at night: light letters on a dark burst instead */ const size = size0 * WK; if (size0 >= 2) y += 1.2; /* (headline words float above the show's big prop) */ return billOf('c:' + w + fill, () => comicTex(w, fill, ink)).add({ x: x + rnd(-0.3, 0.3), y, z: z + rnd(-0.3, 0.3), rz: rnd(-0.25, 0.25), s: 0, sx: size, sy: size * 0.62, life: 0.95, f(it) { it.s = it.t < 0.18 ? pop(it.t / 0.18) : it.t > 0.75 ? Math.max(0, (0.95 - it.t) / 0.2) : 1; it.y = y + it.t * 0.3; return true; } }); };
   const words = (x, z, list, gap = 0.18, fill, ink) => list.forEach((w, i) => later(i * gap, () => comic(x + rnd(-1.2, 1.2), z + rnd(-1.2, 1.2), w, fill, ink, rnd(1.1, 1.5), rnd(1, 1.6))));
   // a picture standing over the ground facing the camera (the doodle monster, the detective, a giant star or $)
   const picture = (key, x, y0, z, w0, h0, life, o = {}) => { const w = w0 * BK, h = h0 * BK, y = y0 + (BK - 1) * h0 * 0.5; return billOf('p:' + key, () => picTex(key)).add({ x, y, z, s: 0, sx: w, sy: h, life, f(it, dt) { const out = life - it.t; it.s = it.t < 0.25 ? pop(it.t / 0.25) : out < 0.3 ? Math.max(0, out / 0.3) : 1; if (o.spin) it.rz += dt * o.spin; if (o.tick) o.tick(it, dt); return true; } }); };
   const decal = (key, x, z, size, life, ry = rnd(0, 6.28)) => decalOf(key).add({ x, y: 0.125, z, ry, s: size, life, f(it) { const out = life - it.t; if (out < 0.5) it.s = size * Math.max(0, out / 0.5); return true; } });
   // a flare: a ball of light that blooms and fades (size across, life seconds)
   const flare = (x, y, z, size, c, life = 0.5) => flares.add({ x, y, z, s: 0, c, k: 1, life, f(it) { const k = it.t / life; it.s = size * (k < 0.2 ? ease(k / 0.2) : 1); it.k = Math.max(0, 1 - Math.max(0, k - 0.2) / 0.8) * Q().flash; return true; } });
+  const env01 = (k, a = 0.15, b = 0.35) => (k < a ? k / a : k > 1 - b ? Math.max(0, (1 - k) / b) : 1);
+  // a cloud puff (size across) that swells, rises (rise per second), drifts (dx, dz) and fades. c: a colour or a list
+  function cloud(x, y, z, size, c, o = {}) { const life = o.life || 1.6, rise = o.rise == null ? 0.6 : o.rise, grow = o.grow == null ? 0.5 : o.grow, dx = o.dx || 0, dz = o.dz || 0, a0 = o.a == null ? 1 : o.a, dl = o.delay || 0;
+    return clouds.add({ x, y, z, s: 0, c: Array.isArray(c) ? pick(c) : c, rz: rnd(-0.4, 0.4), life: life + dl, f(it, dt) { const t = it.t - dl; if (t < 0) { it.s = 0; return true; } const k = t / life; it.s = size * (0.55 + 0.45 * ease(Math.min(1, k * 3)) + grow * k); it.y += rise * dt; it.x += dx * dt; it.z += dz * dt; it.a = a0 * env01(k, 0.1, 0.45); return true; } }); }
+  // a mound of cloud: n puffs over radius r, the middle ones higher (a stink cloud, a cream blast, a dust storm)
+  function cloudMound(x, z, r, n, c, o = {}) { const h = o.h == null ? 1.2 : o.h, sz = o.size || 1.8; for (let i = 0; i < nP(n); i++) { const a = rnd(0, 6.28), d = Math.sqrt(Math.random()) * r, k = 1 - d / (r + 0.01);
+    cloud(x + Math.cos(a) * d, (o.y || 0.3) + k * h * rnd(0.5, 1), z + Math.sin(a) * d, sz * rnd(0.7, 1.2) * (0.7 + k * 0.5), c, Object.assign({ delay: (o.delay || 0) + rnd(0, o.spread || 0.25), dx: Math.cos(a) * (o.out == null ? 0.5 : o.out), dz: Math.sin(a) * (o.out == null ? 0.5 : o.out), life: (o.life || 1.8) * rnd(0.8, 1.2) }, o.each || {})); } }
+  // a flame h tall standing at (x, z), flickering (c tints it; o.move(it, dt) to carry it)
+  function flame(x, z, h, c = 0xffa040, life = 1, o = {}) { const dl = o.delay || 0, w = o.w || 0.55; return flames.add({ x, y: o.y || 0, z, s: 0, sx: w, c, life: life + dl, ph: rnd(0, 9), f(it, dt) { const t = it.t - dl; if (t < 0) { it.s = 0; return true; } const k = t / life; it.s = h * (k < 0.15 ? ease(k / 0.15) : k > 0.7 ? Math.max(0, (1 - k) / 0.3) : 1) * (0.85 + 0.15 * Math.sin(it.t * 18 + it.ph)); it.sx = w * (0.9 + 0.1 * Math.sin(it.t * 13 + it.ph)); it.rz = Math.sin(it.t * 7 + it.ph) * 0.08; if (o.move) o.move(it, dt); return true; } }); }
+  // a wall of fire round a ring of radius r
+  function fireRing(x, z, r, n, h, life, o = {}) { const m = nP(n); for (let i = 0; i < m; i++) { const a = i / m * 6.283 + rnd(-0.1, 0.1), rr = r + rnd(-0.3, 0.3); flame(x + Math.cos(a) * rr, z + Math.sin(a) * rr, h * rnd(0.7, 1.2), o.c ? (Array.isArray(o.c) ? pick(o.c) : o.c) : pick([0xffa040, 0xff7a2a, 0xffc860]), life * rnd(0.8, 1.1), { delay: (o.delay || 0) + rnd(0, 0.12), w: o.w }); } }
+  // a starburst of light (an impact; fw: a firework, a ring of trails that spreads and drops)
+  const burst = (x, y, z, size, c, life = 0.5, o = {}) => (o.fw ? fireworks : bursts).add({ x, y, z, s: 0, c, rz: rnd(0, 6.28), life, f(it, dt) { const k = it.t / life; it.s = size * (o.fw ? 0.3 + 0.7 * ease(Math.min(1, k * 2.2)) : ease(Math.min(1, k * 4))); it.a = (o.fw ? (k < 0.5 ? 1 : (1 - k) / 0.5) : 1 - k * k) * (0.4 + 0.6 * Q().flash); it.rz += dt * (o.spin || 0.6); if (o.fall) it.y -= dt * o.fall; return true; } });
+  // sparkles: n little stars of light twinkling over radius r, up to h high
+  function sparkle(x, y, z, n, r, cols, o = {}) { for (let i = 0; i < nP(n); i++) { const a = rnd(0, 6.28), d = Math.sqrt(Math.random()) * r, life = (o.life || 1) * rnd(0.6, 1.2), dl = rnd(0, o.spread || 0.4) + (o.delay || 0), sz = (o.size || 0.5) * rnd(0.6, 1.3), vy = o.rise == null ? 0.4 : o.rise;
+    sparkles.add({ x: x + Math.cos(a) * d, y: y + rnd(0, o.h == null ? 1 : o.h), z: z + Math.sin(a) * d, s: 0, c: Array.isArray(cols) ? pick(cols) : cols, life: life + dl, f(it, dt) { const t = it.t - dl; if (t < 0) { it.s = 0; return true; } const k = t / life; it.s = sz * Math.sin(k * Math.PI); it.rz += dt * 3; it.y += vy * dt; return true; } }); } }
+  // a splash of water h tall springing up and falling back
+  const splash = (x, z, h, c = 0xd8f6ff, life = 0.7, o = {}) => { const dl = o.delay || 0; return splashes.add({ x, y: 0.05, z, s: 0, sx: o.w || 1, c, life: life + dl, f(it) { const t = it.t - dl; if (t < 0) { it.s = 0; return true; } const k = t / life; it.s = h * Math.sin(Math.min(1, k * 1.4) * Math.PI * 0.5) * (k > 0.6 ? Math.max(0.3, 1 - (k - 0.6) * 1.5) : 1); it.a = k > 0.55 ? Math.max(0, (1 - k) / 0.45) : 1; return true; } }); };
+  // a picture glowing flat on the ground (swirl: a vortex, cracks: glowing fissures, arrows: a pull inward), turning at spin
+  const gdecal = (kind, x, z, size, c, life, o = {}) => ({ swirl: swirls, cracks, arrows: arrowsB }[kind]).add({ x, y: o.y || 0.14, z, s: 0, ry: o.ry == null ? rnd(0, 6.28) : o.ry, sx: o.flip ? -1 : 1, c, life, f(it, dt) { const k = it.t / life; it.s = size * (o.grow ? ease(Math.min(1, k / o.grow)) : ease(Math.min(1, k * 6))); it.a = (o.a || 1) * (k > 0.7 ? Math.max(0, (1 - k) / 0.3) : 1) * (o.pulse ? 0.7 + 0.3 * Math.sin(it.t * o.pulse) : 1); it.ry += dt * (o.spin || 0); if (o.tick) o.tick(it, dt); return true; } });
+  // a twister h tall, r across the top, spinning; it follows o.at ({ x, z }) if the show moves that
+  function twister(x, z, h, r, c, life, o = {}) { const at = o.at || { x, z };
+    const make = (k, sp, a) => twisters.add({ x, y: 0, z, s: 1, sx: 0, sy: h * k, sz: 0, c, life, ph: rnd(0, 6), f(it, dt) { const t = it.t / life, g = t < 0.15 ? ease(t / 0.15) : t > 0.8 ? Math.max(0, (1 - t) / 0.2) : 1; it.x = at.x + Math.sin(it.t * 2.3 + it.ph) * 0.15; it.z = at.z + Math.cos(it.t * 1.9 + it.ph) * 0.15; it.sx = it.sz = r * k * g; it.sy = h * k * (0.4 + 0.6 * g); it.ry -= dt * sp; it.rx = Math.sin(it.t * 1.7 + it.ph) * 0.08; it.rz = Math.cos(it.t * 1.3 + it.ph) * 0.08; it.a = a * g; return true; } });
+    make(1, 9, 0.85); make(0.72, 13, 1); make(0.45, 17, 1);
+    if (o.puff) every(Math.round(life / 0.07), 0.07, () => { if (Math.random() > D()) return; const k = Math.random(), a = rnd(0, 6.28), rr = r * (0.2 + 0.8 * k); cloud(at.x + Math.cos(a) * rr, h * k, at.z + Math.sin(a) * rr, 0.6 + 1.2 * k, Array.isArray(o.puff) ? pick(o.puff) : o.puff, { life: 0.7, rise: 1.5, dx: -Math.sin(a) * 1.5 + Math.cos(a) * 0.3, dz: Math.cos(a) * 1.5 + Math.sin(a) * 0.3, a: 0.75, grow: 0.3 }); });
+    return at; }
+  // a column of light r across, h tall, springing up (geysers, spotlights, beams)
+  const beam = (x, z, r, h, c, life, o = {}) => { const dl = o.delay || 0; return beams.add({ x, y: o.y || 0, z, s: 1, sx: 0, sz: 0, sy: 0, c, life: life + dl, f(it, dt) { const t = it.t - dl; if (t < 0) { it.sx = it.sz = 0; return true; } const k = t / life; it.sx = it.sz = r * 2 * (k > 0.75 ? Math.max(0.05, (1 - k) / 0.25) : 1); it.sy = h * ease(Math.min(1, k * 5)); it.a = (o.a || 1) * (k > 0.75 ? (1 - k) / 0.25 : 1) * (0.8 + 0.2 * Math.sin(it.t * 20)); it.ry += dt * 3; if (o.tick) o.tick(it, dt); return true; } }); };
+  // coloured light on the town round (x, z) for life seconds (power: how strong; flicker: fire; at: follows a moving spot)
+  function light(x, z, c, power = 1, life = 1, o = {}) { const s = lamps.reduce((a, b) => (a.life - a.t <= b.life - b.t ? a : b)); s.L.color.set(c); s.L.position.set(x, o.y || 2.2, z); s.t = 0; s.life = life; s.p = power; s.fl = o.flicker || 0; s.at = o.at || null; return s; }
+  function tickLamps(dt) { for (const s of lamps) { if (s.t >= s.life) { s.L.intensity = 0; continue; } s.t += dt; const k = Math.min(1, s.t / s.life); s.L.intensity = LAMP * s.p * (k < 0.08 ? k / 0.08 : 1 - ease((k - 0.08) / 0.92)) * (s.fl ? 1 - s.fl * Math.random() : 1) * (0.5 + 0.5 * Q().flash); if (s.at) s.L.position.set(s.at.x, 2.2, s.at.z); } }
+  // the camera leans in a little on a show's big moment
+  const punch = (k = 0.08) => { if (env.punch) env.punch(k * (0.3 + 0.7 * Q().shake)); };
+  // the skin's ammo raining down round (x, z): n of them from up high, a puff of dust where each lands
+  function rain(name, size, x, z, n, o = {}) { const pts = []; for (let i = 0; i < n; i++) { const a = rnd(0, 6.28), d = rnd(o.r0 == null ? 0.8 : o.r0, o.r1 || 3), s = { x: x + Math.cos(a) * d, z: z + Math.sin(a) * d }; pts.push(s);
+    later((o.t0 || 0) + i * (o.gap || 0.12), () => toss(name, size, { x: s.x - 2.2, y: o.y0 || 9, z: s.z + 2.2 }, s.x, s.z, o.T || 0.45, 0, (lx, lz) => { cloud(lx, 0.3, lz, 1.1, o.dust || 0xd8d0c8, { life: 0.7, rise: 0.5, a: 0.75 }); if (o.land) o.land(lx, lz, i); if (o.keep !== false) popProp(name, size, lx, lz, o.stay || 0.9, { stand: o.stand }); }, { spin: o.spin == null ? 5 : o.spin, stand: o.stand })); } return pts; }
   // a ring on the ground: grows from r0 to r1 over T (pulse: holds at r1 and throbs, telegraphing where something lands)
   const ringAt = (x, z, r0, r1, T, c, o = {}) => rings.add({ x, y: 0.13, z, s: r0, c, life: T, f(it) { const k = it.t / T; it.s = o.pulse ? r1 * (1 + Math.sin(it.t * 18) * 0.06) : r0 + (r1 - r0) * ease(Math.min(1, k)); it.k = o.fade === false ? 1 : 1 - k * 0.7; return true; } });
   const discAt = (x, z, r, c, life, o = {}) => discs.add({ x, y: o.y || 0.12, z, s: 0, c, life, f(it, dt) { const out = life - it.t; it.s = r * (it.t < 0.2 ? ease(it.t / 0.2) : out < 0.3 ? Math.max(0, out / 0.3) : 1); if (o.tick) o.tick(it, dt); return true; } });
@@ -227,7 +296,7 @@ export function createSkinFx(env) { const { scene, fx, horde } = env, sfx = env.
 
   // everything a show may use
   const K = { env, horde, fx, rnd, pick, ease, pop, PAL, later, every, snd, S, say, jolt, Zs, near: (x, z, r) => near(Zs(), x, z, r), ground, hit, hitOne, status, pushOut, cluster, spotFrom, lane, heading,
-    spray, sparks, flash, ring, pool, glow, bits, comic, words, picture, decal, flare, flares, ringAt, discAt, barAt, crystal, shatterAll, prop, popProp, toss, run,
+    spray, sparks, flash, ring, pool, glow, bits, comic, words, picture, decal, flare, flares, ringAt, cloud, cloudMound, flame, fireRing, burst, sparkle, splash, gdecal, twister, beam, light, punch, rain, clouds, flames, sparkles, twisters, beams, discAt, barAt, crystal, shatterAll, prop, popProp, toss, run,
     state: {}, V: (x, y, z) => new THREE.Vector3(x, y, z), crystals, meteorRock, meteorGlow, shadows, rings, discs, bars, glowBars, columns, cones, domes, tiles, cubes, get clock() { return clock; }, get detail() { return D(); } };
 
   return {
@@ -237,8 +306,8 @@ export function createSkinFx(env) { const { scene, fx, horde } = env, sfx = env.
     rocket(key, p, C) { const f = key && SHOWS.heli[key]; return f ? f(K, C || {}, p.x, p.z, p) === true : false; },
     has: (kind, key) => !!(SHOWS[kind] && SHOWS[kind][key]),
     tick(dt) { clock += dt; for (let i = 0; i < steps.length; i++) { const s = steps[i]; s.t -= dt; if (s.t <= 0) { steps.splice(i--, 1); s.f(); } }
-      for (const b of bs) b.tick(dt); tickActs(dt); drawMarks(); },
-    clear() { steps = []; K.state = {}; for (const b of bs) b.clear(); for (const a of acts) { scene.remove(a.o); spare.get(a.k).push(a.o); } acts.length = 0; for (const m of [iceBlock, stars, cream, ...icons.values()]) m.count = 0; },
-    get busy() { return steps.length; }, get props() { return acts.length; },
+      for (const b of bs) b.tick(dt); tickActs(dt); drawMarks(); tickLamps(dt); },
+    clear() { steps = []; K.state = {}; for (const b of bs) b.clear(); for (const a of acts) { scene.remove(a.o); spare.get(a.k).push(a.o); } acts.length = 0; for (const m of [iceBlock, stars, cream, ...icons.values()]) m.count = 0; for (const s of lamps) { s.t = s.life; s.L.intensity = 0; } },
+    get busy() { return steps.length; }, get props() { return acts.length; }, K, /* (K: the kit, for the dev test pages) */
   };
 }

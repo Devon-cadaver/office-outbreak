@@ -1,4 +1,5 @@
 // Sound effects synthesized with WebAudio, and the radio station's songs.
+import { liteNow, onLite } from './lite.js';
 let ctx = null, master = null, musicSw = null, noiseBuf = null, muted = false, musicMuted = false;
 export function setMuted(v) { muted = v; if (FRAME) FRAME.setMuted(v); if (master) master.gain.value = muted ? 0 : 0.9; try { localStorage.setItem("oo_mute", muted ? "1" : "0"); } catch { /* ignore */ } }
 export function isMuted() { return muted; }
@@ -414,7 +415,19 @@ let duck = 1;
 export function setMusicDuck(k) { if (FRAME) return FRAME.setMusicDuck(k); if (k === duck) return; const was = duck; duck = k; applyVol(); if (!song) return; if (k === 0) song.pause(); else if (was === 0 && song.paused && !musicMuted && !radioPaused && duck > 0) song.play().catch(() => {}); }
 function applyVol() { const v = curVol() * duck; if (songGain) songGain.gain.value = v; else if (song) song.volume = Math.min(1, v); }
 // once the sound engine is running, the song goes through it (iPad/iPhone ignore an element's volume; MUSIC: OFF covers it)
-function routeSong() { if (!song || songGain || !ctx) return; try { songGain = ctx.createGain(); ctx.createMediaElementSource(song).connect(songGain).connect(musicSw); song.volume = 1; } catch { songGain = null; } applyVol(); }
+function routeSong() { if (!song || songGain || !ctx || liteNow()) return; /* (LITE: the song plays straight from the device, see unrouteSong) */ try { songGain = ctx.createGain(); ctx.createMediaElementSource(song).connect(songGain).connect(musicSw); song.volume = 1; } catch { songGain = null; } applyVol(); }
+// LITE mode (lite.js) on a slow device: a song going through the sound mixer slows down and speeds up when the game
+// struggles, so it plays straight from the device instead (iPad/iPhone then keep it at the device's own volume). A song
+// already in the mixer can't come out of it: a fresh player takes over where it was, at the next tap (iPad/iPhone only let
+// a new player start from a tap)
+let unroutePending = false;
+function unrouteSong() { unroutePending = false; if (!song || !songGain) return; const old = song, t = old.currentTime, was = !old.paused;
+  try { songGain.disconnect(); } catch { /* ignore */ } songGain = null; old.pause();
+  song = new Audio(); song.preload = 'auto'; song.loop = old.loop; song.muted = old.muted; song.src = old.src; song.addEventListener('ended', () => nextSong());
+  song.addEventListener('loadedmetadata', () => { try { if (t < song.duration - 1) song.currentTime = t; } catch { /* ignore */ } }, { once: true }); applyVol();
+  if (was && !musicMuted && !radioPaused && duck > 0) song.play().catch(() => {}); try { old.removeAttribute('src'); old.load(); } catch { /* ignore */ } }
+onLite((on) => { if (on && songGain) unroutePending = true; else if (!on && song) routeSong(); });
+for (const ev of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(ev, () => { if (unroutePending) unrouteSong(); }, true);
 function startSong() { radioPaused = false; song.src = SONGS[songI]; if (!musicMuted) song.play().catch(() => {}); }
 export function playSongs() {
   if (FRAME) return FRAME.playSongs();

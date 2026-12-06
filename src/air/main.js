@@ -28,6 +28,7 @@ import { coach, coachSeen, coachIdle, coachBusy, coachFrame, coachClear, tipsSet
 import { makeDreadnought } from './boss.js';
 import { MINIS, TWIN, SIEGE_PAL, makeMinis, dressDigger, siegeKit, twinTint } from './minis.js';
 import { FUN, MODE, funInit, diffPicker, roundK, starTag, awardStars, comboHud, bossBar, bossDue, miniDue, makeEvents, meteorShower, clearMeteors, funTick, buzz, dailyLevel, dailyWon, streakLevel, streakEnd, streakLine, makeWaves, endlessOver } from '../fun.js';
+import { frameGate, graphicsBtn } from '../lite.js';
 import { autoResolution, mergeStatic, bakeMovable, bakeUnits, setBakedGlow } from '../perf.js';
 import { rides, spinners } from '../landmarks.js';
 import { nukeBlast } from '../nuke.js';
@@ -42,7 +43,7 @@ import { craftSmoke } from '../craftSkins.js';
 import { endCard, endClear } from '../endFx.js';
 import { createSkinFx, FXQ_NAMES, fxQuality } from './skinFx.js';
 import { CRAFT_SKINS } from '../craftSkinData.js';
-import { airSkin, craftPreview, craftSkinKey, craftSkinButton, unlockCraftBonus, disposeCraft, craftPrize } from '../craftSkins.js';
+import { airSkin, craftPreview, craftSkinKey, craftSkinName, pauseCraftSkins, craftSkinButton, unlockCraftBonus, disposeCraft, craftPrize } from '../craftSkins.js';
 import { airTownSkin, setHordeRound, hordeMix } from '../hordeSkins.js';
 import { HORDE_IDS, HORDE_SKINS } from '../hordeSkinData.js';
 
@@ -57,7 +58,7 @@ const sun = new THREE.DirectionalLight(0xd0e8ff, 0.9); sun.position.set(-6, 10, 
 const cam = new THREE.OrthographicCamera(-10, 10, 10, -10, 0.1, 440), CAM_D = 120; // the same angled view from above as Tornado Time!
 const ISO_YAW = Math.PI / 4, ISO_ELEV = 0.72, isoDir = new THREE.Vector3(Math.sin(ISO_YAW) * Math.cos(ISO_ELEV), Math.sin(ISO_ELEV), Math.cos(ISO_YAW) * Math.cos(ISO_ELEV)).normalize();
 const fx = createFires(scene), twisters = createTwisters(scene); twisters.setFx(fx); // no storm here: the twisters module is only used to break buildings up into real pieces
-let shake = 0; const jolt = (v) => { shake = Math.max(shake, v); buzz(v); }; funInit('ar');
+let shake = 0, punchK = 1; const jolt = (v) => { shake = Math.max(shake, v); buzz(v); }; funInit('ar');
 let flashT = 0, hurtT = 0; const flashEl = document.createElement('div'); flashEl.style.cssText = 'position:fixed;inset:0;background:#fff2d8;opacity:0;pointer-events:none;z-index:5'; document.body.appendChild(flashEl);
 const hurtEl = document.createElement('div'); hurtEl.style.cssText = 'position:fixed;inset:0;background:radial-gradient(circle, #0000 45%, #6aff2a88 100%);opacity:0;pointer-events:none;z-index:5'; document.body.appendChild(hurtEl); // acid hit: the edges of the screen flash green
 let hitT = 0; const hitEl = document.createElement('div'); hitEl.style.cssText = 'position:fixed;inset:0;background:radial-gradient(circle, #0000 40%, #ff2a1aa8 100%);opacity:0;pointer-events:none;z-index:5'; document.body.appendChild(hitEl); // a crash (a building, a giant's chunk): red
@@ -325,7 +326,7 @@ function hitThings(x, z, how) { const rocket = how === 'rocket';
   if (city.knock(x, z, 1.4, 0, 0)) freeKnocked(); }
 
 // the craft skin's looks, trail and quirks (craftSkins.js). With no skin worn, every call does nothing
-const skinFx = createSkinFx({ scene, fx, horde, popup, sfx, jolt, hitThings, cam, craft: () => craft, ground: (x, z) => Math.abs(x) < hx - 0.5 && Math.abs(z) < hz - 0.5 && !blockerAt(x, z, 0, 0.25) }); /* each skin's bigger, sillier show where its bombs and rockets land */
+const skinFx = createSkinFx({ scene, fx, horde, popup, sfx, jolt, hitThings, cam, punch: (k) => { punchK = Math.min(punchK, 1 - Math.min(0.2, k)); }, craft: () => craft, ground: (x, z) => Math.abs(x) < hx - 0.5 && Math.abs(z) < hz - 0.5 && !blockerAt(x, z, 0, 0.25) }); /* each skin's bigger, sillier show where its bombs and rockets land */
 const sk = airSkin({ scene, fx, horde, twisters, popup, sfx, jolt, hitThings, rocketR: ROCKET_R, skinFx });
 // ---------- weapons ----------
 const cans = [], rockets = [], arBlasts = []; let drops = 0, shots = 0;
@@ -384,6 +385,23 @@ function makeCraft(kind) { if (craft) { scene.remove(craft.g); scene.remove(craf
   const b = bases[0], at = heli ? b.pad : b.pos;
   craft = { kind, S, g, shadow, pos: new THREE.Vector3(at.x, heli ? 0.5 : S.alt, at.z), vel: new THREE.Vector3(), head: Math.atan2(-at.x, -at.z), bank: 0, pitch: 0, hp: S.hp, ammo: S.ammo, alt: heli ? 0.5 : S.alt, dropT: 0, fireCd: 0.6, alive: true, crash: null, way: null, wayT: 0, pod: 0, bumpT: 0, kickT: 0, kickR: 0, lastHit: null, t: 0, ammoAcc: 0, refilling: false, base: b, baseD: 0, tickT: 0, smT: 0 };
   if (!heli) craft.vel.set(Math.sin(craft.head) * S.speed, 0, Math.cos(craft.head) * S.speed); setPods(g, S.ammo); place(craft); }
+// ---------- a new skin mid-round (the pause menu's CHOOSE SKIN): a hand-over in the air. The new aircraft dives in from
+// behind the old one and is yours at once; the old one peels away, flies itself to the nearest airfield and lands there
+// (the way it does after a lost round), then is gone. Same health and ammo: a new look is not a refill ----------
+const parked = [];
+function swapCraft() { if (!craft || !craft.alive || craft.crash || craft.home) return false; const old = craft, S = old.S;
+  const fwd = new THREE.Vector3(Math.sin(old.head), 0, Math.cos(old.head)); if (old.kind === 'bomber' && old.vel.lengthSq() > 0.01) fwd.set(old.vel.x, 0, old.vel.z).normalize();
+  old.home = planHome(old); old.parkT = 0; old.way = null; parked.push(old); craft = null; makeCraft(old.kind);
+  const c = craft, lx = hx + 4, lz = hz + 4, sx = Math.max(-lx, Math.min(lx, old.pos.x - fwd.x * 12)), sz = Math.max(-lz, Math.min(lz, old.pos.z - fwd.z * 12)), up = old.kind === 'heli' ? 1.8 : 2.6;
+  c.alt = S.alt + up; c.pos.set(sx, c.alt, sz); c.head = Math.atan2(fwd.x, fwd.z); if (c.kind === 'bomber') c.vel.set(fwd.x * S.speed, 0, fwd.z * S.speed); /* (it dives back down to its flying height by itself) */
+  c.hp = old.hp; c.ammo = old.ammo; c.ammoAcc = old.ammoAcc; setPods(c.g, c.ammo); place(c);
+  lock = null; lockCls = ''; lockEl.style.display = 'none'; dropHeld = false; stickOff(); touches.clear();
+  sfx.whoosh && sfx.whoosh(); const nm = craftSkinName(c.kind); popup(c.pos.clone().setY(c.alt + 1), (nm ? nm : 'Default paint').toUpperCase() + '!', '#7dff3a'); return true; }
+function parkTick(dt) { for (let i = parked.length - 1; i >= 0; i--) { const o = parked[i]; if (!o.home.done) { homeTick(o, dt); continue; } o.parkT += dt;
+    if (o.parkT > 1.4) { const s = Math.max(0, 1 - (o.parkT - 1.4) / 0.35); o.g.scale.setScalar(s); o.shadow.scale.setScalar(s * 1.4); if (s <= 0) { fx.dust({ x: o.pos.x, y: 0, z: o.pos.z }, 0.6); dropParked(o); parked.splice(i, 1); } } } }
+function dropParked(o) { scene.remove(o.g); scene.remove(o.shadow); disposeCraft(o.g, o.kind); }
+function clearParked() { for (const o of parked) dropParked(o); parked.length = 0; }
+function drawPauseSkins() { const was = craftSkinKey(craftKind); pauseCraftSkins($('taPaused'), craftKind, () => { if (craftSkinKey(craftKind) !== was) { if (!swapCraft()) return false; } if (state === 'paused') togglePause(); return true; }); }
 function place(c) { const g = c.g; g.position.copy(c.pos); g.rotation.set(0, c.head, 0); g.rotateZ(c.bank); g.rotateX(c.pitch);
   c.shadow.position.set(c.pos.x, 0.07, c.pos.z); c.shadow.scale.setScalar(c.kind === 'heli' ? 1.3 : 1.45); c.shadow.material.opacity = 0.32 - Math.min(0.18, c.pos.y * 0.02); }
 const held = () => dropHeld || keys[' '] || botDrop || (!!craft && craft.autoDrop > 0); // SPACE held down (or the autopilot, or a double-tapped drop under way)
@@ -915,11 +933,11 @@ addEventListener('blur', () => { for (const k in keys) keys[k] = false; dropHeld
 // ---------- flow ----------
 let state = 'start', roundId = 0, roundN = 0;
 soundToggle($('taStart'), $('taPaused')); playerButton($('taPaused'), $('taPaused').querySelector('.menuBtn')); tipsSetup('ar', $('taPaused'), $('taPaused').querySelector('.menuBtn')); diffPicker($('taLevels'), 'ar'); skipSongBtn($('ta')); eraPicker($('taLevels'), () => { level = unlocked(); drawLevels(); }); seasonPicker($('eraRow'));
-gameMusic($('taPaused'), SONGS_TORNADO); radioButton($('taPaused'), $('taPaused').querySelector('.menuBtn')); soundsMenu($('taPaused')); readySfx(['groan']);
+gameMusic($('taPaused'), SONGS_TORNADO); radioButton($('taPaused'), $('taPaused').querySelector('.menuBtn')); soundsMenu($('taPaused')); graphicsBtn($('taPaused')); readySfx(['groan']);
 const fsMode = initFullscreen(() => state === 'play' || state === 'outro'); // full screen on play, back in after a browser drop-out, no page scrolling mid-round (and its button stays out of the way while the HUD still shows)
 function start() { endClear(); if (MODE === 'streak') level = streakLevel(LEVELS.length); if (MODE === 'endless') { level = LEVELS.length; waves.reset(); waveKills = 0; riseT = 6; } RK = roundK('ar'); firstSong('ar', 'music/napalm-requiem.mp3'); /* (the first round ever opens on Napalm Requiem) */
   fsMode.play(); coachClear(); saveLast('ar', level); horde.crowd.clear(); if (state !== 'start' || roundN > 0) roundN++; roundId++;
-  unlockAudio(); sk.clear(); skinFx.clear(); buildWorld(); makeCraft(craftKind); setupMap(); /* (sk.clear first: it frees the last round's baby twisters while the twisters module still has them) */
+  unlockAudio(); sk.clear(); skinFx.clear(); clearParked(); buildWorld(); makeCraft(craftKind); setupMap(); /* (sk.clear first: it frees the last round's baby twisters while the twisters module still has them) */
   score = coll = kills = spitKills = savedN = civHit = turned = bHit = bLost = poiHit = acidHits = refills = multiBest = drops = shots = bumps = rockHits = crushed = gUp = gDown = 0; wpn = wLv = sup = nukes = supNuke = 0; played = 0; coll70 = false; endWhy = ''; dropHeld = false; botDrop = false; botKT = 0; stickOff(); touches.clear(); setWarn(null);
   clearUfos(); resetRepair(); clearMeteors(); events.reset(); bossBeat = false; miniBeat = miniMet = false; chainAR = 0; lastKillT = -9; comboHud(1, 0); zWrecked = 0; siegeT = 1; for (const o of smokes) o.m.visible = false;
   gPlan = []; gTotal = L().giants ? Math.max(1, Math.round(L().giants * RK.foe)) : 0; if (MODE === 'endless') gTotal = 2; /* (an endless round opens with two; each wave brings more) */ for (let i = 0; i < gTotal; i++) gPlan.push(GIANT.rise[0] + i * GIANT.rise[1]); // when each Grave Giant climbs out of the ground
@@ -930,7 +948,7 @@ function start() { endClear(); if (MODE === 'streak') level = streakLevel(LEVELS
   renderer.compile(scene, cam); $('taLevel').textContent = MODE === 'endless' ? '♾️ ENDLESS · WAVE 1' : 'L' + level + ' · ' + L().name + (RK.tag ? ' · ' + RK.tag : ''); measureHud(); for (const k in hudCache) delete hudCache[k]; baseArrow._c = undefined;
   camTarget.set(craft.pos.x, 0, craft.pos.z);
 }
-function togglePause() { if (state === 'play') { state = 'paused'; setPlaneEngine(0); stopMusic(); dropHeld = false; stickOff(); touches.clear(); $('taPaused').classList.remove('hidden'); } else if (state === 'paused') { state = 'play'; $('taPaused').classList.add('hidden'); playSongs(); } }
+function togglePause() { if (state === 'play') { state = 'paused'; drawPauseSkins(); setPlaneEngine(0); stopMusic(); dropHeld = false; stickOff(); touches.clear(); $('taPaused').classList.remove('hidden'); } else if (state === 'paused') { state = 'play'; $('taPaused').classList.add('hidden'); playSongs(); } }
 // the round is over: a few seconds to see how it ended, then the prize game, then the score
 const END_TITLE = { win: 'TOWN SAVED!', damage: 'TOO MUCH DAMAGE!', down: 'SHOT DOWN!', nociv: 'NO SURVIVORS...', time: "TIME'S UP!" };
 let outroT = 0;
@@ -960,7 +978,7 @@ function homeTick(c, dt) { const H = c.home; for (const pr of c.g.userData.props
   c.bank *= 0.85; c.pitch *= 0.85; c.head = Math.atan2(H.dir.x, H.dir.z); H.rollV = Math.max(0, H.rollV - dt * c.S.speed * 0.75); c.pos.addScaledVector(H.dir, H.rollV * dt); c.alt = 0.35; c.pos.y = c.alt; if (H.rollV <= 0) H.done = true; place(c); }
 function finish(why) { if (state !== 'play') return; setTimeout(() => { if (state === 'outro' || state === 'over') endCard(MODE === 'endless' ? null : why === 'win'); }, 0); /* LEVEL BEATEN! or LEVEL LOST!, once the round's own banner is up */ aimBeam.visible = aimSpot.visible = false; flushKills(1); /* (kills still being added up count too) */ endZ = horde.zombies; endCiv = horde.civs; if (craft) updateHud(0); /* the HUD shows how it ended (green at the goal) through the outro */ setT('arBaseMsg', ''); setC('arBaseMsg', 'on', false); endWhy = why; state = 'outro'; outroT = 0; bossBar(null); miniArrow.style.display = 'none'; comboHud(1, 0); lock = null; lockCls = ''; lockEl.style.display = 'none'; for (const w of wrenches) w.visible = false; if (craft && craft.alive && !craft.crash) { craft.home = why === 'win' ? null : planHome(craft); craft.smoke = why === 'win' && craft.kind === 'bomber' ? craftSmoke(sk.key, 'bomber') : null; craft.smokeT = 0; } dropHeld = false; botDrop = false; stickOff(); touches.clear(); clearTips(); setPlaneEngine(0); stopMusic(); reticle.visible = wayMark.visible = false; setWarn(null); baseArrow.style.display = 'none';
   banner(END_TITLE[why]); if (why === 'win') { sfx.wave(); setTimeout(() => sfx.power(), 400); let n = 0; for (const o of horde.C) { if (o.userData.st !== 'idle' && o.userData.st !== 'flee') continue; o.userData.panic = true; if (n++ < 10 && toScreen(o.position).on) popup(o.position, 'SAVED!', '#7dff3a'); } } else sfx.over(); }
-function outroTick(dt) { outroT += dt; skinFx.tick(dt); horde.update(dt); minis.tick(dt); if (craft) sk.tick(dt, craft); updateCans(dt); updateRockets(dt); updateBlasts(dt); updatePatches(dt); updateBuildingFires(dt); updateRocks(dt); updateShards(dt);
+function outroTick(dt) { outroT += dt; skinFx.tick(dt); parkTick(dt); horde.update(dt); minis.tick(dt); if (craft) sk.tick(dt, craft); updateCans(dt); updateRockets(dt); updateBlasts(dt); updatePatches(dt); updateBuildingFires(dt); updateRocks(dt); updateShards(dt);
   smokeTick(dt); const c = craft; if (c && !c.crash && c.home) homeTick(c, dt); else if (c && !c.crash) { if (c.kind === 'bomber') { c.pos.x += c.vel.x * dt; c.pos.z += c.vel.z * dt; c.alt += dt * 1.5; c.pos.y = c.alt; for (const p of c.g.userData.props) p.rotation.z += dt * 40;
     if (c.smoke) { c.bank += dt * 6.6; c.pitch = 0.12; /* barrel rolls on the way out */ c.smokeT -= dt; while (c.smokeT <= 0) { c.smokeT += 0.028; const v = c.vel.clone().setY(0).normalize(), side = new THREE.Vector3(-v.z, 0, v.x), r = 0.5, a = c.bank; smokePuff(c.pos.clone().addScaledVector(v, -1.1).addScaledVector(side, Math.cos(a) * r).setY(c.pos.y + Math.sin(a) * r), c.smoke[((outroT * 9) | 0) % c.smoke.length]); } } } else { c.alt += dt * 1.2; c.pos.y = c.alt; c.head += dt * (endWhy === 'win' ? 2.5 : 0); for (const p of c.g.userData.props) p.rotation.y += dt * 32; } place(c); } else if (c && c.crash && !c.crash.down) crashTick(c, dt);
   if (c && c.home && !c.crash) { if (outroT >= 16 || (c.home.done && (c.home.doneT = (c.home.doneT || 0) + dt) > 0.8)) finishNow(); } else if (outroT >= (c && c.smoke ? 4.2 : 3.2)) finishNow(); }
@@ -1031,12 +1049,15 @@ const onDouble = (el, fn) => { let t0 = 0; el.addEventListener('click', () => { 
 function shopBtn() { const host = $('taStart'), row = host.querySelector('.soundRow'); let b = host.querySelector('.psBtn'); if (b) b.remove(); b = document.createElement('button'); b.className = 'ghost psBtn'; b.textContent = '🎨 SKINS'; b.addEventListener('click', (e) => { e.stopPropagation(); location.href = 'store.html?from=airraid'; }); if (row) { row.insertBefore(b, row.firstChild); row.style.display = 'grid'; row.style.gridTemplateColumns = 'repeat(3, minmax(0, 1fr))'; b.style.margin = '0'; } else host.appendChild(b); }
 // the craft cards: a tap picks one; a double tap opens the skin shop on its skins (SKINS beside SOUND does the same)
 function drawCrafts() { const box = $('arCrafts'); box.innerHTML = ''; pv.clear(); shopBtn();
-  for (const k of ['bomber', 'heli']) { const S = CRAFTS[k], b = document.createElement('button'); b.className = 'craftCard' + (k === craftKind ? ' on' : ''); b.innerHTML = '<canvas width="150" height="150"></canvas><b>' + S.icon + ' ' + S.name + '</b><i class="skHint">DOUBLE TAP: SKINS</i><span>' + S.desc + '</span><small>' + S.best + '</small>'; box.appendChild(b);
+  for (const k of ['bomber', 'heli']) { const S = CRAFTS[k], b = document.createElement('button'); b.className = 'craftCard' + (k === craftKind ? ' on' : ''); b.innerHTML = '<canvas width="150" height="150"></canvas><b>' + S.icon + ' ' + S.name + '</b><i class="skWear">' + (craftSkinName(k) ? 'WEARING: ' + craftSkinName(k).toUpperCase() : 'DEFAULT PAINT') + '</i><i class="skHint">DOUBLE TAP: SKINS</i><span>' + S.desc + '</span><small>' + S.best + '</small>'; box.appendChild(b);
     const ck = craftSkinKey(k); pv.add(b.querySelector('canvas'), ck ? () => craftPreview(k, ck, { fitTo: 2.7 }) : () => { const g = k === 'heli' ? makeHeli() : makeBomber(), o = new THREE.Group(), bb = new THREE.Box3().setFromObject(g), sz = bb.getSize(new THREE.Vector3()); g.scale.multiplyScalar(2.7 / Math.max(sz.x, sz.z)); bb.setFromObject(g); g.position.sub(bb.getCenter(new THREE.Vector3())); o.add(g); o.userData.g = g; return o; },
       ck ? (dt, t, o) => o.userData.tick(dt, t) : (dt, t, o) => { const g = o.userData.g; o.rotation.y = 0.6 + t * 0.5; o.rotation.z = Math.sin(t * 0.9) * 0.08; o.position.y = Math.sin(t * 1.6) * 0.06; for (const p of g.userData.props || []) { if (k === 'heli') p.rotation.y += dt * 25; else p.rotation.z += dt * 40; } if (g.userData.tail) g.userData.tail.rotation.x += dt * 30; });
     b.addEventListener('click', () => { if (craftKind === k) return; craftKind = k; try { localStorage.setItem('ar_craft', k); } catch { /* ignore */ } box.querySelectorAll('.craftCard').forEach((x, i) => x.classList.toggle('on', ['bomber', 'heli'][i] === k)); if (state === 'start' && craft) { const old = craft; makeCraft(craftKind); disposeCraft(old.g, old.kind); } });
     onDouble(b, () => { try { localStorage.setItem('ar_craft', k); } catch { /* ignore */ } location.href = 'store.html?from=airraid'; }); } }
 drawCrafts();
+/* back from the skin shop through the phone's back swipe: the browser may bring back the old page as it was, so the cards
+   and the aircraft waiting on the runway are dressed again in whatever skin is on now */
+addEventListener('pageshow', (e) => { if (!e.persisted) return; drawCrafts(); if (state === 'start' && craft) { const old = craft; makeCraft(craftKind); disposeCraft(old.g, old.kind); } });
 
 // ---------- the autopilot (a test hook: __ar.bot = true flies the round by itself, through the same controls) ----------
 let bot = false, botT = 0, botAim = null, botRun = 0, botKT = 0; // botKT: the autopilot's turn key (the heli), the same as holding A or D
@@ -1068,7 +1089,7 @@ function hoverSpot(t, c) { const dx = c.pos.x - t.x, dz = c.pos.z - t.z, d = Mat
   return new THREE.Vector3(t.x + dx / d * AIM_D, 0, t.z + dz / d * AIM_D); }
 
 // ---------- update ----------
-function update(dt) { skinFx.tick(dt);
+function update(dt) { skinFx.tick(dt); parkTick(dt);
   played += dt; funTick(dt); if (boss) { if (bossTick(dt)) return; } else if (mini) miniTick(dt); else if (MODE === 'endless') endlessTick(dt); else tLeft -= dt; /* (a boss fight: the town's clock stops, the boss clock runs) */ if (tLeft <= 0) { tLeft = 0; finish(horde.zombies <= goalN ? 'win' : 'time'); return; }
   events.tick(dt, !boss && !mini && tLeft > 12 && played > 20); comboHud(multAR(), 1 - (played - lastKillT) / 3);
   coachAR(); if (coachBusy()) return; /* a prompt has just come up: the round waits from this moment (a building it is about stays lit up red) */ if (played > 30) tip('ar_map', '🗺️ Tap the minimap to fly across town.'); if (bot) botTick(dt);
@@ -1085,8 +1106,9 @@ function attract(dt) { horde.update(dt); updatePatches(dt); const c = craft; if 
 
 addEventListener('resize', () => renderer.setSize(innerWidth, innerHeight, false)); renderer.setSize(innerWidth, innerHeight, false);
 const camTarget = new THREE.Vector3(); let last = performance.now(), pausedShown = false; const view = { x: 0, y: 0, z: 0, r: r3, u: u3, hw: 10, hh: 10 };
+const gate = frameGate(); /* (LITE: 30 frames a second, lite.js) */
 function frame(nowMs) {
-  requestAnimationFrame(frame); const dt = Math.max(0, Math.min(0.05, (nowMs - last) / 1000)); last = nowMs;
+  requestAnimationFrame(frame); if (gate(nowMs)) return; const dt = Math.max(0, Math.min(0.05, (nowMs - last) / 1000)); last = nowMs;
   setSfxPaused(state === 'paused'); { const rb = document.getElementById('radioBox'); setMusicDuck(state === 'play' || state === 'outro' ? 1 : state === 'paused' && !(rb && !rb.classList.contains('hidden')) ? 0 : 0.5); } // music: full in a round, paused on pause (unless the radio is open), half on menus
   { const pz = state === 'paused'; if (pz !== pausedShown) { pausedShown = pz; document.body.classList.toggle('paused', pz); } }
   const hold = coachFrame(state === 'play'); if (hold) $('taBanner').style.opacity = 0; // a first-time prompt is up: the round waits for the player
@@ -1097,7 +1119,7 @@ function frame(nowMs) {
   // camera: from above at an angle, a little ahead of the aircraft. The heli's view is a touch closer. (Close enough that
   // the zombies read as a crowd on a phone; the zoom buttons pull back for more of the town)
   camK += ((craft && craft.kind === 'bomber' && state === 'play' && dropping() ? 0.84 : 1) - camK) * Math.min(1, dt * 2.5); /* (it swoops in as the bomber dives to drop, then eases back out) */
-  const a = innerWidth / innerHeight, base = (craft && craft.kind === 'heli' ? 8.6 : 9.6) * 1.15, half = (a < 1 ? base / a * 0.74 : base) * zoom * camK; /* (a phone held upright sits a little closer, so a lone zombie is more than a speck) */
+  const a = innerWidth / innerHeight, base = (craft && craft.kind === 'heli' ? 8.6 : 9.6) * 1.15, half = (a < 1 ? base / a * 0.74 : base) * zoom * camK * punchK; punchK += (1 - punchK) * Math.min(1, dt * 3); /* (punchK: a skin show's big moment leans the camera in a touch.) (a phone held upright sits a little closer, so a lone zombie is more than a speck) */
   cam.left = -half * a; cam.right = half * a; cam.top = half; cam.bottom = -half; cam.updateProjectionMatrix();
   if (craft) { const c = craft, heli = c.kind === 'heli', ah = heli && state !== 'start' ? AIM_D * 0.42 : 0, lead = heli ? 0.3 : 0.5; tmp.set(c.pos.x + c.vel.x * lead + Math.sin(c.head) * ah, Math.max(0, c.pos.y) * 0.45, c.pos.z + c.vel.z * lead + Math.cos(c.head) * ah); camTarget.lerp(tmp, Math.min(1, dt * (heli ? 2.6 : 3.2))); } // the heli's view is drawn a little ahead of its nose, so the circle it aims with stays on screen
   cam.position.copy(camTarget).addScaledVector(isoDir, CAM_D); cam.lookAt(camTarget);

@@ -28,6 +28,7 @@ import { quickLevel, saveLast } from '../progress.js';
 import { createCrowd } from '../crowd.js';
 import { buildOutskirts } from '../outskirts.js';
 import { createPreviews } from '../livePreview.js';
+import { frameGate, graphicsBtn } from '../lite.js';
 import { autoResolution, mergeStatic, bakeMovable, bakeUnits, setBakedGlow } from '../perf.js';
 import { rides, spinners } from '../landmarks.js';
 import { makePlane, makeTank } from '../ally/units.js';
@@ -1348,7 +1349,7 @@ addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; if (mini &
 let state = 'start', died = false, roundId = 0; // roundId: delayed effects from an earlier round check it and stand down
 soundToggle($('taStart'), $('taPaused')); playerButton($('taPaused'), $('taPaused').querySelector('.menuBtn')); tipsSetup('kj', $('taPaused'), $('taPaused').querySelector('.menuBtn')); diffPicker($('taLevels'), 'kj'); skipSongBtn($('ta')); eraPicker($('taLevels'), () => { level = unlockedLevel(); drawLevels(); }); seasonPicker($('eraRow')); // sound on/off on the start and pause screens
 // the soundtrack starts on the first tap and keeps rotating songs for as long as you're on Kaiju Madness
-gameMusic($('taPaused'), SONGS_KAIJU); radioButton($('taPaused'), $('taPaused').querySelector('.menuBtn')); soundsMenu($('taPaused')); readySfx(['crowd']);
+gameMusic($('taPaused'), SONGS_KAIJU); radioButton($('taPaused'), $('taPaused').querySelector('.menuBtn')); soundsMenu($('taPaused')); graphicsBtn($('taPaused')); readySfx(['crowd']);
 const fsMode = initFullscreen(() => state === 'play' || state === 'outro'); // full screen on play, back in after a browser drop-out, no page scrolling mid-round
 function start() { endClear();
   if (MODE === 'streak') level = streakLevel(LEVELS.length); if (MODE === 'endless') { level = LEVELS.length; waves.reset(); } rebuilder.clear(); RK = roundK('kj'); boss = null; bossBeat = bossCame = false; mbClear(); mbBeat = mbMet = false; bossBar(null); comboHud(1, 0); clearMeteors(); events.reset(); fsMode.play();
@@ -1363,7 +1364,7 @@ function start() { endClear();
   renderer.compile(scene, cam); $('taLevel').textContent = MODE === 'endless' ? '♾️ ENDLESS · WAVE 1' : 'L' + level + ' · ' + L().name + (RK.tag ? ' · ' + RK.tag : ''); measureHud(); for (const k in hudCache) delete hudCache[k];
 }
 // a new look from the pause menu: the same monster, size and place
-function swapMe() { if (!me) return; const old = me, nu = buildKaiju(pick, getEquipped()['kj_' + pick] || false); nu.g.position.copy(old.g.position); nu.g.rotation.copy(old.g.rotation); nu.g.scale.copy(old.g.scale); scene.remove(old.g); scene.add(nu.g); me = nu; }
+function swapMe() { if (!me) return; { const P = me.g.position; for (let i = 0; i < 14; i++) { const a = i * 2.4, r = meScale * (0.35 + (i % 3) * 0.22); fx.puff('smoke', P.clone().set(P.x + Math.cos(a) * r, P.y + meScale * (0.2 + (i % 5) * 0.4), P.z + Math.sin(a) * r), 1.6 * meScale); } fx.dust({ x: P.x, y: 0, z: P.z }, 1.6 * meScale); sfx.whoosh && sfx.whoosh(); } /* (a puff of smoke, and out steps the new look) */ const old = me, nu = buildKaiju(pick, getEquipped()['kj_' + pick] || false); nu.g.position.copy(old.g.position); nu.g.rotation.copy(old.g.rotation); nu.g.scale.copy(old.g.scale); scene.remove(old.g); scene.add(nu.g); me = nu; }
 // the pause menu's CHANGE KAIJU button: its menu has SKIN (Default plus the skins you own for this monster, put on live) and
 // TAG IN (the other monsters you own: one walks in, slaps hands and takes over; not in the middle of a move or grab)
 function drawPauseSkins() { const host = $('taPaused'); let b = host.querySelector('.psBtn'); if (!b) { b = document.createElement('button'); b.className = 'ghost psBtn'; host.insertBefore(b, host.querySelector('.soundRow')); }
@@ -1372,7 +1373,7 @@ function drawPauseSkins() { const host = $('taPaused'); let b = host.querySelect
   b.onclick = (e) => { e.stopPropagation(); const m = document.createElement('div'); m.className = 'psMenu'; const box = document.createElement('div'); box.className = 'psBox'; m.appendChild(box); const add = (el) => box.appendChild(el);
     box.innerHTML = '<h2>👹 CHANGE KAIJU</h2><p class="psSub">' + KAIJU[pick].name + ': SKIN</p>' + (skins.length < 2 ? '<p class="psHint">No skins yet for this one. Win them in TOTAL DESTRUCTION and prize games, or buy them in the skin shop.</p>' : '');
     for (const [id, name] of skins) { const o = document.createElement('button'); o.className = 'ghost psOpt' + (id === cur ? ' on' : ''); o.textContent = (id === cur ? '✓ ' : '') + name;
-      o.onclick = (ev) => { ev.stopPropagation(); equip(slot, id); swapMe(); m.remove(); drawPauseSkins(); }; add(o); }
+      o.onclick = (ev) => { ev.stopPropagation(); const same = id === cur; equip(slot, id); if (!same) swapMe(); m.remove(); drawPauseSkins(); if (state === 'paused') togglePause(); }; add(o); }
     const others = unlockedKaiju().filter((id) => id !== pick && KAIJU[id]); const h = document.createElement('p'); h.className = 'psSub'; h.textContent = '🤼 TAG IN A NEW KAIJU'; add(h);
     if (!others.length) { const t = document.createElement('p'); t.className = 'psHint'; t.textContent = 'Win more monsters in the prize games to tag them in.'; add(t); }
     for (const id of others) { const o = document.createElement('button'); o.className = 'ghost psOpt'; o.textContent = KAIJU[id].name;
@@ -1611,8 +1612,9 @@ function update(dt) {
 addEventListener('resize', () => renderer.setSize(innerWidth, innerHeight, false)); renderer.setSize(innerWidth, innerHeight, false);
 const camTarget = new THREE.Vector3(); let last = performance.now();
 let pausedShown = false;
+const gate = frameGate(); /* (LITE: 30 frames a second, lite.js) */
 function frame(now) {
-  requestAnimationFrame(frame); const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now;
+  requestAnimationFrame(frame); if (gate(now)) return; const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now;
   { const pz = state === 'paused'; if (pz !== pausedShown) { pausedShown = pz; document.body.classList.toggle('paused', pz); } } // the tags and arrows that float over the town step aside for the pause menu (style.css)
   setSfxPaused(state === 'paused'); { const rb = document.getElementById('radioBox'); setMusicDuck(state === 'play' || state === 'outro' ? 1 : state === 'paused' && !(rb && !rb.classList.contains('hidden')) ? 0 : 0.5); } // music: full in a round, paused on pause (unless the radio is open), half on menus
   const hold = coachFrame(state === 'play'); if (hold) $('taBanner').style.opacity = 0; // a first-time prompt is up: the round waits for the player
