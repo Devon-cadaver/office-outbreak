@@ -11,6 +11,7 @@ export const GAMES = [
   { k: 'kj', name: 'Kaiju Madness', icon: '🦖', word: 'KAIJU', col: '#ff9a5a' },
   { k: 'ar', name: 'Zombie Air Raid', icon: '🧟', word: 'ZOMBIE', col: '#d8f06a' },
   { k: 'bu', name: "Beam 'Em Up!", icon: '🛸', word: 'ALIEN', col: '#9affc8' },
+  { k: 'bl', name: 'Blob Unleashed!', icon: '🖤', word: 'BLOB', col: '#c9a6ff' },
 ];
 const ERA_ICON = { past: '🤠', present: '🏙️', future: '🚀' };
 const N = TOWNS.length;
