@@ -136,21 +136,26 @@ function eatBuilding(b) { b.done = true; bDone++; T.free(b.obj); const ex = b.ob
   dropObstacle(b.pos); const wp = b.obj.getWorldPosition(V3()), off = V3(b.cx - wp.x, 0, b.cz - wp.z); blob.engulf(b.cx, b.cz, max(b.w, b.d), b.h); blob.swallow(b.obj, 'building', 1.5 + b.h * 1.5, { off, h: b.h }); fx.dust(V3(b.cx, 0.2, b.cz), 1 + b.h * 0.3);
   if (state === 'play') { award(b.pts, b.pos, 'SWALLOWED'); heal(FOOD.building[1]); stats.swallowed = (stats.swallowed || 0) + 1; spill(b.pos, 1); } jolt(0.25); }
 /* ---------- dissolving: the goo climbs a building and takes its shape, then the building sinks away inside it ---------- */
-const melts = [], lobeGeo = new THREE.SphereGeometry(1, 9, 7), lobeD = new THREE.Object3D(); let pushHit = null, slipSide = 1;
+const melts = [], toothGeo = new THREE.ConeGeometry(0.5, 1, 5).translate(0, 0.5, 0), toothMat = new THREE.MeshStandardMaterial({ color: 0xfff6dc, roughness: 0.3, emissive: 0x77705a }), lobeD = new THREE.Object3D(), tUp = new THREE.Vector3(0, 1, 0), tDir = new THREE.Vector3(); let pushHit = null, slipSide = 1;
 const climbCap = (R) => 1.6 * R + 0.6, meltTop = (b) => b.h * (1 - (b.melt.sink || 0));
 /* the goo wave: one skin of the blob's own goo pours out of the blob, up the near wall, over the roof and down the far side, then hugs the building as it sinks */
 function gooWave(b, c) { const g = new THREE.BoxGeometry(1, 1, 1, 7, 6, 7), pa = g.attributes.position, n = pa.count, base = new Float32Array(n * 3), dl = new Float32Array(n), ox = c.x - b.cx, oz = c.z - b.cz; let lo = 1e9, hi = 0;
   for (let i = 0; i < n; i++) { const x = pa.getX(i) * b.w, y = (pa.getY(i) + 0.5) * b.h, z = pa.getZ(i) * b.d; base[i * 3] = x; base[i * 3 + 1] = y; base[i * 3 + 2] = z; const d = Math.hypot(x - ox, z - oz) + y * 0.7; dl[i] = d; lo = min(lo, d); hi = max(hi, d); }
   for (let i = 0; i < n; i++) dl[i] = (dl[i] - lo) / max(0.01, hi - lo); const im = new THREE.Mesh(g, blob.mc.material); im.frustumCulled = false; im.position.set(b.cx, 0, b.cz); scene.add(im);
-  return { im, base, dl, n, s: min(1.1, max(0.4, max(b.w, b.d, b.h) / 6)) }; }
-function waveDraw(m, b, rise, sink) { const W = m.wave, g = m.coat.geometry, pa = g.attributes.position.array, na = g.attributes.normal.array, G = blob.G, t = played, k = sink > 0.85 ? 1 - (sink - 0.85) / 0.15 * 0.6 : 1, sx = G.c.x - b.cx, sz = G.c.z - b.cz, sy = G.y + 0.25, hw = b.w / 2, hd = b.d / 2, hh = b.h / 2; m.coat.material = blob.mc.material;
+  const teeth = new THREE.InstancedMesh(toothGeo, toothMat, 90); teeth.frustumCulled = false; teeth.position.copy(im.position); teeth.count = 0; scene.add(teeth);
+  return { im, base, dl, n, teeth, s: min(1.1, max(0.4, max(b.w, b.d, b.h) / 6)) }; }
+function waveDraw(m, b, rise, sink) { const W = m.wave, g = m.coat.geometry, pa = g.attributes.position.array, na = g.attributes.normal.array, G = blob.G, t = played, k = sink > 0.85 ? 1 - (sink - 0.85) / 0.15 * 0.6 : 1, sx = G.c.x - b.cx, sz = G.c.z - b.cz, sy = G.y + 0.25, hw = b.w / 2, hd = b.d / 2, hh = b.h / 2; let nT = 0; m.coat.material = blob.mc.material;
   for (let i = 0, o = 0; i < W.n; i++, o += 3) { const bx = W.base[o], by = W.base[o + 1], bz = W.base[o + 2], a = min(1, max(0, (rise * 1.3 - W.dl[i]) / 0.3)), e = a * a * (3 - 2 * a), low = by < 0.01;
     let dx = (bx / hw) ** 3, dy = low ? 0 : ((by - hh) / hh) ** 3, dz = (bz / hd) ** 3; const q = Math.hypot(dx, dy, dz) || 1; dx /= q; dy /= q; dz /= q;
-    const off = 0.17 + W.s * (0.12 + 0.2 * (sin(bx * 3.1 + t * 2.2) + sin(by * 2.9 + t * 1.7) + sin(bz * 3.3 - t * 1.4)) / 3 + 0.45 * sin(Math.PI * a)) * (low ? 1.9 : 1);
-    pa[o] = sx + ((bx + dx * off) * k - sx) * e; pa[o + 1] = sy + (max(0.06, by * (1 - sink) + dy * off) - sy) * e; pa[o + 2] = sz + ((bz + dz * off) * k - sz) * e; na[o] = dx; na[o + 1] = low ? 0.5 : dy; na[o + 2] = dz; }
+    const off = 0.17 + W.s * (0.12 + 0.2 * (sin(bx * 3.1 + t * 2.2) + sin(by * 2.9 + t * 1.7) + sin(bz * 3.3 - t * 1.4)) / 3 + 0.6 * sin(Math.PI * a)) * (low ? 1.9 : 1);
+    pa[o] = sx + ((bx + dx * off) * k - sx) * e; pa[o + 1] = sy + (max(0.06, by * (1 - sink) + dy * off) - sy) * e; pa[o + 2] = sz + ((bz + dz * off) * k - sz) * e; na[o] = dx; na[o + 1] = low ? 0.5 : dy; na[o + 2] = dz;
+    /* the crest of the wave is a jaw: white fangs stand along the leading edge and bite forward over the building */
+    if (a > 0.05 && a < 0.95 && !low && i % 3 === 0 && nT < 90) { let hx = bx - sx, hz = bz - sz; const hl = Math.hypot(hx, hz) || 1, roof = dy > 0.9, tz = (0.32 + W.s * 0.8) * sin(Math.PI * a); hx /= hl; hz /= hl;
+      tDir.set(hx * (roof ? 1 : 1 - Math.abs(dx)) + dx * 0.5, (roof ? 0 : 0.7) + dy * 0.5, hz * (roof ? 1 : 1 - Math.abs(dz)) + dz * 0.5).normalize(); lobeD.position.set(pa[o], pa[o + 1], pa[o + 2]); lobeD.quaternion.setFromUnitVectors(tUp, tDir); lobeD.scale.set(tz * 0.3, tz, tz * 0.3); lobeD.updateMatrix(); W.teeth.setMatrixAt(nT++, lobeD.matrix); } }
+  W.teeth.count = nT; W.teeth.instanceMatrix.needsUpdate = true;
   g.attributes.position.needsUpdate = true; g.attributes.normal.needsUpdate = true; }
 function startMelt(b) { if (b.melt || b.done || b.poi) return; T.free(b.obj); const ex = b.obj === b.b ? (b.b.userData.extras || []).filter((m) => m.parent) : []; for (const m of ex) b.obj.attach(m); if (b.b.userData.edges) b.b.userData.edges.visible = false; dropObstacle(b.pos);
-  const wave = gooWave(b, blob.G.c), coat = wave.im, eat = canEat(b, blob.R); b.melt = { t: 0, dur: (1.9 + 0.3 * b.h) * (eat ? 1 : 2.2), coat, wave, y0: b.obj.position.y, fxT: 0, eat, sink: 0 }; melts.push(b); if (gs.sizzle) gs.sizzle(); }
+  const wave = gooWave(b, blob.G.c), coat = wave.im, eat = canEat(b, blob.R); b.melt = { t: 0, dur: 0.8 + 0.1 * b.h + (1 + 0.06 * b.h) * (eat ? 1 : 1.3), coat, wave, y0: b.obj.position.y, fxT: 0, eat, sink: 0 }; melts.push(b); if (gs.sizzle) gs.sizzle(); }
 function meltTick(dt) { const G = blob.G, c = G.c, R = blob.R; let want = 0;
   for (let i = melts.length - 1; i >= 0; i--) { const b = melts[i], m = b.melt, dd = dist2(b, c.x, c.z), near = dd < R + 1.5;
     if (near || m.eat) m.t += dt; const u = min(1, m.t / m.dur), rt = 0.8 + 0.1 * b.h, rise = min(1, m.t / rt), sink = max(0, (m.t - rt) / (m.dur - rt)); m.sink = sink;
@@ -158,10 +163,10 @@ function meltTick(dt) { const G = blob.G, c = G.c, R = blob.R; let want = 0;
     waveDraw(m, b, rise, sink);
     if ((m.fxT -= dt) < 0 && (near || m.eat)) { m.fxT = 0.12; const p = V3(b.cx + (Math.random() - 0.5) * b.w, ch, b.cz + (Math.random() - 0.5) * b.d); fx.sparks(p, 3, { c: [0x9dff5a, 0xe8ffb0], speed: 2, up: 3, life: 0.5 }); if (Math.random() < 0.3) fx.puff('smoke', p, 0.6); }
     if (top <= climbCap(R) && dd < R * 0.6) want = max(want, top * rise * (dd < 0.01 ? 1 : 1 - dd / (R * 0.6))); /* the blob sits on what it is dissolving and goes down with it */
-    if (u >= 1) { scene.remove(m.coat); m.coat.geometry.dispose(); if (b.obj.parent) b.obj.parent.remove(b.obj); b.melt = null; b.done = true; bDone++; melts.splice(i, 1); blob.splat(b.cx, b.cz, max(b.w, b.d) * 0.7, 0.8, 10); jolt(0.2);
+    if (u >= 1) { scene.remove(m.coat); m.coat.geometry.dispose(); scene.remove(m.wave.teeth); m.wave.teeth.dispose(); if (b.obj.parent) b.obj.parent.remove(b.obj); b.melt = null; b.done = true; bDone++; melts.splice(i, 1); blob.splat(b.cx, b.cz, max(b.w, b.d) * 0.7, 0.8, 10); jolt(0.2);
       if (state === 'play') { award(b.pts, b.pos, 'DISSOLVED'); heal(FOOD.building[1]); stats.swallowed = (stats.swallowed || 0) + 1; spill(b.pos, m.eat ? 1 : 2); blob.setMass(G.m + (m.eat ? 1.5 + b.h * 1.5 : 1 + b.h * 0.5)); if (gs.gurgle) gs.gurgle(); } } }
   G.y += max(-8 * dt, min(6 * dt, want - G.y)); }
-function meltClear() { for (const b of melts) { scene.remove(b.melt.coat); b.melt.coat.geometry.dispose(); b.melt = null; } melts.length = 0; blob.G.y = 0; }
+function meltClear() { for (const b of melts) { scene.remove(b.melt.coat); b.melt.coat.geometry.dispose(); scene.remove(b.melt.wave.teeth); b.melt.wave.teeth.dispose(); b.melt = null; } melts.length = 0; blob.G.y = 0; }
 const world = {
   wall(x0, z0, x1, z1, R) { let best = null, bt = 1; const dx = x1 - x0, dz = z1 - z0;
     for (const b of solids) { if (b.done || canEat(b, R)) continue; if (max(b.box.min.x - max(x0, x1), min(x0, x1) - b.box.max.x, b.box.min.z - max(z0, z1), min(z0, z1) - b.box.max.z) > 0) continue;
