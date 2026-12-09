@@ -135,6 +135,23 @@ const dist2 = (b, x, z) => hypot(max(b.box.min.x - x, 0, x - b.box.max.x), max(b
 function eatBuilding(b) { b.done = true; bDone++; T.free(b.obj); const ex = b.obj === b.b ? (b.b.userData.extras || []).filter((m) => m.parent) : []; for (const m of ex) b.obj.attach(m); if (b.b.userData.edges) b.b.userData.edges.visible = false;
   dropObstacle(b.pos); const wp = b.obj.getWorldPosition(V3()), off = V3(b.cx - wp.x, 0, b.cz - wp.z); blob.engulf(b.cx, b.cz, max(b.w, b.d), b.h); blob.swallow(b.obj, 'building', 1.5 + b.h * 1.5, { off, h: b.h }); fx.dust(V3(b.cx, 0.2, b.cz), 1 + b.h * 0.3);
   if (state === 'play') { award(b.pts, b.pos, 'SWALLOWED'); heal(FOOD.building[1]); stats.swallowed = (stats.swallowed || 0) + 1; spill(b.pos, 1); } jolt(0.25); }
+/* ---------- dissolving: the goo climbs a building and takes its shape, then the building sinks away inside it ---------- */
+const melts = [], coatGeo = new THREE.BoxGeometry(1, 1, 1); let coatMat = null, pushHit = null, slipSide = 1;
+const climbCap = (R) => 1.3 * R + 0.5, meltTop = (b) => b.h * (1 - (b.melt.sink || 0));
+function startMelt(b) { if (b.melt || b.done || b.poi) return; T.free(b.obj); const ex = b.obj === b.b ? (b.b.userData.extras || []).filter((m) => m.parent) : []; for (const m of ex) b.obj.attach(m); if (b.b.userData.edges) b.b.userData.edges.visible = false; dropObstacle(b.pos);
+  if (!coatMat) coatMat = new THREE.MeshStandardMaterial({ color: 0x0b0714, roughness: 0.18, metalness: 0.55, emissive: 0x1c0a34, emissiveIntensity: 0.7 });
+  const coat = new THREE.Mesh(coatGeo, coatMat), eat = canEat(b, blob.R); scene.add(coat); b.melt = { t: 0, dur: (1.1 + 0.3 * b.h) * (eat ? 1 : 2.2), coat, y0: b.obj.position.y, fxT: 0, eat, sink: 0 }; melts.push(b); if (gs.sizzle) gs.sizzle(); }
+function meltTick(dt) { const G = blob.G, c = G.c, R = blob.R; let want = 0;
+  for (let i = melts.length - 1; i >= 0; i--) { const b = melts[i], m = b.melt, dd = dist2(b, c.x, c.z), near = dd < R + 1.5;
+    if (near || m.eat) m.t += dt; const u = min(1, m.t / m.dur), rise = min(1, u / 0.3), sink = max(0, (u - 0.3) / 0.7); m.sink = sink;
+    b.obj.position.y = m.y0 - b.h * sink; const top = b.h * (1 - sink), ch = max(0.06, top * rise + 0.14), wob = 1 + 0.035 * sin(played * 9 + b.cx);
+    m.coat.scale.set((b.w + 0.22) * wob, ch, (b.d + 0.22) / wob); m.coat.position.set(b.cx, ch / 2, b.cz);
+    if ((m.fxT -= dt) < 0 && (near || m.eat)) { m.fxT = 0.12; const p = V3(b.cx + (Math.random() - 0.5) * b.w, ch, b.cz + (Math.random() - 0.5) * b.d); fx.sparks(p, 3, { c: [0x9dff5a, 0xe8ffb0], speed: 2, up: 3, life: 0.5 }); if (Math.random() < 0.3) fx.puff('smoke', p, 0.6); }
+    if (dd < 0.01 && top <= climbCap(R)) want = max(want, top); /* the blob sits on what it is dissolving and goes down with it */
+    if (u >= 1) { scene.remove(m.coat); if (b.obj.parent) b.obj.parent.remove(b.obj); b.melt = null; b.done = true; bDone++; melts.splice(i, 1); blob.splat(b.cx, b.cz, max(b.w, b.d) * 0.7, 0.8, 10); jolt(0.2);
+      if (state === 'play') { award(b.pts, b.pos, 'DISSOLVED'); heal(FOOD.building[1]); stats.swallowed = (stats.swallowed || 0) + 1; spill(b.pos, m.eat ? 1 : 2); blob.setMass(G.m + (m.eat ? 1.5 + b.h * 1.5 : 1 + b.h * 0.5)); if (gs.gurgle) gs.gurgle(); } } }
+  G.y += max(-8 * dt, min(6 * dt, want - G.y)); }
+function meltClear() { for (const b of melts) { scene.remove(b.melt.coat); b.melt = null; } melts.length = 0; blob.G.y = 0; }
 const world = {
   wall(x0, z0, x1, z1, R) { let best = null, bt = 1; const dx = x1 - x0, dz = z1 - z0;
     for (const b of solids) { if (b.done || canEat(b, R)) continue; if (max(b.box.min.x - max(x0, x1), min(x0, x1) - b.box.max.x, b.box.min.z - max(z0, z1), min(z0, z1) - b.box.max.z) > 0) continue;
@@ -147,12 +164,12 @@ const world = {
   sniff(x, z, r) { let best = null, bd = r; for (const p of people) { if (p.userData.caught) continue; const d = hypot(p.position.x - x, p.position.z - z); if (d < bd) { bd = d; best = p.position; } } return best; },
   push(c, R) { let hit = null; const ex = T.lim.x - 0.4 * R, ez = T.lim.z - 0.4 * R; if (abs(c.x) > ex || abs(c.z) > ez) { const nx = abs(c.x) > ex ? -Math.sign(c.x) : 0, nz = abs(c.z) > ez ? -Math.sign(c.z) : 0; c.x = max(-ex, min(ex, c.x)); c.z = max(-ez, min(ez, c.z)); hit = { nx, nz }; }
     for (const b of solids) { if (b.done) continue; const d = dist2(b, c.x, c.z); if (d > R + 1) continue;
-      if (canEat(b, R)) { if (d < 0.45 * R) eatBuilding(b); continue; }
-      const rr = min(0.5 * R, 0.95); if (d >= rr) continue;
+      const rr = min(0.5 * R, 0.95); if (!b.poi) { if (!b.melt && d < rr + 0.05) startMelt(b); if (b.melt && meltTop(b) <= climbCap(R)) continue; /* low enough: it flows over */ }
+      if (d >= rr) continue;
       const qx = min(b.box.max.x, max(b.box.min.x, c.x)), qz = min(b.box.max.z, max(b.box.min.z, c.z)); let nx = c.x - qx, nz = c.z - qz, n = hypot(nx, nz);
       if (n < 1e-4) { const e4 = [c.x - b.box.min.x, b.box.max.x - c.x, c.z - b.box.min.z, b.box.max.z - c.z], i = e4.indexOf(min(...e4)); nx = [-1, 1, 0, 0][i]; nz = [0, 0, -1, 1][i]; n = 1; c.x = [b.box.min.x, b.box.max.x, c.x, c.x][i]; c.z = [c.z, c.z, b.box.min.z, b.box.max.z][i]; }
-      nx /= n; nz /= n; c.x = qx + nx * rr; c.z = qz + nz * rr; hit = { nx, nz }; } return hit; },
-  block(p, r, c) { const R = blob.R; for (const b of solids) { if (b.done || p.y > b.h + 0.1) continue; const x0 = b.box.min.x - r, x1 = b.box.max.x + r, z0 = b.box.min.z - r, z1 = b.box.max.z + r; if (p.x <= x0 || p.x >= x1 || p.z <= z0 || p.z >= z1 || canEat(b, R)) continue;
+      nx /= n; nz /= n; c.x = qx + nx * rr; c.z = qz + nz * rr; hit = { nx, nz }; pushHit = hit; } return hit; },
+  block(p, r, c) { const R = blob.R; for (const b of solids) { if (b.done || p.y > (b.melt ? meltTop(b) : b.h) + 0.1) continue; const x0 = b.box.min.x - r, x1 = b.box.max.x + r, z0 = b.box.min.z - r, z1 = b.box.max.z + r; if (p.x <= x0 || p.x >= x1 || p.z <= z0 || p.z >= z1 || (b.melt && meltTop(b) <= climbCap(R))) continue;
       /* held off a wall, the goo does not stop dead: it flattens on the face it met and spreads sideways along it, so it wraps the corners */
           const dx = p.x - c.x, dz = p.z - c.z;
           if (c.x > x0 && c.x < x1 && c.z > z0 && c.z < z1) { const fa = c.x - x0, fb = x1 - c.x, fc = c.z - z0, fd = z1 - c.z, m = min(fa, fb, fc, fd); if (m === fa) p.x = x0; else if (m === fb) p.x = x1; else if (m === fc) p.z = z0; else p.z = z1; continue; }
@@ -189,7 +206,7 @@ function crumble(x, from, label = '') { if (x.done) return; T.free(x.obj); x.don
   twisters.tear(x.obj, x.pos, new THREE.Box3().setFromObject(x.obj).getSize(V3()), null, [], ex, { collapse: true, from: from || null, power: 1 });
   fx.puff('smoke', V3(x.pos.x, 0.8, x.pos.z), 1.2 + x.h * 0.15); for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.28 + Math.random(); fx.dust({ x: x.pos.x + cos(a) * 1.1, y: 0, z: x.pos.z + sin(a) * 1.1 }, 0.8 + x.h * 0.12, cos(a) * 2, sin(a) * 2); }
   jolt(min(0.45, 0.1 + x.h * 0.05)); award(x.pts, x.pos, label); gs.crunch(x.h > 5); if (x.h > 5) { gs.boom(); flashT = max(flashT, 0.08); } spill(x.pos, 2 + (x.h > 3 ? 1 : 0) + (Math.random() < 0.4 ? 1 : 0)); }
-function hitBuilding(x, dmg, at) { if (x.done) return; x.hp -= dmg; if (x.hp > 0) { fx.puff('smoke', at, 0.8); fx.sparks(at, 8, { speed: 5, up: 3, life: 0.5 }); popup(x.pos.clone().setY(x.h * 0.6), 'CRACKED! ' + Math.ceil(x.hp) + ' MORE', '#ffd24a'); gs.crunch(); jolt(0.12); } else crumble(x, V3(blob.G.c.x, 0, blob.G.c.z)); }
+function hitBuilding(x, dmg, at) { if (x.done || x.melt) return; x.hp -= dmg; if (x.hp > 0) { fx.puff('smoke', at, 0.8); fx.sparks(at, 8, { speed: 5, up: 3, life: 0.5 }); popup(x.pos.clone().setY(x.h * 0.6), 'CRACKED! ' + Math.ceil(x.hp) + ' MORE', '#ffd24a'); gs.crunch(); jolt(0.12); } else crumble(x, V3(blob.G.c.x, 0, blob.G.c.z)); }
 function blast(c, r, o = {}) { let n = 0; if (!T) return 0; for (const x of blds) { if (x.done) continue; if (hypot(x.pos.x - c.x, x.pos.z - c.z) < r + 0.9) { crumble(x, o.from || c, o.label); n++; } }
   army.hitArea(c, r); for (const p of people) if (hypot(p.position.x - c.x, p.position.z - c.z) < r + 1.5) p.userData.stun = played + 2; if (T.city.knock(c.x, c.z, r, 0, 0)) T.freeKnocked(); return n; }
 function groundHit(p, kind) { if (state !== 'play') return; let nb = null, nd = kind === 'bullet' ? 0 : 1.6; for (const x of blds) { if (x.done) continue; const d = hypot(x.pos.x - p.x, x.pos.z - p.z); if (d < nd) { nd = d; nb = x; } }
@@ -200,11 +217,11 @@ function updateBurning(dt) { for (const x of blds) { if (x.done || x.burnT == nu
 // pressed up against something it cannot swallow: it chews at it (a big target if it is big enough for it)
 let smashT = 0;
 function smash(dt) { if ((smashT -= dt) > 0 || blob.G.air > 0.3) return; const c = blob.G.c, R = blob.R, st = blob.G.stage; let nb = null, nd = min(0.5 * R, 0.95) + 0.5;
-  for (const b of solids) { if (b.done || canEat(b, R)) continue; const d = dist2(b, c.x, c.z); if (d < nd) { nd = d; nb = b; } } if (!nb) return; smashT = 0.6;
+  for (const b of solids) { if (b.done || !b.poi) continue; /* ordinary buildings are dissolved, only big targets are chewed */ const d = dist2(b, c.x, c.z); if (d < nd) { nd = d; nb = b; } } if (!nb) return; smashT = 0.6;
   const at = V3(min(nb.box.max.x, max(nb.box.min.x, c.x)), min(nb.h * 0.5, 0.6 * R + 0.3), min(nb.box.max.z, max(nb.box.min.z, c.z))); blob.maw(at.x, at.z, { fast: true, mode: 'snap', hold: 0.15, y: at.y });
   if (nb.poi) hitPoi(nb.poi, at); else hitBuilding(nb, 1 + (st >= 2 ? 1 : 0) + (st >= 4 ? 1 : 0), at); }
 // a pounce lands: what is under it is flattened
-function slam() { const c = blob.G.c, R = blob.R, r = 0.8 * R + 0.5; for (const b of blds) if (!b.done && !canEat(b, R) && dist2(b, c.x, c.z) < r * 0.6) hitBuilding(b, 2, V3(b.cx, 0.5, b.cz)); const n = army.hitArea(c, r, { quiet: true }); if (n) fedOnArmy(n, 'soldier'); foes.touch(c, r, true); }
+function slam() { const c = blob.G.c, R = blob.R, r = 0.8 * R + 0.5; for (const b of blds) if (!b.done && dist2(b, c.x, c.z) < r * 0.6) { if (b.melt) b.melt.t += 0.7; else if (!b.poi) startMelt(b); else if (!canEat(b, R)) hitBuilding(b, 2, V3(b.cx, 0.5, b.cz)); } const n = army.hitArea(c, r, { quiet: true }); if (n) fedOnArmy(n, 'soldier'); foes.touch(c, r, true); }
 function fedOnArmy(n, kind) { for (let i = 0; i < n; i++) ate(kind, blob.G.c); }
 const overBlob = () => V3(blob.G.c.x, blob.R, blob.G.c.z);
 const foes = createFoes({ scene, fx, blob, banner, popup, award, after, collide, ate, hurt, sfx: gs, foeK: () => RK.foe, played: () => played, bossBar, absorb: (x, z, r) => { for (const b of blds) if (!b.done && !b.poi && dist2(b, x, z) < r) { hitBuilding(b, 99, V3(b.cx, 0.5, b.cz)); return true; } return false; }, people: () => people, takePerson: (p) => { const i = people.indexOf(p); if (i >= 0) people.splice(i, 1); p.userData.caught = true; if (p.parent) p.parent.remove(p); }, poiBoxes: () => poiOrder.filter((k) => !pois[k].done).map((k) => pois[k].box),
@@ -353,7 +370,7 @@ const fsMode = initFullscreen(() => state === 'play' || state === 'outro');
 function start() { endClear(); RK = roundK('bl'); bossBar(null); comboHud(1, 0); fsMode.play(); if (!noSave) saveLast('bl', level); unlockAudio(); bUnlock(); roundId++; timers.length = 0; bot = false;
   buildWorld(); setupPoiHud(); blob.setSkin(skin); blob.setLight(1); blob.setMass(START_M); blob.G.hp = 100; blob.G.move = null; stageWas = 0;
   score = 0; chain = 0; lastHit = -9; tLeft = round(L().time * RK.time); played = 0; abd = 0; stats = {}; blindT = nukeT = 0; radarDown = radioDown = stink = false; moveTo = null; press = null; outro = null; hurtK = 0; dmgPop = 0; dmgPopT = hurtSfx = -9; lashT = 2; smashT = 0;
-  army.spawnTown(); foes.reset(level, T.lim); burnT = slowT = shakeT = frozeT = brittleT = 0; knX = knZ = 0; for (const s of ['taStart', 'taEnd', 'taPaused', 'taPrize']) $(s).classList.add('hidden'); $('ta').classList.remove('hidden');
+  army.spawnTown(); foes.reset(level, T.lim); meltClear(); burnT = slowT = shakeT = frozeT = brittleT = 0; knX = knZ = 0; for (const s of ['taStart', 'taEnd', 'taPaused', 'taPrize']) $(s).classList.add('hidden'); $('ta').classList.remove('hidden');
   state = 'play'; $('buEnergy').classList.remove('off'); playSongs(); gs.whoosh(); banner('LEVEL ' + level + ': ' + L().name.toUpperCase()); after(2.4, () => banner('EAT ' + L().eat + ' PEOPLE\nWRECK ' + L().goal + '% OF TOWN\nTAKE OUT ' + poiGoal() + ' BIG TARGETS'));
   renderer.compile(scene, cam); $('taLevel').textContent = 'L' + level + ' · ' + L().name + (RK.tag ? ' · ' + RK.tag : ''); for (const k in hudCache) delete hudCache[k]; measureHud(); look.set(0, 0, 0); }
 function togglePause() { if (state === 'play') { state = 'paused'; press = null; blob.G.move = null; stick.style.display = 'none'; stopMusic(); drawSkins(); $('taPaused').classList.remove('hidden'); } else if (state === 'paused') { state = 'play'; $('taPaused').classList.add('hidden'); playSongs(); } }
@@ -413,8 +430,9 @@ $('taPause').addEventListener('click', togglePause); $('taResume').addEventListe
 function update(dt) { played += dt; runTimers(dt); tLeft -= dt; const G = blob.G, c = G.c;
   if (bot) autoTick(dt); else steer(dt);
   burnT -= dt; slowT -= dt; shakeT -= dt; frozeT -= dt; brittleT -= dt; if (frozeT > 0) { G.move = null; moveTo = null; } if (shakeT > 0) G.agit = 1; c.x += knX * dt; c.z += knZ * dt; knX *= Math.exp(-6 * dt); knZ *= Math.exp(-6 * dt); const px0 = c.x, pz0 = c.z;
+  meltTick(dt);
   if ((frozeT > 0 || burnT > 0) && (ailFx -= dt) < 0) { ailFx = 0.25; if (frozeT > 0) fx.glow(V3(c.x, 0.3, c.z), blob.R * 1.4, 0x8ff0ff, 0.3); else fx.puff('smoke', overBlob(), 0.8); }
-  if (G.m > MASS_MAX) blob.setMass(MASS_MAX); blob.update(dt, cam); if ((slowT > 0 || shakeT > 0) && G.air < 0.3) { c.x = px0 + (c.x - px0) * 0.55; c.z = pz0 + (c.z - pz0) * 0.55; } stats.top = max(stats.top || 0, G.stage); shipState.pos.set(c.x, 0.5 * blob.R + 0.4, c.z); shipState.r = 0.6 * blob.R + 0.5;
+  if (G.m > MASS_MAX) blob.setMass(MASS_MAX); blob.update(dt, cam); /* pressed head-on into something it cannot pass, it slips sideways round it */ if (pushHit && G.move && G.air < 0.3) { const dn = G.move.x * pushHit.nx + G.move.y * pushHit.nz; if (dn < -0.75) { const tx = -pushHit.nz, tz = pushHit.nx, sd = G.move.x * tx + G.move.y * tz; if (abs(sd) > 0.15) slipSide = sd > 0 ? 1 : -1; c.x += tx * slipSide * 2.4 * dt; c.z += tz * slipSide * 2.4 * dt; } } pushHit = null; if ((slowT > 0 || shakeT > 0) && G.air < 0.3) { c.x = px0 + (c.x - px0) * 0.55; c.z = pz0 + (c.z - pz0) * 0.55; } stats.top = max(stats.top || 0, G.stage); shipState.pos.set(c.x, 0.5 * blob.R + 0.4, c.z); shipState.r = 0.6 * blob.R + 0.5;
   eatTouching(); updatePeople(dt); updateCars(dt); army.update(dt); foes.update(dt); fight(dt); smash(dt); updateBurning(dt); for (let i = blasts.length - 1; i >= 0; i--) if (!blasts[i].update(dt)) blasts.splice(i, 1);
   if (blindT > 0) blindT -= dt; if (nukeT > 0) { nukeT -= dt; if (nukeT <= 0) { blob.setSkin(skin); banner('THE GLOW FADES'); } }
   const bt = G.beat; if (bt > 0.8 && beatWas <= 0.8 && G.agit > 0.25) thump(0.5 + G.agit); beatWas = bt; if ((growlT -= dt) < 0) { growlT = rnd(6, 14); if (G.stage >= 1 && G.prey) growl(blob.R, 0.45); }
