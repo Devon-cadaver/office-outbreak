@@ -1,6 +1,6 @@
 # Tornado Time! — itch.io page kit
 
-Everything needed to set up https://devs66.itch.io/ for the game. Current version: **1.57.4**. Upload `release/tornado-time-web-v1.57.4.zip` as an **HTML** project. Each version gets its own zip (`-vX.Y`), so older builds stay in `release/` to fall back to. All the images below are in `release/itch/tornado-time/`.
+Everything needed to set up https://devs66.itch.io/ for the game. Current version: **1.57.5**. Upload `release/tornado-time-web-v1.57.5.zip` as an **HTML** project. Each version gets its own zip (`-vX.Y`), so older builds stay in `release/` to fall back to. All the images below are in `release/itch/tornado-time/`.
 
 The game used to be called Dead City: Tornado Alley. From 1.28.0 it is **Tornado Time!**, with Kaiju Madness as its bonus game. Older zips keep their old `survive-dead-city-web` names.
 
@@ -15,7 +15,7 @@ The game used to be called Dead City: Tornado Alley. From 1.28.0 it is **Tornado
 | Short description / tagline | You are the tornado. Wreck six towns, swallow rival twisters, zap UFOs and blow up everything worth blowing up. |
 | Classification | Game |
 | Kind of project | **HTML** |
-| Uploads | `tornado-time-web-v1.57.4.zip` (about 40 MB, mostly the eleven songs). On an update, upload the new zip and delete or hide the old upload. Tick **This file will be played in the browser**. |
+| Uploads | `tornado-time-web-v1.57.5.zip` (about 40 MB, mostly the eleven songs). On an update, upload the new zip and delete or hide the old upload. Tick **This file will be played in the browser**. |
 | Embed options | Viewport **Click to launch in fullscreen**, or embed 480 × 854 (phone portrait) / 960 × 640 (desktop). Tick **Mobile friendly** and **Fullscreen button**. Orientation: Portrait for phones. |
 | Frame options | Leave SharedArrayBuffer off. No special headers needed. |
 | Pricing | Free (or "No payments"). |
@@ -123,6 +123,7 @@ Small browser games built fast, tested on a phone, and tuned by playing. Tornado
 
 ## Version history
 
+- **1.57.5** (2026-12-09): Blob Unleashed!: a building covered in goo now always dissolves, quickly, even after the blob has moved on. Before, bigger buildings stopped dissolving when you left and stayed as blocks of goo.
 - **1.57.4** (2026-12-09): Blob Unleashed!: the goo that rolls over a building now clears all of it. It is sized to the real building, with its eaves, roof peak and chimney, plus a margin, and the corners and edges get the full margin too, so nothing sticks through. The blob rides on top of the goo, not inside it.
 - **1.57.3** (2026-12-09): Blob Unleashed!: the wave of goo that rolls over a building now has a jaw. White fangs stand along its leading edge and bite forward across the roof and down the walls. Once a building is covered it dissolves much faster, in about a second.
 - **1.57.2** (2026-12-09): Blob Unleashed!: the blob now rolls over a building like a wave. Its own goo pours out of it, up the near wall, over the roof and down the far side, taking the building's shape in your skin's colours, while the blob climbs on top. Then the building sinks away inside the goo as before. The plain purple block is gone.

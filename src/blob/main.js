@@ -162,7 +162,7 @@ function startMelt(b) { if (b.melt || b.done || b.poi) return; T.free(b.obj); co
   const wave = gooWave(b, blob.G.c), coat = wave.im, eat = canEat(b, blob.R); b.melt = { t: 0, dur: 0.8 + 0.1 * b.h + (1 + 0.06 * b.h) * (eat ? 1 : 1.3), coat, wave, y0: b.obj.position.y, fxT: 0, eat, sink: 0 }; melts.push(b); if (gs.sizzle) gs.sizzle(); }
 function meltTick(dt) { const G = blob.G, c = G.c, R = blob.R; let want = 0;
   for (let i = melts.length - 1; i >= 0; i--) { const b = melts[i], m = b.melt, dd = dist2(b, c.x, c.z), near = dd < R + 1.5;
-    if (near || m.eat) m.t += dt; const u = min(1, m.t / m.dur), rt = 0.8 + 0.1 * b.h, rise = min(1, m.t / rt), sink = max(0, (m.t - rt) / (m.dur - rt)); m.sink = sink;
+    m.t += dt; /* once the goo is on a building it finishes the job, whether the blob stays or not */ const u = min(1, m.t / m.dur), rt = 0.8 + 0.1 * b.h, rise = min(1, m.t / rt), sink = max(0, (m.t - rt) / (m.dur - rt)); m.sink = sink;
     b.obj.position.y = m.y0 - b.h * sink; const top = b.h * (1 - sink), ch = max(0.06, top * rise + 0.14);
     waveDraw(m, b, rise, sink);
     if ((m.fxT -= dt) < 0 && (near || m.eat)) { m.fxT = 0.12; const p = V3(b.cx + (Math.random() - 0.5) * b.w, ch, b.cz + (Math.random() - 0.5) * b.d); fx.sparks(p, 3, { c: [0x9dff5a, 0xe8ffb0], speed: 2, up: 3, life: 0.5 }); if (Math.random() < 0.3) fx.puff('smoke', p, 0.6); }
