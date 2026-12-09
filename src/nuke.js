@@ -10,7 +10,9 @@ const mat = (color, opacity, additive = true) => new THREE.MeshBasicMaterial({ c
 // green: a radioactive green mushroom cloud (Mike's) instead of the orange one
 const NUKE_COLS = { orange: { fire: 0xffe27a, fire2: 0xff7a1a, wave: 0xfff2c0, scorch: 0x1a0e08, stem: 0xffa040, cap: 0xff8a2a, capCool: 0xd06a3a, ring: 0xffc060, smoke: 0x5a4a40 },
   green: { fire: 0xe2ffb0, fire2: 0x39ff14, wave: 0xd8ffc0, scorch: 0x0a1a06, stem: 0x5aff3a, cap: 0x39ff14, capCool: 0x2ad82a, ring: 0xa8ff70, smoke: 0x2a4a28 } };
-export function nukeBlast(scene, at, R, { kind = 'nuke', color = null, secs = 1.6, onRadius = null, green = false } = {}) { const NC = NUKE_COLS[green ? 'green' : 'orange'];
+// look: a skin's nuke (air/nukeShows.js puts on the skin's own mushroom cloud): only the first flash, the shockwave and the scorch,
+// in the skin's colours ({ fire, ring, ring2, scorch }); the shockwave and onRadius run exactly as the classic nuke's
+export function nukeBlast(scene, at, R, { kind = 'nuke', color = null, secs = 1.6, onRadius = null, green = false, look = null } = {}) { const NC = NUKE_COLS[green ? 'green' : 'orange'];
   const g = new THREE.Group(); g.position.set(at.x, 0, at.z); scene.add(g); const parts = [];
   const add = (m) => { g.add(m); parts.push(m); return m; };
   let t = 0;
@@ -23,6 +25,14 @@ export function nukeBlast(scene, at, R, { kind = 'nuke', color = null, secs = 1.
       for (const o of rings) { const kk = Math.max(0, Math.min(1, (t - o.d) / secs)); o.r.scale.setScalar(0.5 + R * kk); o.r.material.opacity = 0.9 * (1 - kk); }
       dome.scale.set(R * k, R * 0.45 * k, R * k); dome.material.opacity = 0.3 * (1 - k); core.scale.setScalar(1.5 + k * 4); core.material.opacity = 0.8 * (1 - k * 1.5);
       if (onRadius && k < 1) onRadius(R * k); if (t > secs + 0.3) { scene.remove(g); return false; } return true; } };
+  }
+  if (look) { const fire = add(new THREE.Mesh(ball, mat(look.fire ?? 0xffffff, 1))), ws = [look.ring, look.ring2 ?? look.ring].map((c, i) => { const w = add(new THREE.Mesh(ringG, mat(c, 0.95 - i * 0.15))); w.rotation.x = -Math.PI / 2; w.position.y = 0.25 + i * 0.05; return w; });
+    const scorch = add(new THREE.Mesh(new THREE.CircleGeometry(1, 40), mat(look.scorch ?? NC.scorch, 0.7, false))); scorch.rotation.x = -Math.PI / 2; scorch.position.y = 0.06;
+    return { remove: () => scene.remove(g), update(dt) { t += dt; const k = Math.min(1, t / secs), life = 4.5, fb = Math.min(1, t / 0.35);
+      fire.scale.setScalar(R * 0.28 * fb); fire.position.y = R * 0.1 * fb; fire.material.opacity = Math.max(0, 1 - t / 0.9);
+      ws.forEach((w, i) => { const kk = Math.max(0, Math.min(1, (t - i * 0.12) / secs)); w.scale.setScalar(0.5 + R * (1 - i * 0.08) * kk); w.material.opacity = (0.95 - i * 0.15) * (1 - kk); });
+      scorch.scale.setScalar(R * 0.75 * Math.min(1, t / 0.6)); scorch.material.opacity = 0.7 * (1 - Math.max(0, (t - 3.5) / 1));
+      if (onRadius && k < 1) onRadius(R * k); if (t > life) { scene.remove(g); return false; } return true; } };
   }
   const fire = add(new THREE.Mesh(ball, mat(NC.fire, 1))), fire2 = add(new THREE.Mesh(ball, mat(NC.fire2, 0.8)));
   const wave = add(new THREE.Mesh(ringG, mat(NC.wave, 0.95))); wave.rotation.x = -Math.PI / 2; wave.position.y = 0.25;

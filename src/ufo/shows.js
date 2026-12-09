@@ -2,13 +2,15 @@
 // Concepts). Built on Zombie Air Raid's show kit (../air/skinFx.js); the shows themselves are in skinShows.js:
 //   a tapped death ray   the skin's own show where it lands (one starts at most every 0.6 s: a quicker tap gets a big hit)
 //   an automatic shot    a small hit in the skin's colours (it fires twice a second, faster when boosted: kept light)
-//   mini nuke / nuke     the same show much bigger, with more of it round the blast
+//   mini nuke / nuke     the same show much bigger, with more of it round the blast, and the skin's own mushroom cloud
+//                        (../air/nukeShows.js) in place of the plain orange one (Dec 8 2026)
 //   the beam             each one beamed up rises in the skin's own capture (an ice cube, a pumpkin, a bubble...)
 //   the walker's feet    a print and a puff where each foot comes down
 // The shows are looks, plus short holds on the townsfolk (frozen, dizzy, dancing, floating...: a second or two, never the
 // beam's own pull). The damage is the game's own, as before, and the seven skin specials (craftSkins.js ufoSkin) are untouched.
 import { createSkinFx } from '../air/skinFx.js';
 import { SHOWS, AUTO, CAP, FOOT } from './skinShows.js';
+import { skinNuke, nukeLook } from '../air/nukeShows.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 
@@ -27,6 +29,9 @@ export function createUfoShows(env) {
     // a mini nuke (big false) or the big one lands at `to`: the show much bigger in the middle, and more of it round about
     nuke(to, big) { const kd = kind(), k = key(); kit.play(kd, k, { lv: big ? 2 : 1, main: true }, to.x, to.z, big ? 2.3 : 1.5); const n = Math.max(1, Math.round((big ? 5 : 2) * K.detail)), spots = [];
       for (let i = 0; i < n; i++) { const s = K.spotFrom(to.x, to.z, big ? 6 : 3.4, big ? 10.5 : 5, spots); spots.push(s); K.later(0.4 + i * (big ? 0.3 : 0.45), () => kit.play(kd, k, { lv: big ? 2 : 1 }, s.x, s.z, big ? 1.15 : 0.95)); } },
+    // the nuke's own blast at `to` (R its radius): the skin's mushroom cloud, rings and headline (its finale comes with nuke()
+    // above); returns how the blast should look (nuke.js look), or null: no skin, the classic nuke. Looks only
+    nukeBody(to, R) { const kd = kind(), k = key(); if (!skinNuke(K, k, kd, to.x, to.z, R, { fin: false, u: 1.25, word: k !== 'toon' && k !== 'slasher' })) return null; return nukeLook(k, kd); },
     // someone (or a car, or a soldier) starts up the beam: they rise in the skin's own capture until they are aboard
     capture(c) { const A = pickT(CAP), s0 = c.scale.x || 1; let tr = rnd(0, 0.1);
       const follow = (it, dt, dy) => { if (!c.parent) return false; const k = c.scale.x / s0; it.x = c.position.x; it.y = c.position.y + dy * k; it.z = c.position.z; it.s = it.s0 * k;
