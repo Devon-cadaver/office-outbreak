@@ -1,6 +1,6 @@
 # Tornado Time! — itch.io page kit
 
-Everything needed to set up https://devs66.itch.io/ for the game. Current version: **1.57.1**. Upload `release/tornado-time-web-v1.57.1.zip` as an **HTML** project. Each version gets its own zip (`-vX.Y`), so older builds stay in `release/` to fall back to. All the images below are in `release/itch/tornado-time/`.
+Everything needed to set up https://devs66.itch.io/ for the game. Current version: **1.57.2**. Upload `release/tornado-time-web-v1.57.2.zip` as an **HTML** project. Each version gets its own zip (`-vX.Y`), so older builds stay in `release/` to fall back to. All the images below are in `release/itch/tornado-time/`.
 
 The game used to be called Dead City: Tornado Alley. From 1.28.0 it is **Tornado Time!**, with Kaiju Madness as its bonus game. Older zips keep their old `survive-dead-city-web` names.
 
@@ -15,7 +15,7 @@ The game used to be called Dead City: Tornado Alley. From 1.28.0 it is **Tornado
 | Short description / tagline | You are the tornado. Wreck six towns, swallow rival twisters, zap UFOs and blow up everything worth blowing up. |
 | Classification | Game |
 | Kind of project | **HTML** |
-| Uploads | `tornado-time-web-v1.57.1.zip` (about 40 MB, mostly the eleven songs). On an update, upload the new zip and delete or hide the old upload. Tick **This file will be played in the browser**. |
+| Uploads | `tornado-time-web-v1.57.2.zip` (about 40 MB, mostly the eleven songs). On an update, upload the new zip and delete or hide the old upload. Tick **This file will be played in the browser**. |
 | Embed options | Viewport **Click to launch in fullscreen**, or embed 480 × 854 (phone portrait) / 960 × 640 (desktop). Tick **Mobile friendly** and **Fullscreen button**. Orientation: Portrait for phones. |
 | Frame options | Leave SharedArrayBuffer off. No special headers needed. |
 | Pricing | Free (or "No payments"). |
@@ -123,6 +123,7 @@ Small browser games built fast, tested on a phone, and tuned by playing. Tornado
 
 ## Version history
 
+- **1.57.2** (2026-12-09): Blob Unleashed!: the blob now rolls over a building like a wave. Its own goo pours out of it, up the near wall, over the roof and down the far side, taking the building's shape in your skin's colours, while the blob climbs on top. Then the building sinks away inside the goo as before. The plain purple block is gone.
 - **1.57.1** (2026-12-09): Blob Unleashed!: buildings are no longer knocked to bits. The goo climbs a building and takes its shape, then the building sinks away inside it as it dissolves, with the blob riding on top and going down with it. Small buildings go quickly, big ones take longer and only dissolve while you stay close. A building too tall to climb is coated first and you flow over it once it is low enough. Pressed head-on into something you cannot pass, the blob now slips sideways round it instead of sticking. The slime trail and tendril feet sit on top of the sidewalks.
 - **1.57.0** (2026-12-09): The game is now called My Little Disaster, with a new logo: Tornado Time! is still the main game and the others are bonus games. Blob Unleashed!: new enemies built to fight the blob. Flamethrower soldiers stop your healing, foam teams slow you, sonic trucks shake you, cryo cannons freeze you, drones zap you and live fences guard some big targets. A red rival parasite eats the townsfolk and grows: eat it before it outgrows you. Every town has a mini boss (The Purifier, The Screamer, Absolute Zero, The Harvester, The Parasite) and the last town has a final boss, The Primordial. POUNCE on a boss for the biggest hit. The blob, its puddle and its slime trail now sit on top of the sidewalks, and goo that meets a wall spreads along it. Menus: the radar now shows little moving contacts behind the buttons, a tornado, a blob, zombies, kaiju footprints, a bomber and a saucer.
 - **1.56.0** (2026-12-09): BLOB UNLEASHED! A fifth game, in BONUS GAMES and QUICK PLAY. You are a living mass of wet black goo: drag to crawl, tap to lash a tendril, flick or press POUNCE to leap. Everyone you eat (people, cars, soldiers, tanks) makes you bigger and heals you, through five sizes with their own shapes: Spawn, Stalker, Hunter, Abomination, Apex. Small buildings are swallowed whole and big ones chewed down; trees and lamp posts go flat under you. The army from Beam 'Em Up! hunts you (soldiers, tanks, helicopters, jets, missile trucks), and from Hunter size your tendrils pull aircraft out of the sky. Big targets need a big enough blob (S2 to S5), each does something in town, and the nuclear plant turns you into the glowing Nukular Blob for a while. Six towns, three stars each, prize games, and 14 skins: Blob, Blood and Acid from the start, the rest (Lava, Slime, Ghost, Pumpkin, Candy, Gold, Ice, Void, Disco, Glitch, Cosmic) open as you beat the towns.
