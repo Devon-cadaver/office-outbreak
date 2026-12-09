@@ -183,8 +183,8 @@ export function createBlob(scene, renderer, world, on = () => {}) {
   function splat(x, z, s, a = 0.8, life = 9) { put(slime, x, z, s * 1.7, a, life); }
   const softTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,0.9)'); g.addColorStop(0.4, 'rgba(255,255,255,0.35)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
   const flatG = new THREE.PlaneGeometry(1, 1).rotateX(-PI / 2);
-  const glowM = new THREE.MeshBasicMaterial({ map: softTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.2 }), glow = new THREE.Mesh(flatG, glowM); glow.renderOrder = 0; glow.position.y = 0.04; scene.add(glow); /* its heartbeat, as a faint light on the street under it */
-  const shadeM = new THREE.MeshBasicMaterial({ map: softTex, color: 0x000000, transparent: true, depthWrite: false, opacity: 0.5 }), shade = new THREE.Mesh(flatG, shadeM); shade.renderOrder = -1; shade.position.y = 0.026; scene.add(shade); /* the dark it casts on the street, so it sits on the ground */
+  const glowM = new THREE.MeshBasicMaterial({ map: softTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.2 }), glow = new THREE.Mesh(flatG, glowM); glow.renderOrder = 0; glow.position.y = 0.135; scene.add(glow); /* its heartbeat, as a faint light on the street under it */
+  const shadeM = new THREE.MeshBasicMaterial({ map: softTex, color: 0x000000, transparent: true, depthWrite: false, opacity: 0.5 }), shade = new THREE.Mesh(flatG, shadeM); shade.renderOrder = -1; shade.position.y = 0.115; scene.add(shade); /* the dark it casts on the street, so it sits on the ground */
   const holder = new THREE.Group(); scene.add(holder);
 
   // ---------- the pool: a thin sheet of liquid under it. Its edge is a ring of points that ease toward where they should
@@ -226,7 +226,7 @@ export function createBlob(scene, renderer, world, on = () => {}) {
         if (d > td.len * 1.6 + 0.9 * R + 0.4) { drop(td.to, V3(0, 1.5, 0), td.r0 * 1.3 + 0.02); td.on = false; td.st = 'idle'; td.next = t + 0.1; on('snap', { big: R }); }
         else if (rel) { if (G.zip === td) G.zip = null; td.st = 'release'; td.t = 0; if (Math.random() < 0.5) addStrand(frontBall(dx / (d || 1), dz / (d || 1)).p, td.to, 0.012 + 0.02 * R, d + 0.5 * R + 0.3, 2.5, { fixed: true, drop: true }); } }
       else if (td.st === 'wrap') { td.wrap = min(1, td.t / 0.14); td.tip.copy(td.grab.o.position); td.tip.y = 0.1; if (td.wrap >= 1) { td.st = 'reel'; td.t = 0; td.rf = td.tip.clone(); td.rdur = (td.grab.kind === 'car' ? 0.55 : 0.2) + td.root.distanceTo(td.tip) * 0.03; } }
-      else if (td.st === 'reel') { const k = min(1, td.t / td.rdur), e = k * k, g = td.grab; td.tip.lerpVectors(td.rf, td.root, e); td.tip.y = max(0.08, td.tip.y);
+      else if (td.st === 'reel') { const k = min(1, td.t / td.rdur), e = k * k, g = td.grab; td.tip.lerpVectors(td.rf, td.root, e); td.tip.y = max(0.13, td.tip.y);
         if (g.o) { g.o.position.set(td.tip.x + (g.kind === 'car' ? rnd(-0.03, 0.03) : 0), max(0, td.tip.y - 0.1) + (g.kind === 'car' ? 0 : sin(k * PI) * 0.25 * R), td.tip.z); if (g.kind === 'car' && Math.random() < 0.4) on('drag', { x: td.tip.x, z: td.tip.z }); }
         if (k >= 1) { td.st = 'release'; td.t = 0; td.to.copy(td.tip); if (td.coil) { td.coil.on = false; td.coil.st = 'idle'; td.coil = null; } td.grab = null; td.wrap = 0; world.eaten(g); swallow(g.o, g.kind, g.mass); } }
       else if (td.st === 'release') { const k = min(1, td.t / 0.14); td.tip.lerpVectors(td.to, td.root, k * k); if (k >= 1) { td.on = false; td.st = 'idle'; td.next = t + rnd(0.02, 0.14); } } }
@@ -244,14 +244,14 @@ export function createBlob(scene, renderer, world, on = () => {}) {
           td.pl.set(G.c.x + cos(a2) * d2 + (moving ? G.v.x * 0.25 : 0), 0.03, G.c.z + sin(a2) * d2 + (moving ? G.v.z * 0.25 : 0)); const wl = world.wall(G.c.x, G.c.z, td.pl.x, td.pl.z, R); if (wl) td.pl.set(wl.x, min(wl.h * 0.8, 0.5 * R + 0.4) * rnd(0.4, 1), wl.z);
           td.plT = rnd(1.6, 3.8); td.tv.y += 2.5 + 1.5 * R; td.a = atan2(td.pl.z - G.c.z, td.pl.x - G.c.x); td.landed = false; }
         tA.copy(td.pl); if (!td.landed && td.tip.distanceTo(td.pl) < 0.12 * R + 0.05) { td.landed = true; if (td.pl.y < 0.2) splat(td.pl.x, td.pl.z, R * rnd(0.25, 0.4) + 0.08, 0.75, 6); on('land', { big: R, soft: true }); } }
-      td.tv.x += ((tA.x - td.tip.x) * 34 - td.tv.x * 5.5) * dt; td.tv.y += ((tA.y - td.tip.y) * 34 - td.tv.y * 5.5) * dt; td.tv.z += ((tA.z - td.tip.z) * 34 - td.tv.z * 5.5) * dt; td.tip.addScaledVector(td.tv, dt); if (td.tip.y < 0.04) { td.tip.y = 0.04; td.tv.y = abs(td.tv.y) * 0.3; }
+      td.tv.x += ((tA.x - td.tip.x) * 34 - td.tv.x * 5.5) * dt; td.tv.y += ((tA.y - td.tip.y) * 34 - td.tv.y * 5.5) * dt; td.tv.z += ((tA.z - td.tip.z) * 34 - td.tv.z * 5.5) * dt; td.tip.addScaledVector(td.tv, dt); if (td.tip.y < 0.13) { td.tip.y = 0.13; td.tv.y = abs(td.tv.y) * 0.3; }
       td.arch = hunting ? 0.2 : role === 0 ? 0.42 : role === 1 ? 0.05 : 0.1 + 0.25 * max(0, sin(el)); const ck = role === 2 && !hunting ? 3.2 + 1.3 * sin(t * 0.6 * td.f + td.ph) : 0; td.curlK += (ck - td.curlK) * min(1, dt * 3);
       if ((td.pickT -= dt) < 0 || !td.ball) { td.pickT = rnd(0.6, 1.2); td.ball = frontBall(cos(td.a), sin(td.a)); } }
     // every tendril: its root rides the mass, and the two bends of its curve trail a little behind, so it swings and whips
     for (const td of T) { if (!td.on || td.st === 'coil') continue; rootOf(td, tA); td.root.lerp(tA, min(1, dt * 16)); const r = td.root, tip = td.tip, L = r.distanceTo(tip), slack = clamp(1 - L / max(0.01, td.len), 0, 1), up = (td.arch + 0.5 * slack) * max(L, 0.3 * td.len);
       if (td.kind !== 'feel') { tB.lerpVectors(r, tip, 0.33); tB.y += up; tC.lerpVectors(r, tip, 0.7); tC.y += up * 0.75; }
       else if (td.role === 0) { tB.lerpVectors(r, tip, 0.25); tB.y += up * 1.9 + 0.2 * L; tC.lerpVectors(r, tip, 0.92); tC.y += up * 1.5 + 0.25 * L; }
-      else if (td.role === 1) { tB.lerpVectors(r, tip, 0.3); tB.y += up * 0.6; tC.lerpVectors(r, tip, 0.7); tC.y = max(0.05, tC.y - 0.1 * L); const sx = -(tip.z - r.z), sz = tip.x - r.x, sw = 0.22 * sin(G.t * 0.7 * td.f + td.ph); tB.x += sx * sw; tB.z += sz * sw; tC.x -= sx * sw; tC.z -= sz * sw; }
+      else if (td.role === 1) { tB.lerpVectors(r, tip, 0.3); tB.y += up * 0.6; tC.lerpVectors(r, tip, 0.7); tC.y = max(0.12, tC.y - 0.1 * L); const sx = -(tip.z - r.z), sz = tip.x - r.x, sw = 0.22 * sin(G.t * 0.7 * td.f + td.ph); tB.x += sx * sw; tB.z += sz * sw; tC.x -= sx * sw; tC.z -= sz * sw; }
       else { tB.lerpVectors(r, tip, 0.15); tB.y += up * 1.6 + 0.2 * L; tC.copy(tip); tC.x += (tip.x - r.x) * td.hook; tC.z += (tip.z - r.z) * td.hook; tC.y += up * 1.2 + td.hook * L * 0.6; }
       const fast = td.st === 'reach' || td.st === 'release' || td.st === 'reel'; td.c1.lerp(tB, min(1, dt * (fast ? 40 : 15))); td.c2.lerp(tC, min(1, dt * (fast ? 30 : 9))); } }
   // its tip splits into threads round the catch: the coil, and two thin strands from further back along the tendril
@@ -259,7 +259,7 @@ export function createBlob(scene, renderer, world, on = () => {}) {
     if (g.o) for (let i = 0; i < 2; i++) addStrand(td.pts[1 + i], g.o.position, 0.012 + 0.012 * G.R, 3 * G.R + 3, 1.2, { ok: () => td.grab === g, sag: rnd(0.05, 0.2) }); on('grab', { kind: g.kind }); }
   // tap: a tendril strikes at that spot. It coils round whoever is there and reels them in; if nobody is, it sticks and hauls the body over
   function strike(x, z) { if (G.pounce) return null; const td = T[15].on ? (T[16].on ? null : T[16]) : T[15]; if (!td) return null; const dx = x - G.c.x, dz = z - G.c.z, d0 = hypot(dx, dz) || 1, d = min(d0, reach());
-    tA.set(G.c.x + dx / d0 * d, 0.05, G.c.z + dz / d0 * d); const w = world.wall(G.c.x, G.c.z, tA.x, tA.z, G.R); if (w) tA.set(w.x, min(w.h * 0.8, 0.6 * G.R + 0.4), w.z);
+    tA.set(G.c.x + dx / d0 * d, 0.13, G.c.z + dz / d0 * d); const w = world.wall(G.c.x, G.c.z, tA.x, tA.z, G.R); if (w) tA.set(w.x, min(w.h * 0.8, 0.6 * G.R + 0.4), w.z);
     shoot(td, tA, clamp(0.09 + d * 0.022, 0.1, 0.28), 1, { fat: 1.25 }); G.face.set(dx / d0, 0, dz / d0); on('strike', { big: G.R }); jiggle(0.1); return td; }
   // flick: it coils, springs, stretches through the air and comes down with a splash
   function pounce(dx, dz, dist) { const d = hypot(dx, dz); if (!d || G.pounce) return; if (G.zip) G.zip = null; G.pounce = { st: 'coil', t: 0, dir: V3(dx / d, 0, dz / d), dist: dist || 2.4 * G.R + 2.6 }; G.face.copy(G.pounce.dir); on('coil', { big: G.R }); }
@@ -317,7 +317,7 @@ export function createBlob(scene, renderer, world, on = () => {}) {
       else if (m.st === 5) { if (m.mode === 'look') { m.open = 0.5 + 0.35 * sin(m.t * 5); if (G.prey) { m.to.x += (G.prey.x - m.to.x) * min(1, dt * 4); m.to.z += (G.prey.z - m.to.z) * min(1, dt * 4); } } else m.open = 0.12 * abs(sin(m.t * 22)); if (m.t >= m.hold) { m.st = 6; m.t = 0; m.o6 = m.open; m.e6 = m.ext; } }
       else { const k = min(1, m.t / 0.4); m.open = m.o6 * (1 - k); m.ext = m.e6 * (1 - k); m.em = 1 - k; if (k >= 1) { m.st = 0; m.head.group.visible = false; rp.on = false; continue; } }
       let dx = m.to.x - c.p.x, dz = m.to.z - c.p.z; const d = hypot(dx, dz) || 1; dx /= d; dz /= d; const q = c.s * R, sz = m.size * (0.5 + 0.5 * ease(m.em)), e = m.ext, a0 = 0.3 * q, a = a0 + (max(a0, min(d - 0.6 * m.size, 1.5 * R + 0.8)) - a0) * e;
-      m.base.set(c.p.x + dx * 0.2 * q, 0.05, c.p.z + dz * 0.2 * q); const top = envY(m.base.x, m.base.z), y0 = top + 0.35 * m.size * m.em;
+      m.base.set(c.p.x + dx * 0.2 * q, 0.13, c.p.z + dz * 0.2 * q); const top = envY(m.base.x, m.base.z), y0 = top + 0.35 * m.size * m.em;
       m.pos.set(c.p.x + dx * a, G.air + y0 + (m.to.y + 0.3 * m.size - y0) * e, c.p.z + dz * a);
       mZ.set(m.to.x - m.pos.x, (m.to.y - m.pos.y) * (0.3 + 0.7 * e), m.to.z - m.pos.z).normalize(); mX.set(mZ.z, 0, -mZ.x); if (mX.lengthSq() < 1e-6) mX.set(1, 0, 0); mX.normalize(); mY.crossVectors(mZ, mX); mM.makeBasis(mX, mY, mZ);
       const hg = m.head.group; hg.visible = true; hg.position.copy(m.pos); hg.quaternion.setFromRotationMatrix(mM); hg.scale.setScalar(sz); m.head.update(dt, t, { open: m.open, emerge: m.em, agit: max(G.agit, 0.4) });
@@ -428,9 +428,9 @@ export function createBlob(scene, renderer, world, on = () => {}) {
       const rg = prg[i]; rt = rt * spreadK * PSP[G.stage] * (1 + 0.1 * sin(3 * th + t * 0.31) + 0.07 * sin(5 * th - t * 0.23 + 1.3) + 0.5 * rg[0] * (0.55 + 0.45 * sin(t * rg[1] + rg[2]))) + R * (0.2 * Math.pow(max(0, sin(th * 2 + t * 0.13 + 0.7)), 3) + 0.15 * Math.pow(max(0, sin(th * 3 - t * 0.19 + 2.1)), 4));
       const cv = ct * vdx + sn * vdz; rt = (rt * (1 - 0.25 * str * max(0, cv)) + R * 1.1 * str * max(0, -cv) * max(0, -cv)) * airK * (1 + 0.5 * flat) * (1 - 0.3 * G.cower); /* the pool stops at a wall: an eighth of the edge is checked each frame */ if (world.wall && i % 8 === pwk % 8) { const far = rt + 2 * R + 2, w = world.wall(pcx, pcz, pcx + ct * far, pcz + sn * far, 0); pwl[i] = w ? max(0.2 * R, hypot(w.x - pcx, w.z - pcz) - 0.15) : 1e9; } rt = min(rt, pwl[i]);
       const tx = pcx + ct * rt, tz = pcz + sn * rt, rate = air ? 9 : 2 + 3 * max(0, cv) * min(1, sp); if (!pInit) { pux[i] = tx; puz[i] = tz; } else { pux[i] += (tx - pux[i]) * min(1, dt * rate); puz[i] += (tz - puz[i]) * min(1, dt * rate); } }
-    pInit = true; pwk++; pp[0] = pcx; pp[1] = 0.03 + hP; pp[2] = pcz; pn[0] = 0; pn[1] = 1; pn[2] = 0;
+    pInit = true; pwk++; pp[0] = pcx; pp[1] = 0.125 + hP; pp[2] = pcz; pn[0] = 0; pn[1] = 1; pn[2] = 0;
     /* a soft outline: the edge points are averaged with their neighbours, and the rim leans the way the outline faces */ for (let i = 0; i < NPU; i++) { let sx2 = 0, sz2 = 0; for (let k = -4; k <= 4; k++) { const j = (i + NPU + k) % NPU, w = PKW[k + 4]; sx2 += pux[j] * w; sz2 += puz[j] * w; } psx[i] = sx2; psz[i] = sz2; }
-    for (let i = 0; i < NPU; i++) { const dx = psx[i] - pcx, dz = psz[i] - pcz, a1 = (i + NPU - 1) % NPU, b1 = (i + 1) % NPU; let ux = psz[b1] - psz[a1], uz = psx[a1] - psx[b1]; const dl = hypot(ux, uz) || 1; ux /= dl; uz /= dl; if (ux * dx + uz * dz < 0) { ux = -ux; uz = -uz; } for (let r = 0; r < NRG; r++) { const o = (1 + r * NPU + i) * 3, f = PRING[r], s = PSLOPE[r], il = 1 / hypot(s, 1); pp[o] = pcx + dx * f; pp[o + 1] = 0.03 + hP * sqrt(max(0, 1 - f * f)); pp[o + 2] = pcz + dz * f; pn[o] = ux * s * il; pn[o + 1] = il; pn[o + 2] = uz * s * il; } }
+    for (let i = 0; i < NPU; i++) { const dx = psx[i] - pcx, dz = psz[i] - pcz, a1 = (i + NPU - 1) % NPU, b1 = (i + 1) % NPU; let ux = psz[b1] - psz[a1], uz = psx[a1] - psx[b1]; const dl = hypot(ux, uz) || 1; ux /= dl; uz /= dl; if (ux * dx + uz * dz < 0) { ux = -ux; uz = -uz; } for (let r = 0; r < NRG; r++) { const o = (1 + r * NPU + i) * 3, f = PRING[r], s = PSLOPE[r], il = 1 / hypot(s, 1); pp[o] = pcx + dx * f; pp[o + 1] = 0.125 + hP * sqrt(max(0, 1 - f * f)); pp[o + 2] = pcz + dz * f; pn[o] = ux * s * il; pn[o + 1] = il; pn[o + 2] = uz * s * il; } }
     aPP.needsUpdate = aPN.needsUpdate = true; shade.position.x = pcx; shade.position.z = pcz; shade.scale.setScalar((3.6 * R * spreadK + 1) * airK); shadeM.opacity = 0.5 * airK;
 
     // --- the tubes: tendrils, the coil round a catch, strands ---
@@ -440,10 +440,10 @@ export function createBlob(scene, renderer, world, on = () => {}) {
         for (let i = 0; i <= TS; i++) { const u = i / TS, a = ow.ph + u * TAU * 2.2 * ow.wrap + t * 2, o = i * 3; PT[o] = gp.x + cos(a) * pr; PT[o + 1] = gp.y + 0.05 + ph * u * ow.wrap; PT[o + 2] = gp.z + sin(a) * pr; RD[i] = rr * (1 - 0.5 * u) * (0.3 + 0.7 * ow.wrap) + 0.004; } tube(base, TS, TR, fs); td.drawn = true; continue; }
       const r = td.root, tip = td.tip, L = max(0.05, r.distanceTo(tip)), dx = (tip.x - r.x) / L, dz = (tip.z - r.z) / L, stuck = td.st === 'stuck' || td.st === 'zip' || td.st === 'wrap' || td.st === 'reel', planted = td.kind === 'feel' && td.role === 0 && td.landed, wig = td.wig * (stuck || planted ? 0.3 : 1) * L, rr = td.r0 * clamp(sqrt(td.len / L), 0.5, 1.35), wp = t * (3 + 3 * td.f) + 6 * G.flow;
       for (let i = 0; i <= TS; i++) { const u = i / TS, v = 1 - u, b0 = v * v * v, b1 = 3 * v * v * u, b2 = 3 * v * u * u, b3 = u * u * u, o = i * 3, env = sin(u * PI), w = wig * env * sin(u * 6.5 - wp + td.ph), wy = wig * 0.6 * env * cos(u * 5.2 - wp * 0.8 + td.ph);
-        PT[o] = b0 * r.x + b1 * td.c1.x + b2 * td.c2.x + b3 * tip.x - dz * w; PT[o + 1] = max(0.03, b0 * r.y + b1 * td.c1.y + b2 * td.c2.y + b3 * tip.y + wy); PT[o + 2] = b0 * r.z + b1 * td.c1.z + b2 * td.c2.z + b3 * tip.z + dx * w;
+        PT[o] = b0 * r.x + b1 * td.c1.x + b2 * td.c2.x + b3 * tip.x - dz * w; PT[o + 1] = max(0.12, b0 * r.y + b1 * td.c1.y + b2 * td.c2.y + b3 * tip.y + wy); PT[o + 2] = b0 * r.z + b1 * td.c1.z + b2 * td.c2.z + b3 * tip.z + dx * w;
         RD[i] = rr * ((1 - 0.8 * Math.pow(u, 1.15)) * (1 + 1.1 * v * v * v * v) * (1 + 0.14 * sin(u * 9 - t * 5 + td.ph)) + (stuck || planted ? 0.7 * clamp((u - 0.86) / 0.14, 0, 1) : 0)) + 0.004; }
       if (td.curlK > 0.05) { const i0 = TS - 6, o0 = i0 * 3, ox = PT[o0], oy = PT[o0 + 1], oz = PT[o0 + 2]; /* its tip rolls up, in the plane it lies in */
-        for (let i = i0 + 1; i <= TS; i++) { const s = (i - i0) / 6, a = td.curlK * s * s, o = i * 3, ax = PT[o] - ox, ay = PT[o + 1] - oy, az = PT[o + 2] - oz, h = ax * dx + az * dz, ca = cos(a), sa = sin(a), h2 = h * ca - ay * sa, y2 = h * sa + ay * ca; PT[o] = ox + ax + dx * (h2 - h); PT[o + 1] = max(0.03, oy + y2); PT[o + 2] = oz + az + dz * (h2 - h); } }
+        for (let i = i0 + 1; i <= TS; i++) { const s = (i - i0) / 6, a = td.curlK * s * s, o = i * 3, ax = PT[o] - ox, ay = PT[o + 1] - oy, az = PT[o + 2] - oz, h = ax * dx + az * dz, ca = cos(a), sa = sin(a), h2 = h * ca - ay * sa, y2 = h * sa + ay * ca; PT[o] = ox + ax + dx * (h2 - h); PT[o + 1] = max(0.12, oy + y2); PT[o + 2] = oz + az + dz * (h2 - h); } }
       if (!stuck && !planted) RD[TS] *= 0.25; td.pts[0].set(PT[9], PT[10], PT[11]); td.pts[1].set(PT[21], PT[22], PT[23]); td.pts[2].set(PT[33], PT[34], PT[35]); td.p2.set(PT[6], PT[7], PT[8]); tube(base, TS, TR, fs); td.drawn = true; onT.push(td); }
     let nS = 0;
     for (const s of S) { const base = SB + s.i * SV; if (!s.on) { if (s.drawn) { hideTube(base, SV); s.drawn = false; } continue; } s.t += dt; const a = s.a, L = a.distanceTo(s.b);
@@ -455,7 +455,7 @@ export function createBlob(scene, renderer, world, on = () => {}) {
     G.nS = nS;
 
     // --- the cords: over the heaps, out along the street, between the heaps ---
-    const floorY = G.y + (air ? G.air * 0.75 : 0), thk = 0.7 + 0.3 * TUNE.thick; onR.length = 0;
+    const floorY = G.y + (air ? G.air * 0.75 : 0.1), thk = 0.7 + 0.3 * TUNE.thick; onR.length = 0;
     for (const rp of RP) { const base = RB + rp.i * RV; if (!rp.on) { if (rp.drawn) { hideTube(base, RV); rp.drawn = false; } continue; } if (rp.type === 4) continue;
       const c = rp.cl, q = c.s * R, ccx = c.p.x, ccz = c.p.z, w = t * rp.f, lyr = rp.lift * q * c.h * (1 - 0.5 * flat);
       if (rp.type === 3) { const b = rp.b, bq = b.s * R, ax = ccx + cos(rp.th) * 0.22 * q, az = ccz + sin(rp.th) * 0.22 * q, bx2 = b.p.x + cos(rp.span) * 0.22 * bq, bz2 = b.p.z + sin(rp.span) * 0.22 * bq, L = hypot(bx2 - ax, bz2 - az) || 0.01; if (!rp.L0) rp.L0 = L; rp.L0 += (L - rp.L0) * min(1, dt * 0.3);
@@ -497,7 +497,7 @@ export function createBlob(scene, renderer, world, on = () => {}) {
       if (k >= 1) { holder.remove(o); items.splice(i, 1); on('gone', { o, kind: it.kind }); } }
 
     // --- residue: slime that dries away, veins that pulse with the heartbeat ---
-    for (const K of [slime, veins]) { const pulse = K === veins ? 0.35 + 0.65 * G.beat : 1; for (let i = 0; i < K.n; i++) { const d = K.d[i]; if (d.life <= 0) { if (K.aA.array[i] !== 0) { K.aA.array[i] = 0; K.im.setMatrixAt(i, ZERO); } continue; } d.life -= dt; K.aA.array[i] = d.a * min(1, d.life / (d.max * 0.5)) * pulse; m4.compose(sc.set(d.x, 0.035 + i * 0.00005, d.z), q1.setFromAxisAngle(upV, d.r), tD.set(d.s, 1, d.s)); K.im.setMatrixAt(i, m4); } K.aA.needsUpdate = true; K.im.instanceMatrix.needsUpdate = true; }
+    for (const K of [slime, veins]) { const pulse = K === veins ? 0.35 + 0.65 * G.beat : 1; for (let i = 0; i < K.n; i++) { const d = K.d[i]; if (d.life <= 0) { if (K.aA.array[i] !== 0) { K.aA.array[i] = 0; K.im.setMatrixAt(i, ZERO); } continue; } d.life -= dt; K.aA.array[i] = d.a * min(1, d.life / (d.max * 0.5)) * pulse; m4.compose(sc.set(d.x, 0.108 + i * 0.00005, d.z), q1.setFromAxisAngle(upV, d.r), tD.set(d.s, 1, d.s)); K.im.setMatrixAt(i, m4); } K.aA.needsUpdate = true; K.im.instanceMatrix.needsUpdate = true; }
   }
 
   function setRes(n) { if (n === RES) return; RES = n; mc.init(n); }

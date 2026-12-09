@@ -74,7 +74,7 @@ export function comboHud(mult, left) { if (!FUN.combo) return; if (!comboEl) { s
 // town); each game moves it clear of its own buttons with --bossB (up from the bottom), --bossL, --bossX and --bossW ----------
 let bossEl = null, bossKey = '';
 export function bossBar(name, frac = 1, secs = 0, hint = '') { if (name == null) { if (bossEl && bossKey !== '') { bossKey = ''; bossEl.style.display = 'none'; } return; } if (!bossEl) { style(); bossEl = el('div', 'bossBar', '<b></b><i><u></u></i><em></em><small></small>'); document.body.appendChild(bossEl); }
-  const s = Math.max(0, Math.ceil(secs)), k = name + '|' + s + '|' + hint; if (k !== bossKey) { bossKey = k; bossEl.style.display = 'block'; bossEl.firstChild.textContent = name; bossEl.lastChild.textContent = hint; bossEl.children[2].textContent = '⏱ ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); bossEl.classList.toggle('low', s <= 15); }
+  const s = Math.max(0, Math.ceil(secs)), k = name + '|' + s + '|' + hint; if (k !== bossKey) { bossKey = k; bossEl.style.display = 'block'; bossEl.firstChild.textContent = name; bossEl.lastChild.textContent = hint; bossEl.children[2].textContent = secs < 0 ? '' : '⏱ ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); bossEl.classList.toggle('low', secs >= 0 && s <= 15); }
   bossEl.children[1].firstChild.style.transform = 'scaleX(' + Math.max(0, Math.min(1, frac)).toFixed(3) + ')'; }
 export const bossDue = (level, levels) => FUN.boss && MODE === 'normal' && level >= levels; // the last town, in an ordinary round
 export const miniDue = (level, levels) => FUN.mini && MODE === 'normal' && level < levels; // a mini boss: every town before the last, in an ordinary round

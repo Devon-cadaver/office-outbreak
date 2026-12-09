@@ -1,6 +1,6 @@
 {
-  "name": "Tornado Time!",
-  "short_name": "Tornado Time",
+  "name": "My Little Disaster",
+  "short_name": "Little Disaster",
   "description": "You are the storm. Wreck the town! With Kaiju Madness as a bonus game: be the monster.",
   "start_url": "./index.html",
   "scope": "./",

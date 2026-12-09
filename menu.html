@@ -7,9 +7,9 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="Tornado Time!" />
+  <meta name="apple-mobile-web-app-title" content="My Little Disaster" />
   <link rel="apple-touch-icon" href="./icon-180.png" />
-  <title>Tornado Time!</title>
+  <title>My Little Disaster</title>
   <link rel="stylesheet" href="./src/style.css" />
   <style>
     body { background: #120a1f; }
@@ -109,7 +109,7 @@
 </head>
 <body>
   <canvas id="scene"></canvas><div id="shade"></div><div id="flash"></div><div id="load"><i></i><i></i><i></i></div>
-  <img id="logo" src="./logo.png" alt="Tornado Time!" width="1200" height="700">
+  <img id="logo" src="./logo.png" alt="My Little Disaster" width="1200" height="700">
   <div id="tap"><b>▶ TAP TO PLAY</b><small>🔊 Turn your sound on</small></div>
   <div id="menu" class="screen">
     <button class="choice quick" id="quickBtn"><b>▶ QUICK PLAY</b><span>Straight into a round, right where you left off.</span></button>
@@ -212,5 +212,6 @@
     } catch (e) { console.warn(e); }
   </script>
   <script type="module" src="./src/radarSweep.js"></script>
+  <script type="module" src="./src/radarBlips.js"></script>
 </body>
 </html>

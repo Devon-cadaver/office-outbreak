@@ -31,6 +31,7 @@ import { createArmy } from '../ufo/army.js';
 import { endCard, endClear } from '../endFx.js';
 import { createBlob, STAGES, stageOf, rToMass } from './blob.js';
 import { BLOB_SKINS, BLOB_KEYS } from './skins.js';
+import { createFoes } from './foes.js';
 import { unlock as bUnlock, sfx as bs, soundOn as bSound, growl, thump } from './sound.js';
 
 const $ = (id) => document.getElementById(id), V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rnd = (a, b) => a + Math.random() * (b - a);
@@ -63,7 +64,7 @@ let level = 1; const L = () => LEVELS[level - 1];
 let noSave = false, memOpen = 0;
 const unlocked = () => { let n = 1; try { n = +localStorage.getItem(levelKey('bl')) || 1; } catch { n = 1; } return max(1, min(LEVELS.length, max(n, memOpen))); };
 // what a meal is worth: [mass it adds, health it gives back, points]
-const FOOD = { person: [1.1, 2.5, 30], car: [4, 6, 80], building: [0, 3, 0], soldier: [1.1, 2.5, 0], tank: [6, 7, 0], gunship: [5, 6, 0], jet: [5, 8, 0], launcher: [5, 6, 0], poi: [22, 35, 0] };
+const FOOD = { person: [1.1, 2.5, 30], car: [4, 6, 80], building: [0, 3, 0], soldier: [1.1, 2.5, 0], tank: [6, 7, 0], gunship: [5, 6, 0], jet: [5, 8, 0], launcher: [5, 6, 0], poi: [22, 35, 0], burner: [1.3, 3, 60], chem: [1.3, 3, 60], sonic: [5, 7, 220], cryo: [5, 7, 220], drone: [1, 2, 80], rival: [6, 12, 400], boss: [14, 40, 1500], boss2: [20, 60, 5000] };
 const HURT_K = 0.85, MASS_MAX = rToMass(4); /* the army's hits, scaled: the blob swats most of what comes near, so what does land counts for more. MASS_MAX: as big as it gets */
 const START_M = 3.2, NUKE_R = 20;
 
@@ -152,8 +153,12 @@ const world = {
       if (n < 1e-4) { const e4 = [c.x - b.box.min.x, b.box.max.x - c.x, c.z - b.box.min.z, b.box.max.z - c.z], i = e4.indexOf(min(...e4)); nx = [-1, 1, 0, 0][i]; nz = [0, 0, -1, 1][i]; n = 1; c.x = [b.box.min.x, b.box.max.x, c.x, c.x][i]; c.z = [c.z, c.z, b.box.min.z, b.box.max.z][i]; }
       nx /= n; nz /= n; c.x = qx + nx * rr; c.z = qz + nz * rr; hit = { nx, nz }; } return hit; },
   block(p, r, c) { const R = blob.R; for (const b of solids) { if (b.done || p.y > b.h + 0.1) continue; const x0 = b.box.min.x - r, x1 = b.box.max.x + r, z0 = b.box.min.z - r, z1 = b.box.max.z + r; if (p.x <= x0 || p.x >= x1 || p.z <= z0 || p.z >= z1 || canEat(b, R)) continue;
-      const dx = p.x - c.x, dz = p.z - c.z; let t0 = 0; if (abs(dx) > 1e-6) t0 = max(t0, min((x0 - c.x) / dx, (x1 - c.x) / dx)); if (abs(dz) > 1e-6) t0 = max(t0, min((z0 - c.z) / dz, (z1 - c.z) / dz));
-      if (t0 > 0 && t0 < 1) { p.x = c.x + dx * t0; p.z = c.z + dz * t0; } } } };
+      /* held off a wall, the goo does not stop dead: it flattens on the face it met and spreads sideways along it, so it wraps the corners */
+          const dx = p.x - c.x, dz = p.z - c.z;
+          if (c.x > x0 && c.x < x1 && c.z > z0 && c.z < z1) { const fa = c.x - x0, fb = x1 - c.x, fc = c.z - z0, fd = z1 - c.z, m = min(fa, fb, fc, fd); if (m === fa) p.x = x0; else if (m === fb) p.x = x1; else if (m === fc) p.z = z0; else p.z = z1; continue; }
+          let tx = -1, tz = -1; if (abs(dx) > 1e-6) tx = min((x0 - c.x) / dx, (x1 - c.x) / dx); if (abs(dz) > 1e-6) tz = min((z0 - c.z) / dz, (z1 - c.z) / dz);
+          const t0 = max(tx, tz); if (t0 <= 0 || t0 >= 1) continue; const rem = (1 - t0) * Math.hypot(dx, dz) * 0.7;
+          if (tx >= tz) { p.x = c.x + dx * t0; p.z += (dz >= 0 ? rem : -rem); } else { p.z = c.z + dz * t0; p.x += (dx >= 0 ? rem : -rem); } } } };
 
 let beatWas = 0, growlT = 5, stageWas = 0;
 const blob = createBlob(scene, renderer, world, (ev, o) => {
@@ -165,9 +170,11 @@ const blob = createBlob(scene, renderer, world, (ev, o) => {
   else if (ev === 'gone') { if (o.kind !== 'building') o.o.traverse((m) => { if (m.geometry) m.geometry.dispose(); }); }
   else bs(ev, o); });
 blob.G.c.set(0, 0, 0); blob.setMass(START_M);
-const heal = (v) => { blob.G.hp = min(100, blob.G.hp + v); };
+/* what the blob-hunting units do to it: fire stops healing, foam and sound slow it, ice holds it then leaves it brittle */
+let burnT = 0, slowT = 0, shakeT = 0, frozeT = 0, brittleT = 0, knX = 0, knZ = 0, ailFx = 0;
+const heal = (v) => { if (burnT > 0) return; blob.G.hp = min(100, blob.G.hp + v); };
 // something went down the hatch (kind: FOOD). People, cars and soldiers count toward the round's meal
-function ate(kind, pos, grow = true) { const F = FOOD[kind]; if (state !== 'play') return; heal(F[1]); if (grow && F[0]) blob.setMass(blob.G.m + F[0]); if (kind === 'person' || kind === 'car' || kind === 'soldier') abd++; stats[kind] = (stats[kind] || 0) + 1; if (F[2]) award(F[2], pos || blob.G.c, '', kind === 'person' && chain % 4 !== 3); }
+function ate(kind, pos, grow = true) { const F = FOOD[kind]; if (state !== 'play') return; heal(F[1]); if (grow && F[0]) blob.setMass(blob.G.m + F[0]); if (kind === 'person' || kind === 'car' || kind === 'soldier' || kind === 'burner' || kind === 'chem') abd++; stats[kind] = (stats[kind] || 0) + 1; if (F[2]) award(F[2], pos || blob.G.c, '', kind === 'person' && chain % 4 !== 3); }
 
 // ---------- eating what it touches, and the town keeping its crowd ----------
 function eatTouching() { const c = blob.G.c, R = blob.R, rP = 0.5 * R + 0.1 + (blob.G.slam > 0 ? 0.5 * R + 0.3 : 0); if (blob.G.air > 0.3) return;
@@ -197,15 +204,19 @@ function smash(dt) { if ((smashT -= dt) > 0 || blob.G.air > 0.3) return; const c
   const at = V3(min(nb.box.max.x, max(nb.box.min.x, c.x)), min(nb.h * 0.5, 0.6 * R + 0.3), min(nb.box.max.z, max(nb.box.min.z, c.z))); blob.maw(at.x, at.z, { fast: true, mode: 'snap', hold: 0.15, y: at.y });
   if (nb.poi) hitPoi(nb.poi, at); else hitBuilding(nb, 1 + (st >= 2 ? 1 : 0) + (st >= 4 ? 1 : 0), at); }
 // a pounce lands: what is under it is flattened
-function slam() { const c = blob.G.c, R = blob.R, r = 0.8 * R + 0.5; for (const b of blds) if (!b.done && !canEat(b, R) && dist2(b, c.x, c.z) < r * 0.6) hitBuilding(b, 2, V3(b.cx, 0.5, b.cz)); const n = army.hitArea(c, r, { quiet: true }); if (n) fedOnArmy(n, 'soldier'); }
+function slam() { const c = blob.G.c, R = blob.R, r = 0.8 * R + 0.5; for (const b of blds) if (!b.done && !canEat(b, R) && dist2(b, c.x, c.z) < r * 0.6) hitBuilding(b, 2, V3(b.cx, 0.5, b.cz)); const n = army.hitArea(c, r, { quiet: true }); if (n) fedOnArmy(n, 'soldier'); foes.touch(c, r, true); }
 function fedOnArmy(n, kind) { for (let i = 0; i < n; i++) ate(kind, blob.G.c); }
+const overBlob = () => V3(blob.G.c.x, blob.R, blob.G.c.z);
+const foes = createFoes({ scene, fx, blob, banner, popup, award, after, collide, ate, hurt, sfx: gs, foeK: () => RK.foe, played: () => played, bossBar, absorb: (x, z, r) => { for (const b of blds) if (!b.done && !b.poi && dist2(b, x, z) < r) { hitBuilding(b, 99, V3(b.cx, 0.5, b.cz)); return true; } return false; }, people: () => people, takePerson: (p) => { const i = people.indexOf(p); if (i >= 0) people.splice(i, 1); p.userData.caught = true; if (p.parent) p.parent.remove(p); }, poiBoxes: () => poiOrder.filter((k) => !pois[k].done).map((k) => pois[k].box),
+  burn: (t) => { if (burnT <= 0) popup(overBlob(), 'ON FIRE! NO HEALING', '#ff9a3a'); burnT = max(burnT, t); }, slow: (t) => { if (slowT <= 0) popup(overBlob(), 'FOAMED! SLOWED', '#b6ff7a'); slowT = max(slowT, t); },
+  shake: (t) => { if (shakeT <= 0) popup(overBlob(), 'SHAKEN!', '#c9a6ff'); shakeT = max(shakeT, t); }, freeze: (t) => { frozeT = t; brittleT = t + 4; popup(overBlob(), 'FROZEN!', '#8ff0ff'); }, knock: (nx, nz) => { knX = nx * 7; knZ = nz * 7; } });
 
 // ---------- the army (Beam 'Em Up!'s): it shoots at shipState ----------
 let blindT = 0, radarDown = false, radioDown = false, stink = false, nukeT = 0, hurtSfx = -9, dmgPop = 0, dmgPopT = -9;
 const shipState = { pos: V3(), vel: blob.G.v, r: 1, get alive() { return state === 'play'; } };
 function hurt(dmg, kind, at) { if (state !== 'play') return; const c = blob.G.c, P = V3(c.x, 0.6 * blob.R + 0.5, c.z);
   if (nukeT > 0) { if (played - dmgPopT > 0.3) { dmgPopT = played; popup(P, 'BLOCKED!', '#ffd24a'); } return; }
-  dmg *= RK.hurt * HURT_K; blob.hurt(dmg, at ? at.x : c.x, at ? at.z : c.z); stats.dmg = (stats.dmg || 0) + dmg; hurtK = min(1, hurtK + 0.15 + dmg * 0.06); jolt(min(0.55, 0.05 + dmg * 0.05));
+  dmg *= RK.hurt * HURT_K * (brittleT > 0 ? 1.5 : 1); blob.hurt(dmg, at ? at.x : c.x, at ? at.z : c.z); stats.dmg = (stats.dmg || 0) + dmg; hurtK = min(1, hurtK + 0.15 + dmg * 0.06); jolt(min(0.55, 0.05 + dmg * 0.05));
   if (played - hurtSfx > 0.13) { hurtSfx = played; gs.hurt(); } dmgPop += dmg; if (played - dmgPopT > 0.35 || dmg >= 4) { popup(P, '-' + max(1, round(dmgPop)), '#ff6a5a'); dmgPop = 0; dmgPopT = played; }
   if (blob.G.hp <= 0) finish('dead'); }
 const army = createArmy({ foeK: () => RK.foe, bossDown: () => {}, gunPow: () => 1, scene, fx, twisters, toScreen, edgeArrow, popup, banner, award, jolt, coach: () => false, coachSeen: () => true, inView: (p, y) => toScreen(p, y).on, flash: (v) => { flashT = max(flashT, v); },
@@ -216,8 +227,8 @@ const army = createArmy({ foeK: () => RK.foe, bossDown: () => {}, gunPow: () => 
 function lash(tg) { blob.strike(tg.pos.x, tg.pos.z); const kind = tg.kind; after(0.16, () => { if (tg.ok && !tg.ok()) return; tg.hit(); if (FOOD[kind]) ate(kind, tg.pos); }); }
 let lashT = 1, touchT = 0;
 function fight(dt) { const c = blob.G.c, R = blob.R, st = blob.G.stage;
-  if ((touchT -= dt) < 0) { touchT = 0.2; const n = army.hitArea(c, 0.55 * R + 0.2, { quiet: true }); if (n) fedOnArmy(n, 'soldier'); /* trees, benches and lamp posts go down under it */ if (T.city.knock(c.x, c.z, 0.6 * R + 0.3, blob.G.v.x, blob.G.v.z)) T.freeKnocked(); }
-  if ((lashT -= dt) < 0) { lashT = 1.6 - 0.15 * st; const tg = army.nearest(c, blob.reach() + 0.5, st < 2); if (tg) lash(tg); } } /* (aircraft: only once it is a Hunter) */
+  if ((touchT -= dt) < 0) { touchT = 0.2; const n = army.hitArea(c, 0.55 * R + 0.2, { quiet: true }); if (n) fedOnArmy(n, 'soldier'); foes.touch(c, 0.55 * R + 0.2); /* trees, benches and lamp posts go down under it */ if (T.city.knock(c.x, c.z, 0.6 * R + 0.3, blob.G.v.x, blob.G.v.z)) T.freeKnocked(); }
+  if ((lashT -= dt) < 0) { lashT = (1.6 - 0.15 * st) * (shakeT > 0 ? 1.8 : 1); const tg = foes.nearest(c, blob.reach() + 0.5) || army.nearest(c, blob.reach() + 0.5, st < 2); if (tg) lash(tg); } } /* (aircraft: only once it is a Hunter) */
 
 // ---------- big targets ----------
 const mapEl = $('taMap'), mapCtx = mapEl.getContext('2d'), poiMarks = []; let mapBase = null, mapT = 0;
@@ -278,13 +289,14 @@ let press = null, moveTo = null, stuckT = 0, pounceCd = 0; const stick = $('taSt
 let zoom = 1; try { zoom = +localStorage.getItem('bl_zoom') || 1; } catch { zoom = 1; } const setZoom = (z) => { zoom = max(0.7, min(1.9, z)); try { localStorage.setItem('bl_zoom', String(zoom)); } catch { /* ignore */ } };
 $('taZoomIn').addEventListener('click', () => setZoom(zoom * 0.85)); $('taZoomOut').addEventListener('click', () => setZoom(zoom * 1.18));
 function tapAt(x, y) { const p = toGround(x, y); if (!p) return; const c = blob.G.c, R = blob.R, rc = blob.reach(), far = (q) => hypot(q.x - c.x, q.z - c.z);
+  const ft = foes.pick((pos) => { const s = toScreen(pos, pos.y || 0); return hypot(s.x - x, s.y - y); }); if (ft) { if (far(ft.pos) < rc * 1.5 + 1) lash(ft); else moveTo = V3(ft.pos.x, 0, ft.pos.z); return; }
   const tg = army.pick((pos) => { const s = toScreen(pos, pos.y || 0); return hypot(s.x - x, s.y - y); });
   if (tg) { if (far(tg.pos) < rc * 1.5 + 1 && (blob.G.stage >= 2 || (tg.kind !== 'jet' && tg.kind !== 'gunship'))) lash(tg); else { moveTo = V3(tg.pos.x, 0, tg.pos.z); if (tg.kind === 'jet' || tg.kind === 'gunship') popup(V3(c.x, R, c.z), blob.G.stage < 2 ? 'TOO SMALL TO REACH IT!' : 'OUT OF REACH!', '#ff9a8a'); } return; }
   for (const k of poiOrder) if (!pois[k].done && ray.ray.intersectsBox(pois[k].box)) { goToPoi(k); return; }
   let nb = null, nd = 1e9; for (const b of blds) { if (b.done || !ray.ray.intersectBox(b.box, hitP)) continue; const d = hitP.distanceTo(ray.ray.origin); if (d < nd) { nd = d; nb = b; } }
   if (nb) { const d = dist2(nb, c.x, c.z); if (d < rc) { blob.strike(nb.cx, nb.cz); if (!canEat(nb, R)) after(0.2, () => hitBuilding(nb, 1 + (blob.G.stage >= 3 ? 1 : 0), V3(nb.cx, min(nb.h * 0.5, 1.5), nb.cz))); } else moveTo = V3(nb.cx, 0, nb.cz); return; }
   if (far(p) <= rc) blob.strike(p.x, p.z); else moveTo = V3(p.x, 0, p.z); }
-function doPounce(dx, dz) { if (state !== 'play' || pounceCd > 0) return; if (dx == null) { const m = blob.G.move, pr = blob.G.prey, f = blob.G.face, c = blob.G.c; if (m) { dx = m.x; dz = m.y; } else if (pr) { dx = pr.x - c.x; dz = pr.z - c.z; } else { dx = f.x; dz = f.z; } } pounceCd = 1.1; moveTo = null; blob.pounce(dx, dz); }
+function doPounce(dx, dz) { if (state !== 'play' || pounceCd > 0 || frozeT > 0) return; if (dx == null) { const m = blob.G.move, pr = blob.G.prey, f = blob.G.face, c = blob.G.c; if (m) { dx = m.x; dz = m.y; } else if (pr) { dx = pr.x - c.x; dz = pr.z - c.z; } else { dx = f.x; dz = f.z; } } pounceCd = 1.1; moveTo = null; blob.pounce(dx, dz); }
 canvas.addEventListener('pointerdown', (e) => { unlockAudio(); bUnlock(); if (state !== 'play' || press) return; press = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), hist: [[e.clientX, e.clientY, performance.now()]], moved: false }; try { canvas.setPointerCapture(e.pointerId); } catch { /* ignore */ } });
 canvas.addEventListener('pointermove', (e) => { if (!press || e.pointerId !== press.id) return; const now = performance.now(); press.hist.push([e.clientX, e.clientY, now]); while (press.hist.length > 2 && now - press.hist[0][2] > 120) press.hist.shift();
   const dx = e.clientX - press.x, dy = e.clientY - press.y, d = hypot(dx, dy); if (d > 12) press.moved = true;
@@ -341,7 +353,7 @@ const fsMode = initFullscreen(() => state === 'play' || state === 'outro');
 function start() { endClear(); RK = roundK('bl'); bossBar(null); comboHud(1, 0); fsMode.play(); if (!noSave) saveLast('bl', level); unlockAudio(); bUnlock(); roundId++; timers.length = 0; bot = false;
   buildWorld(); setupPoiHud(); blob.setSkin(skin); blob.setLight(1); blob.setMass(START_M); blob.G.hp = 100; blob.G.move = null; stageWas = 0;
   score = 0; chain = 0; lastHit = -9; tLeft = round(L().time * RK.time); played = 0; abd = 0; stats = {}; blindT = nukeT = 0; radarDown = radioDown = stink = false; moveTo = null; press = null; outro = null; hurtK = 0; dmgPop = 0; dmgPopT = hurtSfx = -9; lashT = 2; smashT = 0;
-  army.spawnTown(); for (const s of ['taStart', 'taEnd', 'taPaused', 'taPrize']) $(s).classList.add('hidden'); $('ta').classList.remove('hidden');
+  army.spawnTown(); foes.reset(level, T.lim); burnT = slowT = shakeT = frozeT = brittleT = 0; knX = knZ = 0; for (const s of ['taStart', 'taEnd', 'taPaused', 'taPrize']) $(s).classList.add('hidden'); $('ta').classList.remove('hidden');
   state = 'play'; $('buEnergy').classList.remove('off'); playSongs(); gs.whoosh(); banner('LEVEL ' + level + ': ' + L().name.toUpperCase()); after(2.4, () => banner('EAT ' + L().eat + ' PEOPLE\nWRECK ' + L().goal + '% OF TOWN\nTAKE OUT ' + poiGoal() + ' BIG TARGETS'));
   renderer.compile(scene, cam); $('taLevel').textContent = 'L' + level + ' · ' + L().name + (RK.tag ? ' · ' + RK.tag : ''); for (const k in hudCache) delete hudCache[k]; measureHud(); look.set(0, 0, 0); }
 function togglePause() { if (state === 'play') { state = 'paused'; press = null; blob.G.move = null; stick.style.display = 'none'; stopMusic(); drawSkins(); $('taPaused').classList.remove('hidden'); } else if (state === 'paused') { state = 'play'; $('taPaused').classList.add('hidden'); playSongs(); } }
@@ -351,7 +363,7 @@ function finish(kind) { if (state !== 'play') return; state = 'outro'; outro = {
   else if (kind === 'dead') { banner('💀 SPLATTERED!'); bs('hurt', { big: blob.R }); jolt(0.8); flashT = 0.25; fx.shock(V3(blob.G.c.x, 0.1, blob.G.c.z), 2 + blob.R * 2, 0x2a2440, 0.5); }
   else banner("⏰ TIME'S UP!"); endCard(kind === 'win'); }
 function outroTick(dt) { const o = outro; o.t += dt; runTimers(dt); played += dt; if (o.kind === 'dead') blob.setMass(max(2.2, blob.G.m * (1 - dt * 1.6))); blob.update(dt, cam); army.update(dt); for (let i = blasts.length - 1; i >= 0; i--) if (!blasts[i].update(dt)) blasts.splice(i, 1); setT('taScore', score); if (o.t >= 2.8) finishNow(); }
-function finishNow() { state = 'over'; stopMusic(); clearTips(); army.clear(); $('buEnergy').classList.add('off'); for (const o of pops) { o.t = 0; o.el.style.display = 'none'; }
+function finishNow() { state = 'over'; stopMusic(); clearTips(); army.clear(); foes.clear(); $('buEnergy').classList.add('off'); for (const o of pops) { o.t = 0; o.el.style.display = 'none'; }
   const done = poiOrder.filter((k) => pois[k].done), kind = outro ? outro.kind : 'time', cleared = kind === 'win', p = pct(), lv = level, n = (k) => stats[k] || 0, was = unlocked();
   let best = 0; const bk = bestKey('bl', level); try { best = +localStorage.getItem(bk) || 0; if (score > best) { best = score; if (!noSave) localStorage.setItem(bk, String(score)); } } catch { /* ignore */ }
   const scoreCoins = floor(score * RK.coins / 10000) / 100; if (scoreCoins > 0 && !noSave) addCoins(scoreCoins);
@@ -400,8 +412,10 @@ $('taPause').addEventListener('click', togglePause); $('taResume').addEventListe
 // ---------- one frame of a round ----------
 function update(dt) { played += dt; runTimers(dt); tLeft -= dt; const G = blob.G, c = G.c;
   if (bot) autoTick(dt); else steer(dt);
-  if (G.m > MASS_MAX) blob.setMass(MASS_MAX); blob.update(dt, cam); stats.top = max(stats.top || 0, G.stage); shipState.pos.set(c.x, 0.5 * blob.R + 0.4, c.z); shipState.r = 0.6 * blob.R + 0.5;
-  eatTouching(); updatePeople(dt); updateCars(dt); army.update(dt); fight(dt); smash(dt); updateBurning(dt); for (let i = blasts.length - 1; i >= 0; i--) if (!blasts[i].update(dt)) blasts.splice(i, 1);
+  burnT -= dt; slowT -= dt; shakeT -= dt; frozeT -= dt; brittleT -= dt; if (frozeT > 0) { G.move = null; moveTo = null; } if (shakeT > 0) G.agit = 1; c.x += knX * dt; c.z += knZ * dt; knX *= Math.exp(-6 * dt); knZ *= Math.exp(-6 * dt); const px0 = c.x, pz0 = c.z;
+  if ((frozeT > 0 || burnT > 0) && (ailFx -= dt) < 0) { ailFx = 0.25; if (frozeT > 0) fx.glow(V3(c.x, 0.3, c.z), blob.R * 1.4, 0x8ff0ff, 0.3); else fx.puff('smoke', overBlob(), 0.8); }
+  if (G.m > MASS_MAX) blob.setMass(MASS_MAX); blob.update(dt, cam); if ((slowT > 0 || shakeT > 0) && G.air < 0.3) { c.x = px0 + (c.x - px0) * 0.55; c.z = pz0 + (c.z - pz0) * 0.55; } stats.top = max(stats.top || 0, G.stage); shipState.pos.set(c.x, 0.5 * blob.R + 0.4, c.z); shipState.r = 0.6 * blob.R + 0.5;
+  eatTouching(); updatePeople(dt); updateCars(dt); army.update(dt); foes.update(dt); fight(dt); smash(dt); updateBurning(dt); for (let i = blasts.length - 1; i >= 0; i--) if (!blasts[i].update(dt)) blasts.splice(i, 1);
   if (blindT > 0) blindT -= dt; if (nukeT > 0) { nukeT -= dt; if (nukeT <= 0) { blob.setSkin(skin); banner('THE GLOW FADES'); } }
   const bt = G.beat; if (bt > 0.8 && beatWas <= 0.8 && G.agit > 0.25) thump(0.5 + G.agit); beatWas = bt; if ((growlT -= dt) < 0) { growlT = rnd(6, 14); if (G.stage >= 1 && G.prey) growl(blob.R, 0.45); }
   hud(); if ((mapT -= dt) <= 0) { mapT = 0.15; drawMini(); }
@@ -431,5 +445,5 @@ if (isLite()) blob.setRes(36);
 // the first town is built behind the loading screen; QUICK PLAY (?quick) goes straight into a round
 loadThen(() => { if (params.has('quick')) { level = quickLevel('bl'); if (devLevel >= 1 && devLevel <= LEVELS.length) level = devLevel; drawLevels(); start(); } else { buildWorld(); blob.setSkin(skin); $('buEnergy').classList.add('off'); } requestAnimationFrame(frame); });
 // for tests: window.__bl
-window.__bl = { blob, army, get state() { return state; }, get T() { return T; }, get people() { return people; }, get stats() { return { ...stats, abd, pct: pct(), pois: poisDone(), score, tLeft, hp: blob.G.hp, R: blob.R, stage: blob.G.stage, soldiers: army.soldiers.length, tanks: army.tanks.length }; },
+window.__bl = { blob, army, foes, get state() { return state; }, get T() { return T; }, get people() { return people; }, get solids() { return solids; }, get stats() { return { ...stats, abd, pct: pct(), pois: poisDone(), score, tLeft, hp: blob.G.hp, R: blob.R, stage: blob.G.stage, soldiers: army.soldiers.length, tanks: army.tanks.length }; },
   start: (lv) => { if (lv) level = lv; noSave = true; testing = true; start(); $('buEnergy').classList.remove('off'); }, bot: (v) => { bot = v; }, finish, grow: (i) => blob.setMass(rToMass([0.57, 1.05, 1.75, 2.7, 3.9][i])), at: (x, z) => blob.teleport(x, z), hurt, wreckPoi, setSkin: (k) => { memSkin[k] = true; setSkin(k); }, pause: togglePause, zoom: setZoom };
