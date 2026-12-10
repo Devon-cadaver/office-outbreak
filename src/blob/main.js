@@ -169,26 +169,27 @@ function gulpTick(dt) { for (let i = gulps.length - 1; i >= 0; i--) { const m = 
 function ringDraw(m, lvl, cl, col) { const W = m.wave, b = W.box, g = m.coat.geometry, pa = g.attributes.position.array, na = g.attributes.normal.array, t = played, hw = b.w / 2, hd = b.d / 2, hh = b.h / 2, top = b.h, sq = 1 - 0.9 * col; m.coat.material = blob.mc.material;
   for (let i = 0, o = 0; i < W.n; i++, o += 3) { const bx = W.base[o], by = W.base[o + 1], bz = W.base[o + 2], low = by < 0.01, isTop = by > top - 0.01;
     let dx = (bx / hw) ** 3, dy = low ? 0 : ((by - hh) / hh) ** 3, dz = (bz / hd) ** 3; const cx = max(-1, min(1, bx / hw * 4)), cy = low ? 0 : max(-1, min(1, (by - hh) / hh * 4)), cz = max(-1, min(1, bz / hd * 4)), q = Math.hypot(dx, dy, dz) || 1; dx /= q; dy /= q; dz /= q;
-    const lip = by >= lvl ? 1 : Math.exp(-(lvl - by) / 0.35), off = W.pad + W.s * (0.12 + 0.2 * (sin(bx * 3.1 + t * 2.2) + sin(by * 2.9 + t * 1.7) + sin(bz * 3.3 - t * 1.4)) / 3 + 0.55 * lip * (1 - cl)) * (low ? 1.9 : 1);
+    const op = m.open || 0, lip = by >= min(lvl, top) - 0.01 ? 1 : Math.exp(-(min(lvl, top) - by) / 0.35), off = W.pad + W.s * (0.12 + 0.2 * (sin(bx * 3.1 + t * 2.2) + sin(by * 2.9 + t * 1.7) + sin(bz * 3.3 - t * 1.4)) / 3 + 0.55 * lip * (1 - cl)) * (low ? 1.9 : 1);
     let x = bx + cx * off, z = bz + cz * off, y = min(by, lvl);
     /* the roof: an open ring until the jaw shuts, then a lid of goo closing in from every side */
-    if (isTop) { const e = max(abs(bx) / hw, abs(bz) / hd) || 1; x = (bx / e + cx * off) * (1 - cl) + x * cl; z = (bz / e + cz * off) * (1 - cl) + z * cl; y = lvl + off * cl; }
+    if (isTop) { x += cx * op * (0.25 + 0.12 * max(b.w, b.d)); z += cz * op * (0.25 + 0.12 * max(b.w, b.d)); const e = max(abs(bx) / hw, abs(bz) / hd) || 1; x = (bx / e + cx * off) * (1 - cl) + x * cl; z = (bz / e + cz * off) * (1 - cl) + z * cl; y = lvl + off * cl; }
     pa[o] = x; pa[o + 1] = max(0.06, y * sq); pa[o + 2] = z; na[o] = dx; na[o + 1] = low ? 0.5 : dy; na[o + 2] = dz; }
   g.attributes.position.needsUpdate = true; g.attributes.normal.needsUpdate = true;
   /* the fangs: a ring of them on the lip, standing up as it climbs, turning inward and down as the jaw clamps */
-  const o2 = W.pad + W.s * 0.45, ax = hw + o2, az = hd + o2, per = 4 * (ax + az), ts = min(1.5, 0.35 + 0.08 * max(b.w, b.d)) * (1 - col) * min(1, m.t / 0.15), N = min(90, max(14, Math.ceil(per / (ts * 0.5 + 0.01)))); let nT = 0;
+  const o2 = W.pad + W.s * 0.45, ax = hw + o2, az = hd + o2, per = 4 * (ax + az), ts = min(1.5, 0.35 + 0.08 * max(b.w, b.d)) * (1 + 1.1 * max(m.open || 0, cl * (1 - col))) * (1 - col) * min(1, m.t / 0.15), N = min(90, max(14, Math.ceil(per / (ts * 0.5 + 0.01)))); let nT = 0;
   if (ts > 0.02) for (let k = 0; k < N; k++) { let u = (k + 0.5) / N * per, px, pz; if (u < 2 * ax) { px = -ax + u; pz = -az; } else if ((u -= 2 * ax) < 2 * az) { px = ax; pz = -az + u; } else if ((u -= 2 * az) < 2 * ax) { px = ax - u; pz = az; } else { u -= 2 * ax; px = -ax; pz = az - u; }
     const il = Math.hypot(px, pz) || 1, ix = -px / il, iz = -pz / il, sz = ts * (k % 2 ? 0.7 : 1);
-    lobeD.position.set(px * (1 - 0.15 * cl), (lvl + 0.05) * sq, pz * (1 - 0.15 * cl)); tDir.set(ix * (0.25 + 1.1 * cl), 1 - 1.45 * cl, iz * (0.25 + 1.1 * cl)).normalize(); lobeD.quaternion.setFromUnitVectors(tUp, tDir); lobeD.scale.set(sz * 0.3, sz, sz * 0.3); lobeD.updateMatrix(); W.teeth.setMatrixAt(nT++, lobeD.matrix); }
+    const fl = 1 + (m.open || 0) * (0.25 + 0.12 * max(b.w, b.d)) / max(ax, az); lobeD.position.set(px * fl * (1 - 0.3 * cl), (lvl + 0.05) * sq, pz * fl * (1 - 0.3 * cl)); tDir.set(ix * (0.25 - 0.45 * (m.open || 0) + 1.3 * cl), 1 - 1.6 * cl, iz * (0.25 - 0.45 * (m.open || 0) + 1.3 * cl)).normalize(); lobeD.quaternion.setFromUnitVectors(tUp, tDir); lobeD.scale.set(sz * 0.3, sz, sz * 0.3); lobeD.updateMatrix(); W.teeth.setMatrixAt(nT++, lobeD.matrix); }
   W.teeth.count = nT; W.teeth.instanceMatrix.needsUpdate = true; }
-function startMelt(b) { if (b.melt || b.done || b.poi) return; T.free(b.obj); const ex = b.obj === b.b ? (b.b.userData.extras || []).filter((m) => m.parent) : []; for (const m of ex) b.obj.attach(m); if (b.b.userData.edges) b.b.userData.edges.visible = false; dropObstacle(b.pos);
-  const wave = gooWave(b, blob.G.c), coat = wave.im, eat = canEat(b, blob.R); const rt = 0.35 + 0.04 * b.h; b.melt = { t: 0, rt, dur: rt + 0.2 + 0.4 + 0.02 * b.h, coat, wave, y0: b.obj.position.y, sy: b.obj.scale.y, x0: b.obj.position.x, fxT: 0, eat, sink: 0, cue: 0 }; melts.push(b); if (gs.sizzle) gs.sizzle(); }
+function startMelt(b, touch) { if (b.melt || b.done || b.poi) return; if (overOk(b)) { startOver(b, null, !!touch && overLead()); return; } T.free(b.obj); const ex = b.obj === b.b ? (b.b.userData.extras || []).filter((m) => m.parent) : []; for (const m of ex) b.obj.attach(m); if (b.b.userData.edges) b.b.userData.edges.visible = false; dropObstacle(b.pos);
+  const wave = gooWave(b, blob.G.c), coat = wave.im, eat = canEat(b, blob.R); const rt = 0.35 + 0.04 * b.h; b.melt = { t: 0, rt, dur: rt + 0.62 + 0.4 + 0.02 * b.h, coat, wave, y0: b.obj.position.y, sy: b.obj.scale.y, x0: b.obj.position.x, fxT: 0, eat, sink: 0, cue: 0 }; melts.push(b); if (gs.sizzle) gs.sizzle(); }
 function meltTick(dt) { const G = blob.G, c = G.c, R = blob.R; let want = 0; gulpTick(dt);
   for (let i = melts.length - 1; i >= 0; i--) { const b = melts[i], m = b.melt, dd = dist2(b, c.x, c.z), near = dd < R + 1.5;
-    m.t += dt; /* once the goo is on a building it finishes the job, whether the blob stays or not */ const u = min(1, m.t / m.dur), rt = m.rt, rise = min(1, m.t / rt), cl = smo((m.t - rt) / 0.22), sink = smo((m.t - rt - 0.2) / (m.dur - rt - 0.2)); m.sink = sink;
-    if (m.cue === 0 && cl > 0) { m.cue = 1; bs('bite', { big: blob.R }); bs('creak', { big: blob.R }); jolt(0.2); } if (m.cue === 1 && sink > 0) { m.cue = 2; bs('smash'); fx.puff('smoke', V3(b.cx, 0.5, b.cz), 1 + b.h * 0.15); fx.dust(V3(b.cx, 0.2, b.cz), 1 + b.h * 0.3); }
+    m.t += dt; /* once the goo is on a building it finishes the job, whether the blob stays or not */ const u = min(1, m.t / m.dur), rt = m.rt, rise = min(1, m.t / rt), op = smo((m.t - rt) / 0.2), cl = smo((m.t - rt - 0.3) / 0.13), sink = smo((m.t - rt - 0.62) / (m.dur - rt - 0.62)); m.sink = sink; m.open = op * (1 - cl);
+    if (m.cue === 0 && op > 0) { m.cue = 0.5; bs('maw', { big: 3 }); growl(blob.R, 0.8); }
+    if (m.cue === 0.5 && cl > 0.6) { m.cue = 1; bs('bite', { big: blob.R }); bs('smash'); bs('creak', { big: blob.R }); jolt(0.45); fx.sparks(V3(b.cx, b.h + 0.5, b.cz), 18, { c: [0xffffff, 0xd6ffb0, 0x6dff3a], speed: 4, up: 3, life: 0.55 }); } if (m.cue === 1 && sink > 0) { m.cue = 2; bs('smash'); fx.puff('smoke', V3(b.cx, 0.5, b.cz), 1 + b.h * 0.15); fx.dust(V3(b.cx, 0.2, b.cz), 1 + b.h * 0.3); }
     b.obj.scale.y = m.sy * max(0.02, 1 - sink); b.obj.position.x = m.x0 + (cl > 0 && sink < 1 ? 0.04 * sin(m.t * 57) : 0); const top = b.h * (1 - sink), ch = max(0.06, top * rise + 0.14);
-    ringDraw(m, m.wave.box.h * (1 - (1 - rise) ** 2), cl, sink);
+    ringDraw(m, m.wave.box.h * (1 - (1 - rise) ** 2) + (0.35 * max(m.wave.box.w, m.wave.box.d) + 0.5) * m.open, cl, sink);
     if ((m.fxT -= dt) < 0 && (near || m.eat)) { m.fxT = 0.12; const p = V3(b.cx + (Math.random() - 0.5) * b.w, ch, b.cz + (Math.random() - 0.5) * b.d); fx.sparks(p, 3, { c: [0x9dff5a, 0xe8ffb0], speed: 2, up: 3, life: 0.5 }); if (Math.random() < 0.3) fx.puff('smoke', p, 0.6); }
     if (top <= climbCap(R) && dd < R * 0.6) want = max(want, max(top, m.wave.box.h - b.h * sink) * rise * (dd < 0.01 ? 1 : 1 - dd / (R * 0.6))); /* the blob sits on what it is dissolving and goes down with it */
     if (u >= 1) { scene.remove(m.coat); m.coat.geometry.dispose(); scene.remove(m.wave.teeth); m.wave.teeth.dispose(); if (b.obj.parent) b.obj.parent.remove(b.obj); b.melt = null; b.done = true; bDone++; melts.splice(i, 1); blob.splat(b.cx, b.cz, max(b.w, b.d) * 0.7, 0.8, 10); jolt(0.2);
@@ -203,7 +204,7 @@ const overs = [], OD = { slow: 1, panel: null }, strandGeo = new THREE.CylinderG
 const HEAD_K = [0, 0.15, 0.4, 0.52, 0.66, 0.8, 1.02, 1.18], TAIL_K = [0.4, 0.7, 0.84, 0.95, 1.05, 1.15, 1.3, 1.46], O_END = 1.55, O_EAT = 1.1;
 const smo = (x) => { x = min(1, max(0, x)); return x * x * (3 - 2 * x); };
 function keyAt(K, t) { if (t <= K[0]) return 0; for (let i = 1; i < K.length; i++) if (t < K[i]) return (i - 1 + (t - K[i - 1]) / (K[i] - K[i - 1])) / (K.length - 1); return 1; }
-const overOk = (b) => !b.poi && !b.melt && !b.done && canEat(b, blob.R) && overs.length < 3 && !blob.G.pounce && blob.G.air < 0.3;
+const isTall = (b) => b.h > max(3.6, 1.4 * blob.R), overOk = (b) => !b.poi && !b.melt && !b.done && !isTall(b) && overs.length < 6, overLead = () => !overs.some((o) => o.drive) && !blob.G.pounce && blob.G.air < 0.3;
 /* the real outline (eaves, roof peak, chimney), never far past the footprint */
 function fitOf(b) { const bb = new THREE.Box3(), tb = new THREE.Box3(); b.obj.updateWorldMatrix(true, true); b.obj.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && o.visible && o.geometry) { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); bb.union(tb.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld)); } });
   const ok = isFinite(bb.max.y) && bb.max.x > bb.min.x, cl = (v, lo, hi) => min(hi, max(lo, v));
@@ -215,7 +216,7 @@ function startOver(b, dir, lead = true) { const G = blob.G, c = G.c, R = blob.R,
   let dx = O.x - c.x, dz = O.z - c.z; const dn = hypot(dx, dz) || 1; dx /= dn; dz /= dn; const sp = hypot(G.v.x, G.v.z); if (dir) { dx = dir.x; dz = dir.z; } else if (sp > 0.8 && (G.v.x * dx + G.v.z * dz) / sp > 0.3) { dx = G.v.x / sp; dz = G.v.z / sp; }
   const d = V3(dx, 0, dz), l = V3(-dz, 0, dx), hw = (F.x1 - F.x0) / 2, hd = (F.z1 - F.z0) / 2, el = abs(l.x) * hw + abs(l.z) * hd, top = F.top;
   /* a small house under a big blob goes fast; a house its own size takes the full climb */
-  const q = max(top, hw, hd) / R, f = min(1.6, max(0.5, 0.42 + 0.42 * q)), r = min(1.2, max(0.3, max(0.27 * R, 0.3 * min(hw, hd)) + 0.05)), pad = r * 0.12;
+  const q = max(top, hw, hd) / R, f = min(1.25, max(0.5, 0.42 + 0.42 * q)), r = min(1.2, max(0.3, max(0.27 * R, 0.3 * min(hw, hd)) + 0.05)), pad = r * 0.12;
   const sA = (c.x - O.x) * dx + (c.z - O.z) * dz, uc = (c.x - O.x) * l.x + (c.z - O.z) * l.z, L = min(6, max(2, Math.ceil(2 * (el + 0.1) / (1.15 * r)) + 1)), raw = []; let sMin = 1e9, sMax = -1e9;
   for (let j = 0; j < L; j++) { const u = -el - 0.1 + (2 * el + 0.2) * j / (L - 1); let s0 = -1e9, s1 = 1e9;
     for (const [o, dd, lo, hi] of [[O.x + l.x * u, dx, F.x0, F.x1], [O.z + l.z * u, dz, F.z0, F.z1]]) { if (abs(dd) < 1e-6) { if (o < lo || o > hi) { s0 = 1; s1 = 0; } continue; } let a = (lo - o) / dd, e = (hi - o) / dd; if (a > e) [a, e] = [e, a]; s0 = max(s0, a); s1 = min(s1, e); }
@@ -228,7 +229,7 @@ function startOver(b, dir, lead = true) { const G = blob.G, c = G.c, R = blob.R,
   /* the house gets its own copies of its materials, so only it is cut away */
   const plane = new THREE.Plane(V3(dx, 0, dz), 0), mats = []; b.obj.traverse((m) => { if (!m.isMesh || !m.material) return; const one = (x) => { const y = x.clone(); y.clippingPlanes = [plane]; y.clipShadows = true; mats.push(y); return y; }; m.material = Array.isArray(m.material) ? m.material.map(one) : one(m.material); });
   const strands = new THREE.InstancedMesh(strandGeo, blob.mc.material, 48), teeth = new THREE.InstancedMesh(toothGeo, toothMat, 90); for (const k of [strands, teeth]) { k.frustumCulled = false; k.count = 0; scene.add(k); }
-  const o = { over: true, sink: 1, t: 0, b, O, d, l, f, r, pad, top, sA, sH, uc, sMin, sMax, lanes, plane, mats, strands, teeth, drive: lead, x0: b.obj.position.x, y0: b.obj.position.y, z0: b.obj.position.z, sy: b.obj.scale.y, ate: false, gain: 1.5 + b.h * 1.5, got: 0, fxT: 0, dripT: 0, snd: 0, balls: [], nb: 0 };
+  const o = { over: true, sink: 1, t: 0, b, O, d, l, f, r, pad, top, sA, sH, uc, sMin, sMax, lanes, plane, mats, strands, teeth, drive: lead, x0: b.obj.position.x, y0: b.obj.position.y, z0: b.obj.position.z, sy: b.obj.scale.y, ate: false, gain: canEat(b, R) ? 1.5 + b.h * 1.5 : 1 + b.h * 0.5, got: 0, fxT: 0, dripT: 0, snd: 0, balls: [], nb: 0 };
   b.melt = o; overs.push(o); return o; }
 /* local (along, up, across) to the world; the arch sinks as the house is crushed under it */
 function oWorld(o, p, crush, out) { const y = p.y <= 0.5 * o.r ? p.y : 0.5 * o.r + (p.y - 0.5 * o.r) * (1 - crush); return out.set(o.O.x + o.d.x * p.x + o.l.x * p.z, max(0.05, y), o.O.z + o.d.z * p.x + o.l.z * p.z); }
@@ -295,7 +296,7 @@ const world = {
   sniff(x, z, r) { let best = null, bd = r; for (const p of people) { if (p.userData.caught) continue; const d = hypot(p.position.x - x, p.position.z - z); if (d < bd) { bd = d; best = p.position; } } return best; },
   push(c, R) { let hit = null; const ex = T.lim.x - 0.4 * R, ez = T.lim.z - 0.4 * R; if (abs(c.x) > ex || abs(c.z) > ez) { const nx = abs(c.x) > ex ? -Math.sign(c.x) : 0, nz = abs(c.z) > ez ? -Math.sign(c.z) : 0; c.x = max(-ex, min(ex, c.x)); c.z = max(-ez, min(ez, c.z)); hit = { nx, nz }; }
     for (const b of solids) { if (b.done) continue; const d = dist2(b, c.x, c.z); if (d > R + 1) continue;
-      const rr = min(0.5 * R, 0.95); if (!b.poi) { if (!b.melt && d < rr + 0.05) { if (overOk(b)) startOver(b, null, !overs.some((o) => o.drive)); else startMelt(b); } if (b.melt && meltTop(b) <= climbCap(R)) continue; /* low enough: it flows over */ }
+      const rr = min(0.5 * R, 0.95); if (!b.poi) { if (!b.melt && d < rr + 0.05) { startMelt(b, true); } if (b.melt && meltTop(b) <= climbCap(R)) continue; /* low enough: it flows over */ }
       if (d >= rr) continue;
       const qx = min(b.box.max.x, max(b.box.min.x, c.x)), qz = min(b.box.max.z, max(b.box.min.z, c.z)); let nx = c.x - qx, nz = c.z - qz, n = hypot(nx, nz);
       if (n < 1e-4) { const e4 = [c.x - b.box.min.x, b.box.max.x - c.x, c.z - b.box.min.z, b.box.max.z - c.z], i = e4.indexOf(min(...e4)); nx = [-1, 1, 0, 0][i]; nz = [0, 0, -1, 1][i]; n = 1; c.x = [b.box.min.x, b.box.max.x, c.x, c.x][i]; c.z = [c.z, c.z, b.box.min.z, b.box.max.z][i]; }
