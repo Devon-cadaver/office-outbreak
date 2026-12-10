@@ -1,6 +1,6 @@
 # Tornado Time! — itch.io page kit
 
-Everything needed to set up https://devs66.itch.io/ for the game. Current version: **1.60.1**. Upload `release/tornado-time-web-v1.60.1.zip` as an **HTML** project. Each version gets its own zip (`-vX.Y`), so older builds stay in `release/` to fall back to. All the images below are in `release/itch/tornado-time/`.
+Everything needed to set up https://devs66.itch.io/ for the game. Current version: **1.60.2**. Upload `release/tornado-time-web-v1.60.2.zip` as an **HTML** project. Each version gets its own zip (`-vX.Y`), so older builds stay in `release/` to fall back to. All the images below are in `release/itch/tornado-time/`.
 
 The game used to be called Dead City: Tornado Alley. From 1.28.0 it is **Tornado Time!**, with Kaiju Madness as its bonus game. Older zips keep their old `survive-dead-city-web` names.
 
@@ -15,7 +15,7 @@ The game used to be called Dead City: Tornado Alley. From 1.28.0 it is **Tornado
 | Short description / tagline | You are the tornado. Wreck six towns, swallow rival twisters, zap UFOs and blow up everything worth blowing up. |
 | Classification | Game |
 | Kind of project | **HTML** |
-| Uploads | `tornado-time-web-v1.60.1.zip` (about 40 MB, mostly the eleven songs). On an update, upload the new zip and delete or hide the old upload. Tick **This file will be played in the browser**. |
+| Uploads | `tornado-time-web-v1.60.2.zip` (about 40 MB, mostly the eleven songs). On an update, upload the new zip and delete or hide the old upload. Tick **This file will be played in the browser**. |
 | Embed options | Viewport **Click to launch in fullscreen**, or embed 480 × 854 (phone portrait) / 960 × 640 (desktop). Tick **Mobile friendly** and **Fullscreen button**. Orientation: Portrait for phones. |
 | Frame options | Leave SharedArrayBuffer off. No special headers needed. |
 | Pricing | Free (or "No payments"). |
@@ -123,6 +123,7 @@ Small browser games built fast, tested on a phone, and tuned by playing. Tornado
 
 ## Version history
 
+- **1.60.2** (2026-12-09): Music: on a phone, opening a game now starts the music at your first tap. Before, the first tap was wasted (phones only allow sound when a finger lifts, and the game listened for the finger going down), so the music waited for a second tap. Fixes every game, most noticeable in Blob Unleashed!.
 - **1.60.1** (2026-12-09): Blob Unleashed!: the wave that climbs over and swallows a house is now used for every building that is not a real tower, at every size, including the special attacks. Only tall buildings are eaten from the bottom up, and their chomp is bigger: the jaw opens wide above the roof with its fangs growing and flaring out, then slams shut with a roar, a bite and a shake before the tower collapses into the goo.
 - **1.60.0** (2026-12-09): Blob Unleashed!: buildings too big to climb over are now eaten from the bottom up. The goo makes a mouth all the way round the base, its lip climbs the walls with a ring of white fangs standing up, at the top the jaw clamps shut over the roof with the fangs biting inward, then the building collapses down into the goo.
 - **1.59.1** (2026-12-09): Blob Unleashed!: the teeth are back on the wave. A row of white fangs runs along the whole front of the goo as it climbs over a house, from the first grip on the wall, over the roof crest and down the far side.
