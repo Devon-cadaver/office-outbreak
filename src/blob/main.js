@@ -209,7 +209,7 @@ function startOver(b, dir, lead = true) { const G = blob.G, c = G.c, R = blob.R,
     P[0][0] = min(sA, P[1][0] - 0.3 * r); return { curve: new THREE.CatmullRomCurve3(P.map((p) => V3(p[0], p[1], p[2])), false, 'centripetal'), hit, lag: 0.08 * abs(u) / (el + 0.1) + Math.random() * 0.03, P, snapA: 0, snapB: 0, head: V3(), tan: V3(), tail: V3() }; });
   /* the house gets its own copies of its materials, so only it is cut away */
   const plane = new THREE.Plane(V3(dx, 0, dz), 0), mats = []; b.obj.traverse((m) => { if (!m.isMesh || !m.material) return; const one = (x) => { const y = x.clone(); y.clippingPlanes = [plane]; y.clipShadows = true; mats.push(y); return y; }; m.material = Array.isArray(m.material) ? m.material.map(one) : one(m.material); });
-  const strands = new THREE.InstancedMesh(strandGeo, blob.mc.material, 48), teeth = new THREE.InstancedMesh(toothGeo, toothMat, 40); for (const k of [strands, teeth]) { k.frustumCulled = false; k.count = 0; scene.add(k); }
+  const strands = new THREE.InstancedMesh(strandGeo, blob.mc.material, 48), teeth = new THREE.InstancedMesh(toothGeo, toothMat, 90); for (const k of [strands, teeth]) { k.frustumCulled = false; k.count = 0; scene.add(k); }
   const o = { over: true, sink: 1, t: 0, b, O, d, l, f, r, pad, top, sA, sH, uc, sMin, sMax, lanes, plane, mats, strands, teeth, drive: lead, x0: b.obj.position.x, y0: b.obj.position.y, z0: b.obj.position.z, sy: b.obj.scale.y, ate: false, gain: 1.5 + b.h * 1.5, got: 0, fxT: 0, dripT: 0, snd: 0, balls: [], nb: 0 };
   b.melt = o; overs.push(o); return o; }
 /* local (along, up, across) to the world; the arch sinks as the house is crushed under it */
@@ -251,8 +251,9 @@ function overTick(dt) { const G = blob.G, R = blob.R; let thin = 0, drive = null
       if (!L.snapB && tn > 0.55 && j % 2 === 0) { oWorld(o, oA.set(L.P[0][0], L.P[0][1], L.P[0][2]), 0, oB); const n = oB.distanceTo(L.tail); if (n > 1.8 * r + 0.4 || tn > 1.3) { L.snapB = 1; bs('snap', { thin: true }); } else if (n > 0.3 * r) si = oStrand(o, si, oB, L.tail, max(0.025, 0.14 * r / (1 + n / r))); } });
     o.strands.count = si; o.strands.instanceMatrix.needsUpdate = true;
     /* the jaw: white fangs under the curling lip while it crests the roof and bites down the far side */
-    let ti = 0; if (crest > 0.05) for (const L of o.lanes) { if (!L.hit) continue; for (let k = -1; k <= 1 && ti < 40; k++) { const tz = r * 0.8 * crest * endK * (k ? 0.75 : 1);
-      oD.position.copy(L.head).addScaledVector(L.tan, 1.05 * r).addScaledVector(o.l, k * 0.42 * r).addScaledVector(oUp, -0.3 * r); oD.quaternion.setFromUnitVectors(oUp, oC.copy(L.tan).multiplyScalar(0.55).addScaledVector(oUp, -0.85).normalize()); oD.scale.set(tz * 0.32, tz, tz * 0.32); oD.updateMatrix(); o.teeth.setMatrixAt(ti++, oD.matrix); } }
+    let ti = 0; for (const L of o.lanes) { const tj = tn - L.lag, on = sin(Math.PI * smo(tj / 1.2)) * endK; if (on < 0.05) continue; /* a row of white fangs all along the front of the wave, from the first grip on the wall to the bite down the far side */
+      for (let k = -3; k <= 3 && ti < 90; k++) { const tz = r * (0.75 + 0.45 * crest) * on * (k % 2 ? 0.7 : 1);
+        oD.position.copy(L.head).addScaledVector(L.tan, 1.3 * r).addScaledVector(o.l, k * 0.2 * r).addScaledVector(oUp, -0.12 * r * crest); oD.quaternion.setFromUnitVectors(oUp, oC.copy(L.tan).multiplyScalar(0.85).addScaledVector(oUp, -0.55 * crest).addScaledVector(o.l, k * 0.06).normalize()); oD.scale.set(tz * 0.3, tz, tz * 0.3); oD.updateMatrix(); o.teeth.setMatrixAt(ti++, oD.matrix); } }
     o.teeth.count = ti; o.teeth.instanceMatrix.needsUpdate = true;
     /* the body: thins while its goo is out on the house, then pulls through to the far side, facing the way it was going */
     thin += (o.drive ? 0.6 : 0.25) * smo(tn / 0.3) * (1 - smo((tn - 1.22) / 0.28));
