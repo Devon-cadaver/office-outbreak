@@ -164,13 +164,31 @@ function waveFree(m) { scene.remove(m.coat); m.coat.geometry.dispose(); scene.re
 function gulp(kind, x, z, y) { if (gulps.length > 14) return; const q = GULP[kind] || [1.5, 0.8], wave = gooWave({ cx: x, cz: z, w: q[0], d: q[0], h: q[1], obj: null }, blob.G.c, true); wave.im.position.y = wave.teeth.position.y = y > 1 ? y - q[1] / 2 : 0; gulps.push({ coat: wave.im, wave, b: { h: q[1] }, t: 0, rt: 0.2, st: 0.25, k: null }); }
 function gulpPoi(k) { const S = pois[k].solid, wave = gooWave({ cx: S.cx, cz: S.cz, w: S.w, d: S.d, h: S.h, obj: null }, blob.G.c); gulps.push({ coat: wave.im, wave, b: { h: S.h }, t: 0, rt: 0.45, st: 0.4, k }); if (gs.sizzle) gs.sizzle(); }
 function gulpTick(dt) { for (let i = gulps.length - 1; i >= 0; i--) { const m = gulps[i]; m.t += dt; const sink = min(1, max(0, (m.t - m.rt) / m.st)); if (sink > 0 && m.k != null) { const k = m.k; m.k = null; if (!pois[k].done) wreckPoi(k); } waveDraw(m, m.b, min(1, m.t / m.rt), sink); if (sink >= 1) { waveFree(m); gulps.splice(i, 1); } } }
+/* a building too big to climb over is eaten from the bottom up: the goo makes a mouth all the way round its base, the lip climbs the walls with
+   its fangs standing up, at the top the jaw clamps shut over the roof with the fangs biting inward, then the building collapses down into the goo */
+function ringDraw(m, lvl, cl, col) { const W = m.wave, b = W.box, g = m.coat.geometry, pa = g.attributes.position.array, na = g.attributes.normal.array, t = played, hw = b.w / 2, hd = b.d / 2, hh = b.h / 2, top = b.h, sq = 1 - 0.9 * col; m.coat.material = blob.mc.material;
+  for (let i = 0, o = 0; i < W.n; i++, o += 3) { const bx = W.base[o], by = W.base[o + 1], bz = W.base[o + 2], low = by < 0.01, isTop = by > top - 0.01;
+    let dx = (bx / hw) ** 3, dy = low ? 0 : ((by - hh) / hh) ** 3, dz = (bz / hd) ** 3; const cx = max(-1, min(1, bx / hw * 4)), cy = low ? 0 : max(-1, min(1, (by - hh) / hh * 4)), cz = max(-1, min(1, bz / hd * 4)), q = Math.hypot(dx, dy, dz) || 1; dx /= q; dy /= q; dz /= q;
+    const lip = by >= lvl ? 1 : Math.exp(-(lvl - by) / 0.35), off = W.pad + W.s * (0.12 + 0.2 * (sin(bx * 3.1 + t * 2.2) + sin(by * 2.9 + t * 1.7) + sin(bz * 3.3 - t * 1.4)) / 3 + 0.55 * lip * (1 - cl)) * (low ? 1.9 : 1);
+    let x = bx + cx * off, z = bz + cz * off, y = min(by, lvl);
+    /* the roof: an open ring until the jaw shuts, then a lid of goo closing in from every side */
+    if (isTop) { const e = max(abs(bx) / hw, abs(bz) / hd) || 1; x = (bx / e + cx * off) * (1 - cl) + x * cl; z = (bz / e + cz * off) * (1 - cl) + z * cl; y = lvl + off * cl; }
+    pa[o] = x; pa[o + 1] = max(0.06, y * sq); pa[o + 2] = z; na[o] = dx; na[o + 1] = low ? 0.5 : dy; na[o + 2] = dz; }
+  g.attributes.position.needsUpdate = true; g.attributes.normal.needsUpdate = true;
+  /* the fangs: a ring of them on the lip, standing up as it climbs, turning inward and down as the jaw clamps */
+  const o2 = W.pad + W.s * 0.45, ax = hw + o2, az = hd + o2, per = 4 * (ax + az), ts = min(1.5, 0.35 + 0.08 * max(b.w, b.d)) * (1 - col) * min(1, m.t / 0.15), N = min(90, max(14, Math.ceil(per / (ts * 0.5 + 0.01)))); let nT = 0;
+  if (ts > 0.02) for (let k = 0; k < N; k++) { let u = (k + 0.5) / N * per, px, pz; if (u < 2 * ax) { px = -ax + u; pz = -az; } else if ((u -= 2 * ax) < 2 * az) { px = ax; pz = -az + u; } else if ((u -= 2 * az) < 2 * ax) { px = ax - u; pz = az; } else { u -= 2 * ax; px = -ax; pz = az - u; }
+    const il = Math.hypot(px, pz) || 1, ix = -px / il, iz = -pz / il, sz = ts * (k % 2 ? 0.7 : 1);
+    lobeD.position.set(px * (1 - 0.15 * cl), (lvl + 0.05) * sq, pz * (1 - 0.15 * cl)); tDir.set(ix * (0.25 + 1.1 * cl), 1 - 1.45 * cl, iz * (0.25 + 1.1 * cl)).normalize(); lobeD.quaternion.setFromUnitVectors(tUp, tDir); lobeD.scale.set(sz * 0.3, sz, sz * 0.3); lobeD.updateMatrix(); W.teeth.setMatrixAt(nT++, lobeD.matrix); }
+  W.teeth.count = nT; W.teeth.instanceMatrix.needsUpdate = true; }
 function startMelt(b) { if (b.melt || b.done || b.poi) return; T.free(b.obj); const ex = b.obj === b.b ? (b.b.userData.extras || []).filter((m) => m.parent) : []; for (const m of ex) b.obj.attach(m); if (b.b.userData.edges) b.b.userData.edges.visible = false; dropObstacle(b.pos);
-  const wave = gooWave(b, blob.G.c), coat = wave.im, eat = canEat(b, blob.R); b.melt = { t: 0, dur: 0.6 + 0.035 * b.h, coat, wave, y0: b.obj.position.y, fxT: 0, eat, sink: 0 }; melts.push(b); if (gs.sizzle) gs.sizzle(); }
+  const wave = gooWave(b, blob.G.c), coat = wave.im, eat = canEat(b, blob.R); const rt = 0.35 + 0.04 * b.h; b.melt = { t: 0, rt, dur: rt + 0.2 + 0.4 + 0.02 * b.h, coat, wave, y0: b.obj.position.y, sy: b.obj.scale.y, x0: b.obj.position.x, fxT: 0, eat, sink: 0, cue: 0 }; melts.push(b); if (gs.sizzle) gs.sizzle(); }
 function meltTick(dt) { const G = blob.G, c = G.c, R = blob.R; let want = 0; gulpTick(dt);
   for (let i = melts.length - 1; i >= 0; i--) { const b = melts[i], m = b.melt, dd = dist2(b, c.x, c.z), near = dd < R + 1.5;
-    m.t += dt; /* once the goo is on a building it finishes the job, whether the blob stays or not */ const u = min(1, m.t / m.dur), rt = 0.3 + 0.02 * b.h, rise = min(1, m.t / rt), sink = max(0, (m.t - rt) / (m.dur - rt)); m.sink = sink;
-    b.obj.position.y = m.y0 - b.h * sink; const top = b.h * (1 - sink), ch = max(0.06, top * rise + 0.14);
-    waveDraw(m, b, rise, sink);
+    m.t += dt; /* once the goo is on a building it finishes the job, whether the blob stays or not */ const u = min(1, m.t / m.dur), rt = m.rt, rise = min(1, m.t / rt), cl = smo((m.t - rt) / 0.22), sink = smo((m.t - rt - 0.2) / (m.dur - rt - 0.2)); m.sink = sink;
+    if (m.cue === 0 && cl > 0) { m.cue = 1; bs('bite', { big: blob.R }); bs('creak', { big: blob.R }); jolt(0.2); } if (m.cue === 1 && sink > 0) { m.cue = 2; bs('smash'); fx.puff('smoke', V3(b.cx, 0.5, b.cz), 1 + b.h * 0.15); fx.dust(V3(b.cx, 0.2, b.cz), 1 + b.h * 0.3); }
+    b.obj.scale.y = m.sy * max(0.02, 1 - sink); b.obj.position.x = m.x0 + (cl > 0 && sink < 1 ? 0.04 * sin(m.t * 57) : 0); const top = b.h * (1 - sink), ch = max(0.06, top * rise + 0.14);
+    ringDraw(m, m.wave.box.h * (1 - (1 - rise) ** 2), cl, sink);
     if ((m.fxT -= dt) < 0 && (near || m.eat)) { m.fxT = 0.12; const p = V3(b.cx + (Math.random() - 0.5) * b.w, ch, b.cz + (Math.random() - 0.5) * b.d); fx.sparks(p, 3, { c: [0x9dff5a, 0xe8ffb0], speed: 2, up: 3, life: 0.5 }); if (Math.random() < 0.3) fx.puff('smoke', p, 0.6); }
     if (top <= climbCap(R) && dd < R * 0.6) want = max(want, max(top, m.wave.box.h - b.h * sink) * rise * (dd < 0.01 ? 1 : 1 - dd / (R * 0.6))); /* the blob sits on what it is dissolving and goes down with it */
     if (u >= 1) { scene.remove(m.coat); m.coat.geometry.dispose(); scene.remove(m.wave.teeth); m.wave.teeth.dispose(); if (b.obj.parent) b.obj.parent.remove(b.obj); b.melt = null; b.done = true; bDone++; melts.splice(i, 1); blob.splat(b.cx, b.cz, max(b.w, b.d) * 0.7, 0.8, 10); jolt(0.2);
