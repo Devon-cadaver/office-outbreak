@@ -200,7 +200,7 @@ export function createBlob(scene, renderer, world, on = () => {}) {
 
   // ---------- tendrils ----------
   const tA = V3(), tB = V3(), tC = V3(), tD = V3(), camV = V3(0.5, 0.6, 0.5);
-  const legReach = () => 1.1 * G.R + 0.65, reach = () => 2.1 * G.R + 1.5;
+  const legReach = () => 1.1 * G.R + 0.65, reach = () => 1.2 * G.R + 0.9; /* short: it has to get close to its food */
   const freeTemp = () => T.find((td) => td.kind === 'temp' && !td.on);
   // send a tendril out to a point, to stick there for a while
   function shoot(td, to, dur, hold, o = {}) { td.on = true; td.st = 'reach'; td.t = 0; td.to.copy(to); td.dur = dur; td.hold = hold; td.walk = !!o.walk; td.grab = null; td.wrap = 0; td.curlK = 0;
@@ -217,15 +217,21 @@ export function createBlob(scene, renderer, world, on = () => {}) {
     for (const td of T) { if (!td.on) continue; td.t += dt;
       if (td.kind === 'feel' || td.st === 'coil') continue;
       if (td.st === 'reach') { const k = min(1, td.t / td.dur), e = 1 - (1 - k) * (1 - k); td.tip.lerpVectors(td.root, td.to, e); td.tip.y += 4 * td.arcH * k * (1 - k);
-        if (td.kind === 'grab' && k > 0.25 && k < 1 && td.tip.y < 1.2 + 0.4 * R) { const g = world.pick(td.tip.x, td.tip.z, 0.3 + 0.18 * R, R); if (g) { caught(td, g); continue; } }
-        if (k >= 1) { td.t = 0; if (td.kind === 'grab') { const g = world.pick(td.to.x, td.to.z, 0.45 + 0.25 * R, R, true); if (g) { caught(td, g); continue; } td.st = 'zip'; G.zip = td; td.d0 = hypot(td.to.x - G.c.x, td.to.z - G.c.z); } else td.st = 'stuck';
+        if (td.kind === 'grab' && k > 0.25 && k < 1 && td.tip.y < 1.2 + 0.4 * R) { const g = world.pick(td.tip.x, td.tip.z, 0.2 + 0.1 * R, R); if (g) { caught(td, g); continue; } }
+        if (k >= 1) { td.t = 0; if (td.kind === 'grab') { const g = world.pick(td.to.x, td.to.z, 0.32 + 0.15 * R, R, true); if (g) { caught(td, g); continue; } td.st = 'zip'; G.zip = td; td.d0 = hypot(td.to.x - G.c.x, td.to.z - G.c.z); } else td.st = 'stuck';
           if (td.to.y < 0.3) splat(td.to.x, td.to.z, R * rnd(0.3, 0.5) + 0.1, 0.8, 6); if (td.walk) G.surge = 1; on('land', { big: R, soft: td.kind !== 'grab' }); } }
       else if (td.st === 'stuck' || td.st === 'zip') { td.tip.copy(td.to); const dx = td.to.x - G.c.x, dz = td.to.z - G.c.z, d = hypot(dx, dz); let rel = td.t > td.hold || d < 0.34 * R;
         if (td.st === 'zip') rel = d < 0.45 * R + 0.1 || td.t > 0.9 || G.pounce != null;
         else if (td.walk && G.move && dx * G.move.x + dz * G.move.y < -0.1 * R) rel = true;
         if (d > td.len * 1.6 + 0.9 * R + 0.4) { drop(td.to, V3(0, 1.5, 0), td.r0 * 1.3 + 0.02); td.on = false; td.st = 'idle'; td.next = t + 0.1; on('snap', { big: R }); }
         else if (rel) { if (G.zip === td) G.zip = null; td.st = 'release'; td.t = 0; if (Math.random() < 0.5) addStrand(frontBall(dx / (d || 1), dz / (d || 1)).p, td.to, 0.012 + 0.02 * R, d + 0.5 * R + 0.3, 2.5, { fixed: true, drop: true }); } }
-      else if (td.st === 'wrap') { td.wrap = min(1, td.t / 0.14); td.tip.copy(td.grab.o.position); td.tip.y = 0.1; if (td.wrap >= 1) { td.st = 'reel'; td.t = 0; td.rf = td.tip.clone(); td.rdur = (td.grab.kind === 'car' ? 0.55 : 0.2) + td.root.distanceTo(td.tip) * 0.03; } }
+      else if (td.st === 'wrap') { td.wrap = min(1, td.t / 0.14); td.tip.copy(td.grab.o.position); td.tip.y = 0.1; if (td.wrap >= 1) { /* it hoists them up and whirls them round overhead before it reels them in, so you can see it has someone */ const car = td.grab.kind === 'car', fx0 = td.tip.x - td.root.x, fz0 = td.tip.z - td.root.z, fd = hypot(fx0, fz0) || 1;
+          td.st = 'fling'; td.t = 0; td.fd = car ? 0.75 : 0.62; td.loops = car ? 0.55 : 1.3; td.fdir = V3(fx0 / fd, 0, fz0 / fd); td.piv = V3(td.root.x + fx0 * 0.35, td.root.y + 0.8 * R + 0.7, td.root.z + fz0 * 0.35); td.f0 = td.tip.clone(); td.frr = (car ? 0.45 : 0.6) * R + 0.45;
+          const q = td.f0.clone().sub(td.piv); td.fa0 = atan2(q.y, q.x * td.fdir.x + q.z * td.fdir.z); td.fr0 = q.length(); on('fling', { kind: td.grab.kind, big: R }); } }
+      else if (td.st === 'fling') { const k = min(1, td.t / td.fd), e = k < 0.5 ? 2 * k * k : 1 - 2 * (1 - k) * (1 - k), a = td.fa0 + e * TAU * td.loops, rr = td.fr0 + (td.frr - td.fr0) * min(1, k / 0.3), g = td.grab;
+        td.tip.set(td.piv.x + td.fdir.x * cos(a) * rr, max(0.15, td.piv.y + sin(a) * rr), td.piv.z + td.fdir.z * cos(a) * rr);
+        if (g.o) { g.o.position.set(td.tip.x, max(0, td.tip.y - 0.15), td.tip.z); if (g.kind !== 'car') { g.o.rotation.x += dt * 16; g.o.rotation.z += dt * 9; } else g.o.rotation.z = sin(a) * 0.6; }
+        if (k >= 1) { td.st = 'reel'; td.t = 0; td.rf = td.tip.clone(); td.rdur = (g.kind === 'car' ? 0.35 : 0.16) + td.root.distanceTo(td.tip) * 0.03; } }
       else if (td.st === 'reel') { const k = min(1, td.t / td.rdur), e = k * k, g = td.grab; td.tip.lerpVectors(td.rf, td.root, e); td.tip.y = max(0.13, td.tip.y);
         if (g.o) { g.o.position.set(td.tip.x + (g.kind === 'car' ? rnd(-0.03, 0.03) : 0), max(0, td.tip.y - 0.1) + (g.kind === 'car' ? 0 : sin(k * PI) * 0.25 * R), td.tip.z); if (g.kind === 'car' && Math.random() < 0.4) on('drag', { x: td.tip.x, z: td.tip.z }); }
         if (k >= 1) { td.st = 'release'; td.t = 0; td.to.copy(td.tip); if (td.coil) { td.coil.on = false; td.coil.st = 'idle'; td.coil = null; } td.grab = null; td.wrap = 0; world.eaten(g); swallow(g.o, g.kind, g.mass); } }
