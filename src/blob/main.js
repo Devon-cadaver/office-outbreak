@@ -176,7 +176,7 @@ function meltTick(dt) { const G = blob.G, c = G.c, R = blob.R; let want = 0; gul
     if (u >= 1) { scene.remove(m.coat); m.coat.geometry.dispose(); scene.remove(m.wave.teeth); m.wave.teeth.dispose(); if (b.obj.parent) b.obj.parent.remove(b.obj); b.melt = null; b.done = true; bDone++; melts.splice(i, 1); blob.splat(b.cx, b.cz, max(b.w, b.d) * 0.7, 0.8, 10); jolt(0.2);
       if (state === 'play') { award(b.pts, b.pos, 'DISSOLVED'); heal(FOOD.building[1]); stats.swallowed = (stats.swallowed || 0) + 1; spill(b.pos, m.eat ? 1 : 2); blob.setMass(G.m + (m.eat ? 1.5 + b.h * 1.5 : 1 + b.h * 0.5)); if (gs.gurgle) gs.gurgle(); } } }
   G.y += max(-8 * dt, min(6 * dt, want - G.y)); }
-function meltClear() { for (const b of melts) { scene.remove(b.melt.coat); b.melt.coat.geometry.dispose(); scene.remove(b.melt.wave.teeth); b.melt.wave.teeth.dispose(); b.melt = null; } melts.length = 0; blob.G.y = 0; for (const m of gulps) waveFree(m); gulps.length = 0; }
+function meltClear() { for (const b of melts) { scene.remove(b.melt.coat); b.melt.coat.geometry.dispose(); scene.remove(b.melt.wave.teeth); b.melt.wave.teeth.dispose(); b.melt = null; } melts.length = 0; blob.G.y = 0; for (const m of gulps) waveFree(m); gulps.length = 0; spClear(); }
 const world = {
   wall(x0, z0, x1, z1, R) { let best = null, bt = 1; const dx = x1 - x0, dz = z1 - z0;
     for (const b of solids) { if (b.done || canEat(b, R)) continue; if (max(b.box.min.x - max(x0, x1), min(x0, x1) - b.box.max.x, b.box.min.z - max(z0, z1), min(z0, z1) - b.box.max.z) > 0) continue;
@@ -205,7 +205,7 @@ const world = {
 let beatWas = 0, growlT = 5, stageWas = 0;
 const blob = createBlob(scene, renderer, world, (ev, o) => {
   if (ev === 'gulp') { bs('gulp', { ...o, big: blob.R }); if (o.kind !== 'person') jolt(0.2); }
-  else if (ev === 'stage') { bs('stage', { big: blob.R }); if (state === 'play') { const up = blob.G.stage > stageWas; banner((up ? '⬆ ' : '⬇ ') + o.name + '! (S' + (blob.G.stage + 1) + ')'); if (up) { gs.power(); jolt(0.5); $('buE').classList.remove('bump'); void $('buE').offsetWidth; $('buE').classList.add('bump'); } } stageWas = blob.G.stage; }
+  else if (ev === 'stage') { bs('stage', { big: blob.R }); if (state === 'play') { const up = blob.G.stage > stageWas; banner((up ? '⬆ ' : '⬇ ') + o.name + '! (S' + (blob.G.stage + 1) + ')'); if (up) { spNew(blob.G.stage); gs.power(); jolt(0.5); $('buE').classList.remove('bump'); void $('buE').offsetWidth; $('buE').classList.add('bump'); } } stageWas = blob.G.stage; }
   else if (ev === 'splat') { bs('splat', o); jolt(0.3 + 0.12 * blob.R); fx.shock(V3(blob.G.c.x, 0.1, blob.G.c.z), 1.2 + blob.R * 1.6, 0x2a2440, 0.3); if (state === 'play') slam(); }
   else if (ev === 'hurt') bs('hurt', o);
   else if (ev === 'drag') { fx.sparks(V3(o.x, 0.1, o.z), 2); bs('drag'); }
@@ -247,6 +247,58 @@ function smash(dt) { if ((smashT -= dt) > 0 || blob.G.air > 0.3) return; const c
   if (nb.poi) hitPoi(nb.poi, at); else hitBuilding(nb, 1 + (st >= 2 ? 1 : 0) + (st >= 4 ? 1 : 0), at); }
 // a pounce lands: what is under it is flattened
 function slam() { const c = blob.G.c, R = blob.R, r = 0.8 * R + 0.5; for (const b of blds) if (!b.done && dist2(b, c.x, c.z) < r * 0.6) { if (b.melt) b.melt.t += 0.7; else if (!b.poi) startMelt(b); else if (!canEat(b, R)) hitBuilding(b, 2, V3(b.cx, 0.5, b.cz)); } const n = army.hitArea(c, r, { quiet: true }); if (n) fedOnArmy(n, 'soldier'); foes.touch(c, r, true); }
+/* SPECIAL ATTACKS: one more opens at each size; the ATTACK button fires the best one for what is around the blob */
+const SP = { spike: { n: 'SPIKE BURST', b: 'SPIKES', st: 1, cd: 5 }, whip: { n: 'TENDRIL WHIP', b: 'WHIP', st: 2, cd: 7 }, swarm: { n: 'FRAGMENT SWARM', b: 'SWARM', st: 2, cd: 12 }, hammer: { n: 'HAMMER FIST', b: 'HAMMER', st: 3, cd: 6 }, armor: { n: 'ARMOR', b: 'ARMOR', st: 3, cd: 14 }, surge: { n: 'TENDRIL SURGE', b: 'SURGE', st: 4, cd: 12 } };
+const spCd = {}, spFx = [], frags = [], spGeo = { arm: new THREE.CylinderGeometry(0.35, 1, 1, 7).translate(0, 0.5, 0), ball: new THREE.SphereGeometry(1, 12, 9), plate: new THREE.IcosahedronGeometry(1, 1) };
+let spGlobal = 0, armorT = 0, armorMesh = null, armorMat = null, lastHurt = -99, spLabT = 0;
+const spMesh = (geo) => { const m = new THREE.Mesh(geo, blob.mc.material); m.frustumCulled = false; scene.add(m); return m; };
+function eatPerson(p) { const i = people.indexOf(p); if (i < 0 || p.userData.caught) return; p.userData.caught = true; people.splice(i, 1); gulp('person', p.position.x, p.position.z, 0); blob.swallow(p, 'person', FOOD.person[0]); ate('person', p.position, false); }
+/* everything inside the circle is eaten, hit or set dissolving */
+function areaEat(x, z, r) { const q = V3(x, 0, z);
+  for (let i = people.length - 1; i >= 0; i--) { const p = people[i]; if (!p.userData.caught && hypot(p.position.x - x, p.position.z - z) < r) eatPerson(p); }
+  if (blob.R >= 0.75) for (let i = cars.length - 1; i >= 0; i--) { const o = cars[i]; if (o.caught) continue; if (hypot(o.g.position.x - x, o.g.position.z - z) < r) { o.caught = true; cars.splice(i, 1); gulp('car', o.g.position.x, o.g.position.z, 0); blob.swallow(o.g, 'car', FOOD.car[0]); ate('car', o.g.position, false); } }
+  const n = army.hitArea(q, r, { quiet: true }); if (n) fedOnArmy(n, 'soldier'); foes.touch(q, r, true);
+  for (const b of solids) { if (b.done || b.melt || dist2(b, x, z) > r * 0.8) continue; if (b.poi) hitPoi(b.poi, V3(b.cx, 0.5, b.cz)); else startMelt(b); } }
+function spSpike() { const R = blob.R, n = 22, L = 1.2 * R + 1.3, im = new THREE.InstancedMesh(toothGeo, blob.mc.material, n), dirs = []; im.frustumCulled = false; scene.add(im);
+  for (let i = 0; i < n; i++) { const a = i / n * 6.283 + Math.random() * 0.2; dirs.push(new THREE.Vector3(cos(a), 0.12 + Math.random() * 0.9, sin(a)).normalize()); }
+  spFx.push({ t: 0, dur: 0.6, done: false, o: [im], inst: im, tick(F) { const u = F.t / F.dur, e = u < 0.2 ? u / 0.2 : u < 0.5 ? 1 : max(0, 1 - (u - 0.5) / 0.5), cc = blob.G.c, w = 0.28 * R + 0.12; im.material = blob.mc.material;
+    for (let i = 0; i < n; i++) { lobeD.position.set(cc.x, blob.G.y + 0.35 * R, cc.z); lobeD.quaternion.setFromUnitVectors(tUp, dirs[i]); lobeD.scale.set(w, L * e * (0.7 + 0.3 * ((i * 7) % 5) / 4) + 0.01, w); lobeD.updateMatrix(); im.setMatrixAt(i, lobeD.matrix); } im.instanceMatrix.needsUpdate = true;
+    if (!F.done && u > 0.18) { F.done = true; areaEat(cc.x, cc.z, L + 0.4 * R); jolt(0.6); gs.crunch(true); } } }); }
+function spWhip() { const R = blob.R, L = min(8, 2 * R + 2.6), m = spMesh(spGeo.arm), a0 = atan2(blob.G.face.z, blob.G.face.x), w = 0.3 * R + 0.15; let hits = 0;
+  spFx.push({ t: 0, dur: 0.7, o: [m], tick(F) { const u = min(1, F.t / F.dur), cc = blob.G.c, a = a0 + u * 7.2, len = L * min(1, u / 0.15) * (u > 0.85 ? (1 - u) / 0.15 : 1); m.material = blob.mc.material; m.position.set(cc.x, blob.G.y + 0.3 * R + 0.15, cc.z);
+    tDir.set(cos(a), 0.04, sin(a)).normalize(); m.quaternion.setFromUnitVectors(tUp, tDir); m.scale.set(w, max(0.01, len), w); if (hits < 3 && u > (hits + 1) * 0.28) { hits++; areaEat(cc.x, cc.z, L); jolt(0.35); if (hits === 1) gs.crunch(true); } } }); }
+function spSwarm() { const c = blob.G.c, R = blob.R; for (let i = 0; i < 4; i++) { const m = spMesh(spGeo.ball), a = i * 1.57 + 0.6; m.position.set(c.x + cos(a) * R, 0.3, c.z + sin(a) * R); frags.push({ m, t: 0, life: 7, vx: cos(a) * 5, vz: sin(a) * 5, ph: i * 1.3, s: 0.22 + 0.08 * R }); } if (gs.gurgle) gs.gurgle(); }
+function fragTick(dt) { const c = blob.G.c; for (let i = frags.length - 1; i >= 0; i--) { const f = frags[i], p = f.m.position; f.t += dt; let tx = c.x, tz = c.z, prey = null;
+    if (f.t < f.life) { let bd = 10; for (const q of people) { if (q.userData.caught) continue; const d = hypot(q.position.x - p.x, q.position.z - p.z); if (d < bd) { bd = d; prey = q; } } if (prey) { tx = prey.position.x; tz = prey.position.z; if (bd < 0.45) eatPerson(prey); } }
+    const dx = tx - p.x, dz = tz - p.z, d = hypot(dx, dz) || 1, k = min(1, dt * 5), hop = abs(sin(f.t * 9 + f.ph)); f.vx += (dx / d * 6.5 - f.vx) * k; f.vz += (dz / d * 6.5 - f.vz) * k; p.x += f.vx * dt; p.z += f.vz * dt; p.y = 0.14 + f.s * 0.6 + hop * 0.35;
+    f.m.scale.set(f.s * (1.15 - 0.2 * hop), f.s * (0.75 + 0.35 * hop), f.s * (1.15 - 0.2 * hop)); f.m.material = blob.mc.material;
+    if (((f.t >= f.life || (!prey && f.t > 1.2)) && d < blob.R * 0.8 + 0.4) || f.t > f.life + 4) { scene.remove(f.m); frags.splice(i, 1); } } }
+function bigTarget(range) { const c = blob.G.c; let best = null, bd = range; for (const b of solids) { if (b.done || b.melt) continue; const d = dist2(b, c.x, c.z); if (d < bd && (b.poi || !canEat(b, blob.R))) { bd = d; best = { x: b.cx, z: b.cz }; } }
+  const u = foes.nearest(c, range); if (u && u.pos && !best) best = { x: u.pos.x, z: u.pos.z }; return best; }
+function spHammer() { const c = blob.G.c, R = blob.R, f = blob.G.face, tg = bigTarget(2 * R + 3.5) || { x: c.x + f.x * (R + 2), z: c.z + f.z * (R + 2) }, arm = spMesh(spGeo.arm), fist = spMesh(spGeo.ball), fs = 0.55 * R + 0.45, top = 2.2 * R + 2.2, w = 0.3 * R + 0.15;
+  spFx.push({ t: 0, dur: 0.95, done: false, o: [arm, fist], tick(F) { const t = F.t, cc = blob.G.c, by = blob.G.y + 0.4 * R; let px = tg.x, py = fs * 0.6, pz = tg.z;
+    if (t < 0.38) { const e = t / 0.38; px = cc.x; pz = cc.z; py = by + (top - by) * e * (2 - e); } else if (t < 0.52) { const e = (t - 0.38) / 0.14; px = cc.x + (tg.x - cc.x) * e; pz = cc.z + (tg.z - cc.z) * e; py = top + (fs * 0.6 - top) * e * e; }
+    const k = t > 0.7 ? max(0.01, 1 - (t - 0.7) / 0.25) : 1; fist.position.set(px, py, pz); fist.scale.set(fs * k * 1.15, fs * k * (t >= 0.52 ? 0.6 : 1), fs * k * 1.15); arm.position.set(cc.x, by, cc.z); tDir.set(px - cc.x, py - by, pz - cc.z); const L = tDir.length() || 0.01;
+    arm.quaternion.setFromUnitVectors(tUp, tDir.normalize()); arm.scale.set(w * k, L, w * k); arm.material = fist.material = blob.mc.material;
+    if (!F.done && t >= 0.52) { F.done = true; const r = 1.1 * R + 1.3, q = V3(tg.x, 0, tg.z); areaEat(tg.x, tg.z, r); foes.touch(q, r, true); foes.touch(q, r, true); fx.explode(V3(tg.x, 0.4, tg.z), 1.2); blob.splat(tg.x, tg.z, r, 0.8, 8); jolt(1); gs.boom(); } } }); }
+function spArmor() { armorT = 4.5; if (!armorMat) armorMat = new THREE.MeshStandardMaterial({ color: 0x2a2433, roughness: 0.35, metalness: 0.85, flatShading: true, emissive: 0x18102a }); if (!armorMesh) armorMesh = new THREE.Mesh(spGeo.plate, armorMat); scene.add(armorMesh); banner('ARMOR UP!'); gs.power(); }
+function spSurge() { const R = blob.R, r = min(9, 2 * R + 4), n = 16, im = new THREE.InstancedMesh(spGeo.arm, blob.mc.material, n), dirs = [], w = 0.12 * R + 0.08; im.frustumCulled = false; scene.add(im);
+  for (let i = 0; i < n; i++) dirs.push([i / n * 6.283 + Math.random() * 0.25, r * (0.7 + 0.3 * Math.random()), 0.04 + 0.22 * Math.random()]);
+  spFx.push({ t: 0, dur: 0.9, done: false, o: [im], inst: im, tick(F) { const u = F.t / F.dur, e = u < 0.3 ? u / 0.3 : max(0, 1 - (u - 0.3) / 0.7), cc = blob.G.c; im.material = blob.mc.material;
+    for (let i = 0; i < n; i++) { const d = dirs[i]; lobeD.position.set(cc.x, blob.G.y + 0.3 * R, cc.z); tDir.set(cos(d[0]), d[2], sin(d[0])).normalize(); lobeD.quaternion.setFromUnitVectors(tUp, tDir); lobeD.scale.set(w, max(0.01, d[1] * e), w); lobeD.updateMatrix(); im.setMatrixAt(i, lobeD.matrix); } im.instanceMatrix.needsUpdate = true;
+    if (!F.done && u > 0.3) { F.done = true; areaEat(cc.x, cc.z, r); jolt(0.8); gs.crunch(true); } } }); }
+const SPF = { spike: spSpike, whip: spWhip, swarm: spSwarm, hammer: spHammer, armor: spArmor, surge: spSurge };
+function spPick() { const st = blob.G.stage, c = blob.G.c, R = blob.R, ok = (k) => st >= SP[k].st && !(spCd[k] > 0), near = (r) => { let n = 0; for (const p of people) if (hypot(p.position.x - c.x, p.position.z - c.z) < r) n++; return n; };
+  if (ok('armor') && armorT <= 0 && played - lastHurt < 1) return 'armor'; if (ok('hammer') && bigTarget(2 * R + 3.5)) return 'hammer'; if (ok('surge') && near(min(9, 2 * R + 4)) >= 3) return 'surge'; if (ok('whip') && near(min(8, 2 * R + 2.6)) >= 2) return 'whip';
+  if (ok('spike') && near(1.6 * R + 1.7)) return 'spike'; if (ok('swarm') && people.length) return 'swarm'; for (const k of ['spike', 'whip', 'surge', 'hammer']) if (ok(k)) return k; return null; }
+function doSpecial(force) { if (state !== 'play' || spGlobal > 0 || frozeT > 0 || blob.G.air > 0.3 || blob.busy) return; const k = force || spPick(); if (!k) return; spCd[k] = SP[k].cd; spGlobal = 0.9; const c = blob.G.c; popup(V3(c.x, 1.2 * blob.R + 1.4, c.z), SP[k].n + '!', '#d9b8ff'); SPF[k](); spLabT = 0; }
+function spNew(st) { const nm = Object.keys(SP).filter((k) => SP[k].st === st).map((k) => SP[k].n); if (nm.length) after(1.5, () => { if (state === 'play') banner('NEW ATTACK: ' + nm.join(' + ') + '!'); }); }
+function spTick(dt) { spGlobal -= dt; for (const k in spCd) spCd[k] -= dt; fragTick(dt);
+  for (let i = spFx.length - 1; i >= 0; i--) { const F = spFx[i]; F.t += dt; F.tick(F); if (F.t >= F.dur) { for (const o of F.o) scene.remove(o); if (F.inst) F.inst.dispose(); spFx.splice(i, 1); } }
+  if (armorMesh && armorMesh.parent) { armorT -= dt; const c = blob.G.c, R = blob.R, g = min(1, (4.5 - armorT) / 0.25) * (1 + 0.03 * sin(played * 14)); armorMesh.position.set(c.x, blob.G.y + 0.4 * R, c.z); armorMesh.scale.set((1.25 * R + 0.3) * g, (0.85 * R + 0.3) * g, (1.25 * R + 0.3) * g); armorMesh.rotation.y += dt * 0.7;
+    if (armorT <= 0) { scene.remove(armorMesh); fx.sparks(V3(c.x, 0.6 * R + 0.4, c.z), 16, { speed: 5, up: 3, life: 0.5 }); } }
+  if ((spLabT -= dt) < 0) { spLabT = 0.25; const el = $('blAtk'), k = blob.G.stage >= 1 ? spPick() : null; el.style.display = blob.G.stage >= 1 ? '' : 'none'; el.firstChild.textContent = k ? SP[k].b : 'WAIT'; el.classList.toggle('cd', !k || spGlobal > 0); } }
+function spClear() { for (const F of spFx) { for (const o of F.o) scene.remove(o); if (F.inst) F.inst.dispose(); } spFx.length = 0; for (const f of frags) scene.remove(f.m); frags.length = 0; if (armorMesh) scene.remove(armorMesh); armorT = 0; spGlobal = 0; for (const k in spCd) delete spCd[k]; const el = $('blAtk'); if (el) el.style.display = 'none'; }
 function fedOnArmy(n, kind) { for (let i = 0; i < n; i++) ate(kind, blob.G.c); }
 const overBlob = () => V3(blob.G.c.x, blob.R, blob.G.c.z);
 const foes = createFoes({ scene, fx, blob, banner, popup, award, after, collide, ate, hurt, sfx: gs, foeK: () => RK.foe, played: () => played, bossBar, absorb: (x, z, r) => { for (const b of blds) if (!b.done && !b.poi && dist2(b, x, z) < r) { hitBuilding(b, 99, V3(b.cx, 0.5, b.cz)); return true; } return false; }, people: () => people, takePerson: (p) => { const i = people.indexOf(p); if (i >= 0) people.splice(i, 1); p.userData.caught = true; if (p.parent) p.parent.remove(p); }, poiBoxes: () => poiOrder.filter((k) => !pois[k].done).map((k) => pois[k].box),
@@ -256,7 +308,7 @@ const foes = createFoes({ scene, fx, blob, banner, popup, award, after, collide,
 // ---------- the army (Beam 'Em Up!'s): it shoots at shipState ----------
 let blindT = 0, radarDown = false, radioDown = false, stink = false, nukeT = 0, hurtSfx = -9, dmgPop = 0, dmgPopT = -9;
 const shipState = { pos: V3(), vel: blob.G.v, r: 1, get alive() { return state === 'play'; } };
-function hurt(dmg, kind, at) { if (state !== 'play') return; const c = blob.G.c, P = V3(c.x, 0.6 * blob.R + 0.5, c.z);
+function hurt(dmg, kind, at) { if (state !== 'play') return; lastHurt = played; if (armorT > 0) dmg *= 0.25; const c = blob.G.c, P = V3(c.x, 0.6 * blob.R + 0.5, c.z);
   if (nukeT > 0) { if (played - dmgPopT > 0.3) { dmgPopT = played; popup(P, 'BLOCKED!', '#ffd24a'); } return; }
   dmg *= RK.hurt * HURT_K * (brittleT > 0 ? 1.5 : 1); blob.hurt(dmg, at ? at.x : c.x, at ? at.z : c.z); stats.dmg = (stats.dmg || 0) + dmg; hurtK = min(1, hurtK + 0.15 + dmg * 0.06); jolt(min(0.55, 0.05 + dmg * 0.05));
   if (played - hurtSfx > 0.13) { hurtSfx = played; gs.hurt(); } dmgPop += dmg; if (played - dmgPopT > 0.35 || dmg >= 4) { popup(P, '-' + max(1, round(dmgPop)), '#ff6a5a'); dmgPop = 0; dmgPopT = played; }
@@ -348,9 +400,10 @@ function endPress(e) { if (!press || e.pointerId !== press.id) return; const now
   if (state === 'play') { if (!press.moved) tapAt(e.clientX, e.clientY); else if (dt < 320 && d > 35 && v > 0.6) { const a = toGround(h0[0], h0[1]), b = toGround(e.clientX, e.clientY); if (a && b) doPounce(b.x - a.x, b.z - a.z); } }
   blob.G.move = null; press = null; stick.style.display = 'none'; }
 canvas.addEventListener('pointerup', endPress); canvas.addEventListener('pointercancel', endPress);
+$('blAtk').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); unlockAudio(); bUnlock(); doSpecial(); });
 $('blPounce').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); unlockAudio(); bUnlock(); doPounce(); });
 const KEYS = { KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
-addEventListener('keydown', (e) => { if (KEYS[e.code]) { keys.add(e.code); e.preventDefault(); } else if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) doPounce(); } else if (e.key === 'Escape' || e.key === 'p') togglePause(); else if (e.key === '+' || e.key === '=') setZoom(zoom * 0.85); else if (e.key === '-' || e.key === '_') setZoom(zoom * 1.18); });
+addEventListener('keydown', (e) => { if (KEYS[e.code]) { keys.add(e.code); e.preventDefault(); } else if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) doPounce(); } else if (e.code === 'KeyE' || e.code === 'KeyF') { if (!e.repeat) doSpecial(); } else if (e.key === 'Escape' || e.key === 'p') togglePause(); else if (e.key === '+' || e.key === '=') setZoom(zoom * 0.85); else if (e.key === '-' || e.key === '_') setZoom(zoom * 1.18); });
 addEventListener('keyup', (e) => keys.delete(e.code)); addEventListener('blur', () => { keys.clear(); press = null; blob.G.move = null; stick.style.display = 'none'; });
 let keyWas = false;
 function steer(dt) { pounceCd -= dt; const c = blob.G.c;
@@ -455,7 +508,7 @@ $('taPause').addEventListener('click', togglePause); $('taResume').addEventListe
 function update(dt) { played += dt; runTimers(dt); tLeft -= dt; const G = blob.G, c = G.c;
   if (bot) autoTick(dt); else steer(dt);
   burnT -= dt; slowT -= dt; shakeT -= dt; frozeT -= dt; brittleT -= dt; if (frozeT > 0) { G.move = null; moveTo = null; } if (shakeT > 0) G.agit = 1; c.x += knX * dt; c.z += knZ * dt; knX *= Math.exp(-6 * dt); knZ *= Math.exp(-6 * dt); const px0 = c.x, pz0 = c.z;
-  meltTick(dt);
+  meltTick(dt); spTick(dt);
   if ((frozeT > 0 || burnT > 0) && (ailFx -= dt) < 0) { ailFx = 0.25; if (frozeT > 0) fx.glow(V3(c.x, 0.3, c.z), blob.R * 1.4, 0x8ff0ff, 0.3); else fx.puff('smoke', overBlob(), 0.8); }
   if (G.m > MASS_MAX) blob.setMass(MASS_MAX); blob.update(dt, cam); /* pressed head-on into something it cannot pass, it slips sideways round it */ if (pushHit && G.move && G.air < 0.3) { const dn = G.move.x * pushHit.nx + G.move.y * pushHit.nz; if (dn < -0.75) { const tx = -pushHit.nz, tz = pushHit.nx, sd = G.move.x * tx + G.move.y * tz; if (abs(sd) > 0.15) slipSide = sd > 0 ? 1 : -1; c.x += tx * slipSide * 2.4 * dt; c.z += tz * slipSide * 2.4 * dt; } } pushHit = null; if ((slowT > 0 || shakeT > 0) && G.air < 0.3) { c.x = px0 + (c.x - px0) * 0.55; c.z = pz0 + (c.z - pz0) * 0.55; } stats.top = max(stats.top || 0, G.stage); shipState.pos.set(c.x, 0.5 * blob.R + 0.4, c.z); shipState.r = 0.6 * blob.R + 0.5;
   eatTouching(); updatePeople(dt); updateCars(dt); army.update(dt); foes.update(dt); fight(dt); smash(dt); updateBurning(dt); for (let i = blasts.length - 1; i >= 0; i--) if (!blasts[i].update(dt)) blasts.splice(i, 1);
@@ -488,5 +541,5 @@ if (isLite()) blob.setRes(36);
 // the first town is built behind the loading screen; QUICK PLAY (?quick) goes straight into a round
 loadThen(() => { if (params.has('quick')) { level = quickLevel('bl'); if (devLevel >= 1 && devLevel <= LEVELS.length) level = devLevel; drawLevels(); start(); } else { buildWorld(); blob.setSkin(skin); $('buEnergy').classList.add('off'); } requestAnimationFrame(frame); });
 // for tests: window.__bl
-window.__bl = { blob, army, foes, get state() { return state; }, get T() { return T; }, get people() { return people; }, get solids() { return solids; }, get stats() { return { ...stats, abd, pct: pct(), pois: poisDone(), score, tLeft, hp: blob.G.hp, R: blob.R, stage: blob.G.stage, soldiers: army.soldiers.length, tanks: army.tanks.length }; },
+window.__bl = { special: (k) => { spGlobal = 0; doSpecial(k); }, blob, army, foes, get state() { return state; }, get T() { return T; }, get people() { return people; }, get solids() { return solids; }, get stats() { return { ...stats, abd, pct: pct(), pois: poisDone(), score, tLeft, hp: blob.G.hp, R: blob.R, stage: blob.G.stage, soldiers: army.soldiers.length, tanks: army.tanks.length }; },
   start: (lv) => { if (lv) level = lv; noSave = true; testing = true; start(); $('buEnergy').classList.remove('off'); }, bot: (v) => { bot = v; }, finish, grow: (i) => blob.setMass(rToMass([0.57, 1.05, 1.75, 2.7, 3.9][i])), at: (x, z) => blob.teleport(x, z), hurt, wreckPoi, setSkin: (k) => { memSkin[k] = true; setSkin(k); }, pause: togglePause, zoom: setZoom };
