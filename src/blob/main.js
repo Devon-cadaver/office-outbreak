@@ -12,7 +12,7 @@ import { createTwisters } from '../tornado.js';
 import { createFires } from '../fire.js';
 import { nukeBlast } from '../nuke.js';
 import { unlockAudio, soundToggle, setMusicDuck, setSfxPaused, skipSongBtn, sfx as gs, stopMusic, playSongs, gameMusic, SONGS_ALL, soundsMenu, isMuted } from '../audio.js';
-import { skinnedCarArgs, addCoins } from '../skins.js';
+import { skinnedCarArgs, addCoins, getOwned, getEquipped, equip, grantSkin } from '../skins.js';
 import { forceSeason, seasonChoice, seasonPicker } from '../season.js';
 import { eraPicker } from '../era.js';
 import { showPrizes } from '../prizes.js';
@@ -545,11 +545,13 @@ function hud() { const G = blob.G, R = blob.R, i = stageOf(R), lo = STAGES[i][0]
   if (G.hp < 25 && state === 'play') status('🩸 HEALTH LOW! EAT SOMEONE!'); }
 
 // ---------- skins: what it is made of. The first three are free; the rest open as you beat the towns ----------
-const skinOpen = (k) => (BLOB_SKINS[k].lv || 0) < unlocked() || !!memSkin[k]; const memSkin = {};
-let skin = 'blob'; try { const s = localStorage.getItem('blob_skin'); if (BLOB_SKINS[s] && !BLOB_SKINS[s].hidden) skin = s; } catch { /* ignore */ } if (!skinOpen(skin)) skin = 'blob';
-function setSkin(k) { if (!BLOB_SKINS[k] || !skinOpen(k)) return; skin = k; if (nukeT <= 0) blob.setSkin(k); try { localStorage.setItem('blob_skin', k); } catch { /* ignore */ } drawSkins(); }
-function drawSkins() { for (const host of document.querySelectorAll('.blSkins')) { host.innerHTML = BLOB_KEYS.map((k) => { const S = BLOB_SKINS[k], open = skinOpen(k); return '<button class="blSkin' + (k === skin ? ' on' : '') + (open ? '' : ' lock') + '" data-k="' + k + '"><i>' + (open ? S.icon : '🔒') + '</i><b>' + S.name + '</b>' + (open ? '' : '<small>BEAT TOWN ' + S.lv + '</small>') + '</button>'; }).join(''); } }
-for (const host of document.querySelectorAll('.blSkins')) host.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; gs.click && gs.click(); setSkin(b.dataset.k); });
+const skinOpen = (k) => k === 'blob' || getOwned().includes('blob:' + k) || !!memSkin[k]; const memSkin = {}; /* (memSkin: tests only) */
+let skin = 'blob'; { const e = getEquipped().blob, k = e ? e.slice(5) : 'blob'; if (BLOB_SKINS[k] && !BLOB_SKINS[k].hidden) skin = k; } if (!skinOpen(skin)) skin = 'blob';
+function blobPrize(won, goes) { let n = 0, got = false; const go = Math.random() < (won ? 0.6 : 0.05) ? (Math.random() * goes) | 0 : -1;
+  return () => { const i = n++; if (got || i !== go) return null; const own = getOwned(), cl = BLOB_KEYS.filter((k) => k !== 'blob' && !own.includes('blob:' + k)); if (!cl.length) return null; const k = cl[(Math.random() * cl.length) | 0]; grantSkin('blob:' + k); equip('blob', 'blob:' + k); skin = k; got = true; return { kind: 'skin', text: 'NEW SKIN: ' + BLOB_SKINS[k].name + ' BLOB! It is on for your next round.' }; }; }
+function setSkin(k) { if (!BLOB_SKINS[k] || !skinOpen(k)) return; skin = k; if (nukeT <= 0) blob.setSkin(k); if (!memSkin[k] || getOwned().includes('blob:' + k)) equip('blob', k === 'blob' ? null : 'blob:' + k); drawSkins(); }
+function drawSkins() { for (const host of document.querySelectorAll('.blSkins')) { host.innerHTML = BLOB_KEYS.filter(skinOpen).map((k) => { const S = BLOB_SKINS[k], open = skinOpen(k); return '<button class="blSkin' + (k === skin ? ' on' : '') + (open ? '' : ' lock') + '" data-k="' + k + '"><i>' + (open ? S.icon : '🔒') + '</i><b>' + S.name + '</b>' + (open ? '' : '<small>BEAT TOWN ' + S.lv + '</small>') + '</button>'; }).join('') + (host.closest('#taPaused') ? '' : '<button class="blSkin shop" data-shop="1"><i>🎨</i><b>SKIN SHOP</b></button>'); } }
+for (const host of document.querySelectorAll('.blSkins')) host.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; gs.click && gs.click(); if (b.dataset.shop) { location.href = 'store.html?from=blob'; return; } setSkin(b.dataset.k); });
 
 // ---------- flow ----------
 soundToggle($('taStart'), $('taPaused')); playerButton($('taPaused'), $('taPaused').querySelector('.menuBtn')); diffPicker($('taLevels'), 'bl'); skipSongBtn($('ta')); eraPicker($('taLevels'), () => { level = unlocked(); drawLevels(); }); seasonPicker($('eraRow'));
@@ -574,7 +576,7 @@ function finishNow() { state = 'over'; stopMusic(); clearTips(); army.clear(); f
   const scoreCoins = floor(score * RK.coins / 10000) / 100; if (scoreCoins > 0 && !noSave) addCoins(scoreCoins);
   if (cleared && !noSave) markWon('bl', level);
   if (cleared && level < LEVELS.length && unlocked() <= level) { if (noSave) memOpen = level + 1; else try { localStorage.setItem(levelKey('bl'), String(level + 1)); } catch { /* ignore */ } }
-  if (cleared && level >= LEVELS.length) { for (const k of BLOB_KEYS) if ((BLOB_SKINS[k].lv || 0) >= LEVELS.length) memSkin[k] = true; try { localStorage.setItem('bl_all', '1'); } catch { /* ignore */ } }
+  
   const newSkins = BLOB_KEYS.filter((k) => cleared && (BLOB_SKINS[k].lv || 0) === lv);
   $('taEndTitle').innerHTML = cleared ? (level >= 5 ? L().name.toUpperCase().replace('THE ', '') + '<br>DEVOURED!' : 'LEVEL ' + level + '<br>CLEARED') : kind === 'dead' ? 'SPLATTERED!' : "TIME'S<br>UP";
   $('taAgain').textContent = cleared && level < LEVELS.length ? 'NEXT LEVEL' : cleared ? 'PLAY AGAIN' : 'TRY AGAIN';
@@ -588,7 +590,7 @@ function finishNow() { state = 'over'; stopMusic(); clearTips(); army.clear(); f
     ['Big targets', done.length + ' / ' + poiOrder.length + ' ' + done.map((k) => POI[k].icon).join('')], ['Biggest size', STAGES[stats.top || 0][1]], ['Damage taken', round(n('dmg'))], ['Score', score], ['Score coins', '+' + scoreCoins + ' 🪙'], ['Best', best]].map(([a, b]) => '<tr><td>' + a + '</td><td>' + b + '</td></tr>').join('');
   const goes = min(3, 1 + (cleared ? 1 : 0) + floor(done.length / 2));
   if (testing) { $('ta').classList.add('hidden'); $('taEnd').classList.remove('hidden'); return; }
-  showPrizes($('taChests'), goes, '1 go, +1 for clearing the level, +1 for every 2 big targets destroyed (max 3)', () => { location.href = 'store.html'; }, null, () => { $('taPrize').classList.add('hidden'); $('taEnd').classList.remove('hidden'); }, undefined, null, roundLost(cleared, 1));
+  showPrizes($('taChests'), goes, '1 go, +1 for clearing the level, +1 for every 2 big targets destroyed (max 3)', () => { location.href = 'store.html?from=blob'; }, blobPrize(!roundLost(cleared, 1), goes), () => { $('taPrize').classList.add('hidden'); $('taEnd').classList.remove('hidden'); }, undefined, (x) => x.cat === 'blob', roundLost(cleared, 1));
   $('ta').classList.add('hidden'); $('taPrize').classList.remove('hidden'); }
 const HOWTO = [
   ['🖤', 'Crawl', 'Drag anywhere to crawl. Tap a far spot, or the minimap, and it crawls there. On a computer: WASD or the arrow keys.'],
@@ -608,7 +610,7 @@ $('taPlay').addEventListener('click', playNow); $('taAgain').addEventListener('c
 function drawLevels() { const box = $('taLevels'); box.innerHTML = ''; const un = unlocked(); LEVELS.forEach((lv, i) => { const b = document.createElement('button'), n = i + 1; let best = 0; try { best = +localStorage.getItem(bestKey('bl', n)) || 0; } catch { /* ignore */ }
   b.className = 'lvl' + (n === level ? ' on' : ''); b.disabled = n > un; b.innerHTML = '<b>' + (n > un ? '🔒' : n) + '</b><span>' + lv.name.replace('Small Town', 'Town').replace('The Sprawl', 'Sprawl') + '</span>' + (best ? '<i>' + best + '</i>' : '') + starTag('bl', n); b.addEventListener('click', () => { level = n; drawLevels(); }); box.appendChild(b); }); }
 const params = new URLSearchParams(location.search); let testing = false;
-level = unlocked(); const devLevel = import.meta.env.DEV ? +params.get('level') : 0; if (devLevel >= 1 && devLevel <= LEVELS.length) { level = devLevel; noSave = true; } try { if (localStorage.getItem('bl_all')) for (const k of BLOB_KEYS) memSkin[k] = true; } catch { /* ignore */ }
+level = unlocked(); const devLevel = import.meta.env.DEV ? +params.get('level') : 0; if (devLevel >= 1 && devLevel <= LEVELS.length) { level = devLevel; noSave = true; }
 drawLevels(); drawSkins();
 $('taPause').addEventListener('click', togglePause); $('taResume').addEventListener('click', togglePause);
 { const rb = $('taRestart'); let armT = 0; const reset = () => { armT = 0; rb.textContent = '↺ RESTART LEVEL'; rb.classList.remove('armed'); };

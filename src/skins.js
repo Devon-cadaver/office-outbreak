@@ -1,5 +1,6 @@
 // Skins bought with the coins you earn for beating a game. Character skins change the outfit colours and add
 // accessories; car skins recolour and dress the player's car and the parked cars and vans.
+import { BLOB_SKINS, BLOB_KEYS } from './blob/skins.js';
 import * as THREE from 'three';
 import { getEra } from './era.js';
 import { CHAR_SKINS2, CAR_SKINS2, FX_SKINS } from './skins2.js';
@@ -44,7 +45,7 @@ export function grantSkin(id) { const owned = getOwned(); if (owned.includes(id)
 // skins everyone has from the start
 const FREE_SKINS = [...Object.entries(TWISTER_SKINS).filter(([, s]) => s.free).map(([k]) => 'tornado:' + k), ...Object.entries(CRAFT_SKINS).flatMap(([c, l]) => Object.keys(l).filter((k) => l[k].free).map((k) => 'craft:' + c + ':' + k)), ...HORDE_IDS.filter((k) => HORDE_SKINS[k].free).map((k) => 'horde:' + k)];
 export function getOwned() { const o = get(K.owned, []); return [...o, ...FREE_SKINS.filter((x) => !o.includes(x))]; }
-export function getEquipped() { const e = { player: null, npc: [], car: null, horde: [], fx: null, tornado: null, ...get(K.equip, {}) }; for (const k of ['npc', 'car', 'horde']) { if (typeof e[k] === 'string') e[k] = [e[k]]; if (!Array.isArray(e[k])) e[k] = []; } /* townsfolk and cars: a list (older saves had one car) */ return e; }
+export function getEquipped() { const e = { player: null, npc: [], car: null, horde: [], fx: null, tornado: null, blob: null, ...get(K.equip, {}) }; for (const k of ['npc', 'car', 'horde']) { if (typeof e[k] === 'string') e[k] = [e[k]]; if (!Array.isArray(e[k])) e[k] = []; } /* townsfolk and cars: a list (older saves had one car) */ return e; }
 export const NPC_MAX = 10;
 export const LIST_CATS = ['npc', 'car', 'horde']; // the ones you can wear several of, each a share of the town (or the horde)
 export function equip(cat, id) { const e = getEquipped(); if (LIST_CATS.includes(cat)) { const list = e[cat]; if (id == null) e[cat] = []; else if (list.includes(id)) e[cat] = list.filter((x) => x !== id); else if (list.length < NPC_MAX) list.push(id); } else e[cat] = id; set(K.equip, e); }
@@ -104,7 +105,11 @@ export const CAR_SKINS = {
 };
 Object.assign(CHAR_SKINS, CHAR_SKINS2); Object.assign(CAR_SKINS, CAR_SKINS2); CAR_SKINS.dragon.price = 3; CAR_SKINS.sleigh.price = 2; CAR_SKINS.reindeer.price = 2;
 export { FX_SKINS };
+/* Blob Unleashed!: what each goo looks like, for the shop cards */
+const BLOB_DESC = { blood: 'Thick dark red, leaves a gory trail.', acid: 'Glowing green acid that eats through anything.', lava: 'Molten rock under a cracked, burning crust.', slime: 'Bright green ooze, extra slick.', ghost: 'Pale and see-through, with a cold glow.', pumpkin: 'Halloween orange with a candle glow inside.', candy: 'Sticky sweet pink and purple goo.', gold: 'Solid gold. Eats the town in style.', ice: 'Frozen blue slush that never melts.', void: 'Pure black, darker than night, with a violet rim.', disco: 'Flashing party colours on the dance floor.', glitch: 'A broken video game that came to life.', cosmic: 'Deep space and stars inside the goo.' };
+const cap = (t) => t.charAt(0) + t.slice(1).toLowerCase();
 export const SKINS = [
+  ...BLOB_KEYS.filter((k) => k !== 'blob').map((k) => ({ id: 'blob:' + k, key: k, cat: 'blob', name: cap(BLOB_SKINS[k].name) + ' Blob', price: (BLOB_SKINS[k].lv || 0) <= 2 ? 2 : 3, desc: BLOB_DESC[k] || '', bonus: null })),
   ...Object.entries(CHAR_SKINS).flatMap(([id, s]) => s.cats.map((cat) => ({ id: cat + ':' + id, key: id, cat, name: s.name + (cat === 'npc' ? ' survivors' : ''), price: cat === 'npc' ? 1 : 2, desc: cat === 'npc' ? 'Pick up to ten; survivors and crowds wear a random mix.' : 'Your character wears it in both games.' }))),
   ...Object.entries(FX_SKINS).map(([id, s]) => ({ id: 'fx:' + id, key: id, cat: 'fx', name: s.name, price: s.price, desc: s.flames ? 'Hellfire, burning zombies and fires change colour.' : 'What you throw turns to gold.' })),
   ...Object.entries(CAR_SKINS).map(([id, s]) => ({ id: 'car:' + id, key: id, cat: 'car', name: s.name, price: s.price, desc: 'Your car and the parked cars and vans.' })),
