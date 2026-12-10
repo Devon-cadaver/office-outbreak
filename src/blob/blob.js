@@ -372,7 +372,7 @@ export function createBlob(scene, renderer, world, on = () => {}) {
       else if (mv) { const s = sp0 * (0.72 + 0.4 * G.surge) * (1 - 0.5 * G.cower), sp = G.v.length();
         if (sp > 0.6 * sp0 && G.turnT <= 0 && (G.v.x * mv.x + G.v.z * mv.y) / sp < 0.1) { G.turnT = 0.8; for (let i = 0; i < 2 + (st >> 1); i++) drop(tB.set(G.c.x + G.v.x / sp * 0.5 * R, 0.25 * R, G.c.z + G.v.z / sp * 0.5 * R), V3(G.v.x * rnd(0.7, 1.1) + rnd(-1, 1), rnd(1.5, 3), G.v.z * rnd(0.7, 1.1) + rnd(-1, 1)), rnd(0.05, 0.09) * R + 0.02); }
         tA.set(mv.x * s, 0, mv.y * s); G.v.lerp(tA, min(1, dt * 7)); G.face.set(mv.x, 0, mv.y); }
-      else G.v.multiplyScalar(exp(-6 * dt));
+      else if (G.drive) G.v.copy(G.drive); /* a climb over a building steers it */ else G.v.multiplyScalar(exp(-6 * dt));
       G.turnT -= dt; G.c.x += G.v.x * dt; G.c.z += G.v.z * dt; const hit = world.push(G.c, R, false, G.v.length()); if (hit && hit.nx != null) { const vn = G.v.x * hit.nx + G.v.z * hit.nz; if (vn < 0) { G.v.x -= hit.nx * vn; G.v.z -= hit.nz * vn; } }
       if (lastT.distanceTo(G.c) > 0.36 * R) { lastT.copy(G.c); splat(G.c.x + rnd(-0.12, 0.12) * R, G.c.z + rnd(-0.12, 0.12) * R, R * rnd(1.0, 1.4), 0.75); if (Math.random() < 0.4) put(veins, G.c.x, G.c.z, R * rnd(2.2, 3.2), 0.13, 7); } }
     // now and then a bit of it drips off and has to crawl home
@@ -401,13 +401,14 @@ export function createBlob(scene, renderer, world, on = () => {}) {
       if (str > 0.001) { const al = ox * vdx + oz * vdz, px = ox - vdx * al, pz = oz - vdz * al, nar = air ? 0.7 : 1 - 0.12 * str; ox = vdx * al * (1 + 0.5 * str) + px * nar; oz = vdz * al * (1 + 0.5 * str) + pz * nar; }
       const tx = c.p.x + ox * q, ty = G.y + G.air + oy * q, tz = c.p.z + oz * q, k = K0, cd = 2 * sqrt(k) * 0.42;
       b.v.x += (k * (tx - b.p.x) - cd * b.v.x) * dt; b.v.y += (k * (ty - b.p.y) - cd * b.v.y) * dt; b.v.z += (k * (tz - b.p.z) - cd * b.v.z) * dt; b.p.addScaledVector(b.v, dt);
-      b.rr = b.r * q * (1 + 0.05 * G.beat + 0.4 * sin(b.bud * PI)); if (!air && world.block) world.block(b.p, b.rr * 0.5, G.c);
+      b.rr = b.r * q * (1 + 0.05 * G.beat + 0.4 * sin(b.bud * PI)) * (G.thin || 1); if (!air && world.block) world.block(b.p, b.rr * 0.5, G.c);
       const fl = G.y + (air ? G.air * 0.5 : 0) - b.rr * 0.85; if (b.p.y < fl) { b.p.y = fl; if (b.v.y < 0) b.v.y *= -0.3; } }
 
     // --- everything that is part of the one melted surface this frame ---
     fN = 0; for (const b of body) fb(b.p.x, b.p.y, b.p.z, b.rr); maws(dt);
     for (const td of T) if (td.on && td.st !== 'coil') { fb(td.root.x, td.root.y, td.root.z, td.r0 * 1.7 + 0.02); if (td.drawn) fb(td.p2.x, td.p2.y, td.p2.z, td.r0 * 1.15 + 0.01); }
     for (let i = G.eng.length - 1; i >= 0; i--) { const e = G.eng[i]; e.t += dt; if (e.t > 1.6) { G.eng.splice(i, 1); continue; } const k2 = sin(min(1, e.t / 1.6) * PI); for (let j = 0; j < 4; j++) { const a = e.a + j * 1.57; fb(e.x + cos(a) * e.w * 0.32, e.h * (0.4 + 0.17 * j) * k2, e.z + sin(a) * e.w * 0.32, 0.3 * R * k2 + 0.05); } }
+    if (G.ext) G.ext(fb, R, dt); /* goo lent out to a wave over a building */
     for (const d of D) if (d.st === 'crawl' && hypot(d.p.x - G.c.x, d.p.z - G.c.z) < 1.1 * R) fb(d.p.x, d.p.y, d.p.z, d.r * 1.15);
     let x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9;
     for (let i = 0; i < fN; i++) { const f = FB[i], e = f[3] * INF; if (f[0] - e < x0) x0 = f[0] - e; if (f[0] + e > x1) x1 = f[0] + e; if (f[1] - e < y0) y0 = f[1] - e; if (f[1] + e > y1) y1 = f[1] + e; if (f[2] - e < z0) z0 = f[2] - e; if (f[2] + e > z1) z1 = f[2] + e; }
@@ -504,5 +505,5 @@ export function createBlob(scene, renderer, world, on = () => {}) {
   function teleport(x, z) { const dx = x - G.c.x, dz = z - G.c.z; G.c.x = x; G.c.z = z; G.v.set(0, 0, 0); G.pounce = null; G.zip = null; G.air = 0; for (const b of body) { b.p.x += dx; b.p.z += dz; } for (const c of CL) { c.p.x += dx; c.p.z += dz; } for (let i = 0; i < NPU; i++) { pux[i] += dx; puz[i] += dz; }
     for (const td of T) { if (td.kind === 'feel') { for (const v of [td.tip, td.root, td.c1, td.c2, td.pl, td.p2]) { v.x += dx; v.z += dz; } } else { td.on = false; td.st = 'idle'; } } for (const s of S) s.on && (s.snap = 0.9); D.length = 0; lastT.set(x, 0, z); }
   setSkin('blob');
-  return { G, tune: TUNE, update, strike, pounce, maw, MW, EY, swallow, hurt, engulf, setSkin, setRes, teleport, splat, reach, items, T, S, RP, D, mc, get res() { return RES; }, get R() { return G.R; }, setMass(m) { G.m = m; }, get busy() { return !!G.pounce; }, setLight(k) { G.light = clamp(k, 0, 1); }, get masses() { return CL; } };
+  return { G, drop, tune: TUNE, update, strike, pounce, maw, MW, EY, swallow, hurt, engulf, setSkin, setRes, teleport, splat, reach, items, T, S, RP, D, mc, get res() { return RES; }, get R() { return G.R; }, setMass(m) { G.m = m; }, get busy() { return !!G.pounce; }, setLight(k) { G.light = clamp(k, 0, 1); }, get masses() { return CL; } };
 }

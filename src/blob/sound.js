@@ -35,6 +35,11 @@ export function sfx(name, o = {}) { if (!ac || !on) return; const now = ac.curre
   else if (name === 'smash') { noise('lowpass', 3000, 80, 0.6, 0.22, 0, 0.8); tone('sawtooth', 90, 40, 0.4, 0.06, 0, 400); }
   else if (name === 'maw') { noise('bandpass', 700 * p, 2600 * p, 0.35, 0.07, 0, 1.4); tone('sawtooth', 90 * p, 150 * p, 0.35, 0.06, 0, 500, 27); }
   else if (name === 'bite') { noise('bandpass', 2200, 500, 0.07, 0.2, 0, 2.5); tone('square', 260 * p, 80 * p, 0.09, 0.07, 0, 1200); noise('lowpass', 900, 120, 0.2, 0.1, 0.05); }
+  /* the climb over a building: suction as it grips, a sticky stretch as it climbs, a heavy roll over the roof, the house creaking underneath */
+  else if (name === 'suck') { noise('bandpass', 1800 * p, 300 * p, 0.16, 0.1, 0, 3); tone('sine', 520 * p, 160 * p, 0.12, 0.05); }
+  else if (name === 'stretch') { tone('sawtooth', 120 * p, 260 * p, 0.32, 0.035, 0, 600, 9); noise('bandpass', 700 * p, 1500 * p, 0.3, 0.04, 0, 5); }
+  else if (name === 'whoosh') { noise('lowpass', 500, 1600 * p, 0.38, 0.12, 0, 1.2); tone('sine', 90 * p, 55, 0.4, 0.12); }
+  else if (name === 'creak') { tone('sawtooth', 210 * p, 140 * p, 0.35, 0.05, 0, 900, 37); noise('highpass', 1800, 3200, 0.06, 0.07, 0.22); noise('lowpass', 1400, 90, 0.3, 0.1, 0.25, 0.8); }
   else if (name === 'stage') growl(o.big || 1, 1); }
 // a low rumble with a rattle in it, as if from somewhere inside the mass
 export function growl(big = 1, loud = 0.6) { if (!ac || !on) return; const k = 1.25 - Math.min(1, big / 4) * 0.6, d = rnd(0.7, 1.1);

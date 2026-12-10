@@ -37,7 +37,7 @@ import { unlock as bUnlock, sfx as bs, soundOn as bSound, growl, thump } from '.
 const $ = (id) => document.getElementById(id), V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rnd = (a, b) => a + Math.random() * (b - a);
 const { min, max, hypot, sin, cos, atan2, abs, round, floor } = Math;
 const canvas = $('game'), renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true, powerPreference: 'high-performance' });
-renderer.debug.checkShaderErrors = false; const perfTick = autoResolution(renderer, 1.6);
+renderer.debug.checkShaderErrors = false; renderer.localClippingEnabled = true; const perfTick = autoResolution(renderer, 1.6);
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x16302f); scene.fog = new THREE.Fog(0x16302f, 60, 120);
 const hemi = new THREE.HemisphereLight(0xb8e0d8, 0x2a4448, 1.7); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xd0e8ff, 0.9); sun.position.set(-6, 10, 8); scene.add(sun);
@@ -176,7 +176,94 @@ function meltTick(dt) { const G = blob.G, c = G.c, R = blob.R; let want = 0; gul
     if (u >= 1) { scene.remove(m.coat); m.coat.geometry.dispose(); scene.remove(m.wave.teeth); m.wave.teeth.dispose(); if (b.obj.parent) b.obj.parent.remove(b.obj); b.melt = null; b.done = true; bDone++; melts.splice(i, 1); blob.splat(b.cx, b.cz, max(b.w, b.d) * 0.7, 0.8, 10); jolt(0.2);
       if (state === 'play') { award(b.pts, b.pos, 'DISSOLVED'); heal(FOOD.building[1]); stats.swallowed = (stats.swallowed || 0) + 1; spill(b.pos, m.eat ? 1 : 2); blob.setMass(G.m + (m.eat ? 1.5 + b.h * 1.5 : 1 + b.h * 0.5)); if (gs.gurgle) gs.gurgle(); } } }
   G.y += max(-8 * dt, min(6 * dt, want - G.y)); }
-function meltClear() { for (const b of melts) { scene.remove(b.melt.coat); b.melt.coat.geometry.dispose(); scene.remove(b.melt.wave.teeth); b.melt.wave.teeth.dispose(); b.melt = null; } melts.length = 0; blob.G.y = 0; for (const m of gulps) waveFree(m); gulps.length = 0; spClear(); }
+function meltClear() { for (const b of melts) { scene.remove(b.melt.coat); b.melt.coat.geometry.dispose(); scene.remove(b.melt.wave.teeth); b.melt.wave.teeth.dispose(); b.melt = null; } melts.length = 0; blob.G.y = 0; for (const m of gulps) waveFree(m); gulps.length = 0; spClear(); overClear(); }
+/* ---------- the climb over: a building the blob can eat is not coated. The blob travels OVER it: its own goo is lent out along a path up the
+   near wall, over the roof in a fanged crest and down the far side; the body thins while the wave is out; the house is crushed and cut away under
+   the goo behind the crest; then the rest of the blob pulls through and reforms on the far side, facing the way it was going ---------- */
+const overs = [], OD = { slow: 1, panel: null }, strandGeo = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true).translate(0, 0.5, 0), oUp = new THREE.Vector3(0, 1, 0), oA = new THREE.Vector3(), oB = new THREE.Vector3(), oC = new THREE.Vector3();
+/* where along its path the front (head) and the back (tail) of each stream of goo are, by time (house size, medium blob: 1.5 s in all) */
+const HEAD_K = [0, 0.15, 0.4, 0.52, 0.66, 0.8, 1.02, 1.18], TAIL_K = [0.4, 0.7, 0.84, 0.95, 1.05, 1.15, 1.3, 1.46], O_END = 1.55, O_EAT = 1.1;
+const smo = (x) => { x = min(1, max(0, x)); return x * x * (3 - 2 * x); };
+function keyAt(K, t) { if (t <= K[0]) return 0; for (let i = 1; i < K.length; i++) if (t < K[i]) return (i - 1 + (t - K[i - 1]) / (K[i] - K[i - 1])) / (K.length - 1); return 1; }
+const overOk = (b) => !b.poi && !b.melt && !b.done && canEat(b, blob.R) && overs.length < 3 && !blob.G.pounce && blob.G.air < 0.3;
+/* the real outline (eaves, roof peak, chimney), never far past the footprint */
+function fitOf(b) { const bb = new THREE.Box3(), tb = new THREE.Box3(); b.obj.updateWorldMatrix(true, true); b.obj.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && o.visible && o.geometry) { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); bb.union(tb.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld)); } });
+  const ok = isFinite(bb.max.y) && bb.max.x > bb.min.x, cl = (v, lo, hi) => min(hi, max(lo, v));
+  return ok ? { x0: cl(bb.min.x, b.box.min.x - 0.45, b.box.min.x), x1: cl(bb.max.x, b.box.max.x, b.box.max.x + 0.45), z0: cl(bb.min.z, b.box.min.z - 0.45, b.box.min.z), z1: cl(bb.max.z, b.box.max.z, b.box.max.z + 0.45), top: max(b.h, min(bb.max.y, b.h * 1.7 + 0.6)) }
+    : { x0: b.box.min.x, x1: b.box.max.x, z0: b.box.min.z, z1: b.box.max.z, top: b.h }; }
+function startOver(b, dir, lead = true) { const G = blob.G, c = G.c, R = blob.R, F = fitOf(b), O = V3((F.x0 + F.x1) / 2, 0, (F.z0 + F.z1) / 2);
+  T.free(b.obj); const ex = b.obj === b.b ? (b.b.userData.extras || []).filter((m) => m.parent) : []; for (const m of ex) b.obj.attach(m); if (b.b.userData.edges) b.b.userData.edges.visible = false; dropObstacle(b.pos);
+  /* which way: the way it is moving when that is into the house, otherwise straight at it */
+  let dx = O.x - c.x, dz = O.z - c.z; const dn = hypot(dx, dz) || 1; dx /= dn; dz /= dn; const sp = hypot(G.v.x, G.v.z); if (dir) { dx = dir.x; dz = dir.z; } else if (sp > 0.8 && (G.v.x * dx + G.v.z * dz) / sp > 0.3) { dx = G.v.x / sp; dz = G.v.z / sp; }
+  const d = V3(dx, 0, dz), l = V3(-dz, 0, dx), hw = (F.x1 - F.x0) / 2, hd = (F.z1 - F.z0) / 2, el = abs(l.x) * hw + abs(l.z) * hd, top = F.top;
+  /* a small house under a big blob goes fast; a house its own size takes the full climb */
+  const q = max(top, hw, hd) / R, f = min(1.6, max(0.5, 0.42 + 0.42 * q)), r = min(1.2, max(0.3, max(0.27 * R, 0.3 * min(hw, hd)) + 0.05)), pad = r * 0.12;
+  const sA = (c.x - O.x) * dx + (c.z - O.z) * dz, uc = (c.x - O.x) * l.x + (c.z - O.z) * l.z, L = min(6, max(2, Math.ceil(2 * (el + 0.1) / (1.15 * r)) + 1)), raw = []; let sMin = 1e9, sMax = -1e9;
+  for (let j = 0; j < L; j++) { const u = -el - 0.1 + (2 * el + 0.2) * j / (L - 1); let s0 = -1e9, s1 = 1e9;
+    for (const [o, dd, lo, hi] of [[O.x + l.x * u, dx, F.x0, F.x1], [O.z + l.z * u, dz, F.z0, F.z1]]) { if (abs(dd) < 1e-6) { if (o < lo || o > hi) { s0 = 1; s1 = 0; } continue; } let a = (lo - o) / dd, e = (hi - o) / dd; if (a > e) [a, e] = [e, a]; s0 = max(s0, a); s1 = min(s1, e); }
+    const hit = s0 < s1 - 0.05; if (hit) { sMin = min(sMin, s0); sMax = max(sMax, s1); } raw.push({ u, s0, s1, hit }); }
+  if (sMin > sMax) { sMin = -0.5; sMax = 0.5; }
+  const sH = sMax + pad + 0.85 * R + 0.15, lanes = raw.map(({ u, s0, s1, hit }, j) => { const u0 = min(uc + 0.55 * R, max(uc - 0.55 * R, u)), P = [];
+    if (hit) P.push([0, 0.45 * r, u0], [s0 - pad, 0.5 * r, u], [s0 - pad, top * 0.72, u], [s0 + 0.3 * r, top + pad + 0.45 * r, u], [(s0 + s1) / 2, top + pad + 0.12 * r, u], [s1 - 0.3 * r, top + pad, u], [s1 + pad, 0.5 * r, u], [sH, 0.45 * r, u0]);
+    else { const ux = u * 1.06 + Math.sign(u) * 0.1; P.push([0, 0.45 * r, u0], [sMin - pad, 0.5 * r, ux]); for (let k = 1; k <= 4; k++) P.push([sMin + (sMax - sMin) * k / 5, 0.5 * r, ux]); P.push([sMax + pad, 0.5 * r, ux], [sH, 0.45 * r, u0]); }
+    P[0][0] = min(sA, P[1][0] - 0.3 * r); return { curve: new THREE.CatmullRomCurve3(P.map((p) => V3(p[0], p[1], p[2])), false, 'centripetal'), hit, lag: 0.08 * abs(u) / (el + 0.1) + Math.random() * 0.03, P, snapA: 0, snapB: 0, head: V3(), tan: V3(), tail: V3() }; });
+  /* the house gets its own copies of its materials, so only it is cut away */
+  const plane = new THREE.Plane(V3(dx, 0, dz), 0), mats = []; b.obj.traverse((m) => { if (!m.isMesh || !m.material) return; const one = (x) => { const y = x.clone(); y.clippingPlanes = [plane]; y.clipShadows = true; mats.push(y); return y; }; m.material = Array.isArray(m.material) ? m.material.map(one) : one(m.material); });
+  const strands = new THREE.InstancedMesh(strandGeo, blob.mc.material, 48), teeth = new THREE.InstancedMesh(toothGeo, toothMat, 40); for (const k of [strands, teeth]) { k.frustumCulled = false; k.count = 0; scene.add(k); }
+  const o = { over: true, sink: 1, t: 0, b, O, d, l, f, r, pad, top, sA, sH, uc, sMin, sMax, lanes, plane, mats, strands, teeth, drive: lead, x0: b.obj.position.x, y0: b.obj.position.y, z0: b.obj.position.z, sy: b.obj.scale.y, ate: false, gain: 1.5 + b.h * 1.5, got: 0, fxT: 0, dripT: 0, snd: 0, balls: [], nb: 0 };
+  b.melt = o; overs.push(o); return o; }
+/* local (along, up, across) to the world; the arch sinks as the house is crushed under it */
+function oWorld(o, p, crush, out) { const y = p.y <= 0.5 * o.r ? p.y : 0.5 * o.r + (p.y - 0.5 * o.r) * (1 - crush); return out.set(o.O.x + o.d.x * p.x + o.l.x * p.z, max(0.05, y), o.O.z + o.d.z * p.x + o.l.z * p.z); }
+const oS = Array.from({ length: 17 }, () => V3()), oLen = new Float32Array(17), oD = new THREE.Object3D();
+function oStrand(o, i, a, b2, th) { const k = oC.subVectors(b2, a), n = k.length(); if (n < 0.02 || i >= 48) return i; oD.position.copy(a); oD.quaternion.setFromUnitVectors(oUp, k.multiplyScalar(1 / n)); oD.scale.set(th, n, th); oD.updateMatrix(); o.strands.setMatrixAt(i, oD.matrix); return i + 1; }
+function overTick(dt) { const G = blob.G, R = blob.R; let thin = 0, drive = null; G.ext = overField;
+  for (let i = overs.length - 1; i >= 0; i--) { const o = overs[i], b = o.b; o.t += dt; const tn = o.t / o.f, r = o.r;
+    const crush = 0.42 * smo((tn - 0.55) / 0.55) + 0.5 * smo((tn - 1.1) / 0.3), endK = 1 - smo((tn - 1.36) / 0.18), crest = sin(Math.PI * smo((tn - 0.38) / 0.75));
+    /* the goo in each stream, spread evenly from its back to its front, thicker at the front, with a curling lip on the crest */
+    let nb = 0; const put = (p, rr) => { let q = o.balls[nb]; if (!q) o.balls[nb] = q = [0, 0, 0, 0]; q[0] = p.x; q[1] = p.y; q[2] = p.z; q[3] = rr; nb++; };
+    o.lanes.forEach((L, j) => { const th = keyAt(HEAD_K, tn - L.lag), tt = min(th, keyAt(TAIL_K, tn - L.lag * 0.5)); let len = 0;
+      for (let k = 0; k <= 16; k++) { L.curve.getPoint(tt + (th - tt) * k / 16, oS[k]); if (k) len += oS[k].distanceTo(oS[k - 1]); oLen[k] = len; }
+      const n = min(12, max(2, Math.ceil(len / (0.7 * r)) + 1));
+      for (let k = 0, s = 0; k < n; k++) { const want = len * k / (n - 1); while (s < 15 && oLen[s + 1] < want) s++; const a = oLen[s + 1] > oLen[s] ? (want - oLen[s]) / (oLen[s + 1] - oLen[s]) : 0; oA.lerpVectors(oS[s], oS[s + 1], min(1, a)); oA.z += sin(o.t * 3.1 + k * 0.9 + j * 1.3) * 0.09 * r;
+        const w = r * (0.7 + 0.42 * k / (n - 1)) * (1 + 0.1 * sin(o.t * 5 + j * 1.7 + k)) * endK * (k === n - 1 ? 1 + 0.3 * crest : 1); put(oWorld(o, oA, crush, oB), w); }
+      L.curve.getPoint(th, oA); oWorld(o, oA, crush, L.head); L.curve.getTangent(min(0.999, th), oA); L.tan.set(o.d.x * oA.x + o.l.x * oA.z, oA.y, o.d.z * oA.x + o.l.z * oA.z).normalize(); L.curve.getPoint(tt, oA); oWorld(o, oA, crush, L.tail);
+      if (crest > 0.05 && L.hit) put(oB.copy(L.head).addScaledVector(L.tan, 0.6 * r).addScaledVector(oUp, 0.22 * r), 0.72 * r * crest * endK); });
+    o.nb = nb;
+    /* the house: crushed and shaken under the goo, and cut away behind the crest, so no part of it that is still showing pops out of sight */
+    const sClip = o.sMin - o.pad - r + (o.sMax - o.sMin + 2 * o.pad + 2.2 * r) * smo((tn - 0.55) / 0.55), cr = smo((tn - 0.55) / 0.55);
+    o.plane.constant = -(o.O.x * o.d.x + o.O.z * o.d.z + sClip);
+    if (!o.ate) { const jit = cr > 0 && cr < 1 ? 0.035 * sin(o.t * 53) : 0; b.obj.scale.y = o.sy * (1 - 0.45 * cr); b.obj.position.set(o.x0 + jit, o.y0, o.z0 - jit);
+      if (cr > 0 && (o.fxT -= dt) < 0) { o.fxT = 0.05; const u = (Math.random() - 0.5) * 2 * (abs(o.l.x) * (o.b.box.max.x - o.b.box.min.x) + abs(o.l.z) * (o.b.box.max.z - o.b.box.min.z)) / 2, p = V3(o.O.x + o.d.x * sClip + o.l.x * u, Math.random() * o.top * (1 - 0.45 * cr), o.O.z + o.d.z * sClip + o.l.z * u);
+        fx.sparks(p, 3, { c: [0x9a8c7a, 0x6b6157, 0xd8d2c4], speed: 1.6, up: 1.5, life: 0.45 }); if (Math.random() < 0.25) fx.puff('smoke', p, 0.5); }
+      const g = o.gain * cr - o.got; if (g > 0.01 && state === 'play') { o.got += g; blob.setMass(G.m + g); }
+      if (tn >= O_EAT) { o.ate = true; if (b.obj.parent) b.obj.parent.remove(b.obj); b.done = true; bDone++; jolt(0.25); bs('gulp', { kind: 'building', big: R });
+        if (state === 'play') { award(b.pts, b.pos, 'DEVOURED'); heal(FOOD.building[1]); stats.swallowed = (stats.swallowed || 0) + 1; spill(b.pos, 1); } } }
+    /* sounds that follow the motion */
+    const cues = [[0.02, 'suck'], [0.16, 'stretch'], [0.46, 'whoosh'], [0.62, 'creak'], [1.0, 'splat']]; while (o.snd < cues.length && tn >= cues[o.snd][0]) { bs(cues[o.snd][1], { big: R });
+      if (cues[o.snd][1] === 'splat') { const e = oB.set(o.O.x + o.d.x * (o.sMax + o.pad), 0, o.O.z + o.d.z * (o.sMax + o.pad)); blob.splat(e.x, e.z, (o.sMax - o.sMin) * 0.6 + r, 0.8, 10); fx.sparks(V3(e.x, 0.3, e.z), 10, { c: [0x6dff3a, 0xd6ffb0], speed: 3, up: 2.5, life: 0.5 }); jolt(0.15); } o.snd++; }
+    /* drops fall off the overhanging lip and crawl home */
+    if (tn > 0.6 && tn < 1.15 && (o.dripT -= dt) < 0) { o.dripT = 0.07; const L = o.lanes[(Math.random() * o.lanes.length) | 0]; if (L.hit) blob.drop(oA.copy(L.head).addScaledVector(L.tan, 0.5 * r), V3(o.d.x * rnd(0.5, 1.5), rnd(-1, 0.3), o.d.z * rnd(0.5, 1.5)), rnd(0.04, 0.07) * R + 0.02); }
+    /* strands: hanging under the crest, then stretched thin between the roof edge or the ground it left and the goo pulling away, until they snap */
+    let si = 0; o.strands.material = blob.mc.material;
+    o.lanes.forEach((L, j) => { const tj = tn - L.lag;
+      if (L.hit && tj > 0.5 && tj < 1.12) { const hang = r * (0.4 + 1.1 * sin(Math.PI * smo((tj - 0.5) / 0.62))); si = oStrand(o, si, oB.copy(L.head).addScaledVector(oUp, -hang).addScaledVector(L.tan, 0.2 * r), L.head, 0.06 * r); if (j % 2) si = oStrand(o, si, oB.copy(L.head).addScaledVector(oUp, -hang * 0.6).addScaledVector(o.l, 0.3 * r), L.head, 0.045 * r); }
+      if (L.hit && !L.snapA && tn > 0.86) { oWorld(o, oA.set(L.P[2][0], L.P[2][1], L.P[2][2]), crush, oB); const n = oB.distanceTo(L.tail); if (n > 2.2 * r + 0.5 || tn > 1.4) { L.snapA = 1; bs('snap', { thin: true }); blob.drop(oB, V3(o.d.x, 0.5, o.d.z), 0.04 * R + 0.02); } else si = oStrand(o, si, oB, L.tail, max(0.025, 0.16 * r / (1 + n / r))); }
+      if (!L.snapB && tn > 0.55 && j % 2 === 0) { oWorld(o, oA.set(L.P[0][0], L.P[0][1], L.P[0][2]), 0, oB); const n = oB.distanceTo(L.tail); if (n > 1.8 * r + 0.4 || tn > 1.3) { L.snapB = 1; bs('snap', { thin: true }); } else if (n > 0.3 * r) si = oStrand(o, si, oB, L.tail, max(0.025, 0.14 * r / (1 + n / r))); } });
+    o.strands.count = si; o.strands.instanceMatrix.needsUpdate = true;
+    /* the jaw: white fangs under the curling lip while it crests the roof and bites down the far side */
+    let ti = 0; if (crest > 0.05) for (const L of o.lanes) { if (!L.hit) continue; for (let k = -1; k <= 1 && ti < 40; k++) { const tz = r * 0.8 * crest * endK * (k ? 0.75 : 1);
+      oD.position.copy(L.head).addScaledVector(L.tan, 1.05 * r).addScaledVector(o.l, k * 0.42 * r).addScaledVector(oUp, -0.3 * r); oD.quaternion.setFromUnitVectors(oUp, oC.copy(L.tan).multiplyScalar(0.55).addScaledVector(oUp, -0.85).normalize()); oD.scale.set(tz * 0.32, tz, tz * 0.32); oD.updateMatrix(); o.teeth.setMatrixAt(ti++, oD.matrix); } }
+    o.teeth.count = ti; o.teeth.instanceMatrix.needsUpdate = true;
+    /* the body: thins while its goo is out on the house, then pulls through to the far side, facing the way it was going */
+    thin += (o.drive ? 0.6 : 0.25) * smo(tn / 0.3) * (1 - smo((tn - 1.22) / 0.28));
+    if (o.drive && G.pounce) o.drive = false;
+    if (o.drive && tn < O_END) { const k = smo((tn - 0.72) / 0.74), s = o.sA + (o.sH - o.sA) * k, tx = o.O.x + o.d.x * s + o.l.x * o.uc, tz = o.O.z + o.d.z * s + o.l.z * o.uc;
+      if (dt > 0) { drive = V3((tx - G.c.x) / dt, 0, (tz - G.c.z) / dt); if (drive.length() > 30) drive.setLength(30); if (drive.length() < 0.3) drive.set(o.d.x * 0.3, 0, o.d.z * 0.3); } else { G.c.x = tx; G.c.z = tz; } }
+    if (tn >= O_END) { overFree(o); overs.splice(i, 1); if (!o.drive) for (let k = 0; k < 3; k++) blob.drop(V3(o.O.x + o.d.x * o.sH + rnd(-0.5, 0.5), 0.3, o.O.z + o.d.z * o.sH + rnd(-0.5, 0.5)), V3(rnd(-1, 1), 1, rnd(-1, 1)), 0.06 * R + 0.03); } }
+  G.thin = 1 - min(0.65, thin); G.drive = drive; if (drive) { G.move = null; G.face.set(blob.G.v.x, 0, blob.G.v.z).normalize(); } }
+function overField(fb) { for (const o of overs) for (let i = 0; i < o.nb; i++) { const q = o.balls[i]; if (q[3] > 0.02) fb(q[0], q[1], q[2], q[3]); } }
+function overFree(o) { for (const k of [o.strands, o.teeth]) { scene.remove(k); k.dispose(); } for (const m of o.mats) m.dispose(); if (!o.ate && o.b.obj.parent) o.b.obj.parent.remove(o.b.obj); o.b.melt = null; if (!o.b.done) { o.b.done = true; bDone++; } }
+function overClear() { for (const o of overs) overFree(o); overs.length = 0; blob.G.thin = 1; blob.G.drive = null; }
 const world = {
   wall(x0, z0, x1, z1, R) { let best = null, bt = 1; const dx = x1 - x0, dz = z1 - z0;
     for (const b of solids) { if (b.done || canEat(b, R)) continue; if (max(b.box.min.x - max(x0, x1), min(x0, x1) - b.box.max.x, b.box.min.z - max(z0, z1), min(z0, z1) - b.box.max.z) > 0) continue;
@@ -189,7 +276,7 @@ const world = {
   sniff(x, z, r) { let best = null, bd = r; for (const p of people) { if (p.userData.caught) continue; const d = hypot(p.position.x - x, p.position.z - z); if (d < bd) { bd = d; best = p.position; } } return best; },
   push(c, R) { let hit = null; const ex = T.lim.x - 0.4 * R, ez = T.lim.z - 0.4 * R; if (abs(c.x) > ex || abs(c.z) > ez) { const nx = abs(c.x) > ex ? -Math.sign(c.x) : 0, nz = abs(c.z) > ez ? -Math.sign(c.z) : 0; c.x = max(-ex, min(ex, c.x)); c.z = max(-ez, min(ez, c.z)); hit = { nx, nz }; }
     for (const b of solids) { if (b.done) continue; const d = dist2(b, c.x, c.z); if (d > R + 1) continue;
-      const rr = min(0.5 * R, 0.95); if (!b.poi) { if (!b.melt && d < rr + 0.05) startMelt(b); if (b.melt && meltTop(b) <= climbCap(R)) continue; /* low enough: it flows over */ }
+      const rr = min(0.5 * R, 0.95); if (!b.poi) { if (!b.melt && d < rr + 0.05) { if (overOk(b)) startOver(b, null, !overs.some((o) => o.drive)); else startMelt(b); } if (b.melt && meltTop(b) <= climbCap(R)) continue; /* low enough: it flows over */ }
       if (d >= rr) continue;
       const qx = min(b.box.max.x, max(b.box.min.x, c.x)), qz = min(b.box.max.z, max(b.box.min.z, c.z)); let nx = c.x - qx, nz = c.z - qz, n = hypot(nx, nz);
       if (n < 1e-4) { const e4 = [c.x - b.box.min.x, b.box.max.x - c.x, c.z - b.box.min.z, b.box.max.z - c.z], i = e4.indexOf(min(...e4)); nx = [-1, 1, 0, 0][i]; nz = [0, 0, -1, 1][i]; n = 1; c.x = [b.box.min.x, b.box.max.x, c.x, c.x][i]; c.z = [c.z, c.z, b.box.min.z, b.box.max.z][i]; }
@@ -505,10 +592,10 @@ $('taPause').addEventListener('click', togglePause); $('taResume').addEventListe
   rb.addEventListener('click', () => { if (!armT || performance.now() - armT > 3000) { armT = performance.now(); rb.textContent = '↺ SURE? TAP AGAIN TO RESTART'; rb.classList.add('armed'); setTimeout(() => { if (armT && performance.now() - armT >= 2900) reset(); }, 3000); return; } reset(); $('taPaused').classList.add('hidden'); playNow(); }); }
 
 // ---------- one frame of a round ----------
-function update(dt) { played += dt; runTimers(dt); tLeft -= dt; const G = blob.G, c = G.c;
+function update(dt) { dt *= OD.slow; played += dt; runTimers(dt); tLeft -= dt; const G = blob.G, c = G.c;
   if (bot) autoTick(dt); else steer(dt);
   burnT -= dt; slowT -= dt; shakeT -= dt; frozeT -= dt; brittleT -= dt; if (frozeT > 0) { G.move = null; moveTo = null; } if (shakeT > 0) G.agit = 1; c.x += knX * dt; c.z += knZ * dt; knX *= Math.exp(-6 * dt); knZ *= Math.exp(-6 * dt); const px0 = c.x, pz0 = c.z;
-  meltTick(dt); spTick(dt);
+  meltTick(dt); spTick(dt); overTick(dt);
   if ((frozeT > 0 || burnT > 0) && (ailFx -= dt) < 0) { ailFx = 0.25; if (frozeT > 0) fx.glow(V3(c.x, 0.3, c.z), blob.R * 1.4, 0x8ff0ff, 0.3); else fx.puff('smoke', overBlob(), 0.8); }
   if (G.m > MASS_MAX) blob.setMass(MASS_MAX); blob.update(dt, cam); /* pressed head-on into something it cannot pass, it slips sideways round it */ if (pushHit && G.move && G.air < 0.3) { const dn = G.move.x * pushHit.nx + G.move.y * pushHit.nz; if (dn < -0.75) { const tx = -pushHit.nz, tz = pushHit.nx, sd = G.move.x * tx + G.move.y * tz; if (abs(sd) > 0.15) slipSide = sd > 0 ? 1 : -1; c.x += tx * slipSide * 2.4 * dt; c.z += tz * slipSide * 2.4 * dt; } } pushHit = null; if ((slowT > 0 || shakeT > 0) && G.air < 0.3) { c.x = px0 + (c.x - px0) * 0.55; c.z = pz0 + (c.z - pz0) * 0.55; } stats.top = max(stats.top || 0, G.stage); shipState.pos.set(c.x, 0.5 * blob.R + 0.4, c.z); shipState.r = 0.6 * blob.R + 0.5;
   eatTouching(); updatePeople(dt); updateCars(dt); army.update(dt); foes.update(dt); fight(dt); smash(dt); updateBurning(dt); for (let i = blasts.length - 1; i >= 0; i--) if (!blasts[i].update(dt)) blasts.splice(i, 1);
@@ -540,6 +627,17 @@ function frame(now) { requestAnimationFrame(frame); if (gate(now)) return; const
 if (isLite()) blob.setRes(36);
 // the first town is built behind the loading screen; QUICK PLAY (?quick) goes straight into a round
 loadThen(() => { if (params.has('quick')) { level = quickLevel('bl'); if (devLevel >= 1 && devLevel <= LEVELS.length) level = devLevel; drawLevels(); start(); } else { buildWorld(); blob.setSkin(skin); $('buEnergy').classList.add('off'); } requestAnimationFrame(frame); });
+/* dev only (?overdev): run the climb over one house from any of 8 directions, slow it down, freeze it and scrub through it */
+function overTest(deg) { const R = blob.R, a = deg * Math.PI / 180, d = V3(Math.sin(a), 0, -Math.cos(a)), c = blob.G.c; let best = null, bd = 1e9;
+  for (const b of solids) { if (b.done || b.melt || b.poi || !canEat(b, R) || b.h < 0.6) continue; const e = hypot(b.cx - c.x, b.cz - c.z); if (e < bd) { bd = e; best = b; } }
+  if (!best) return 'no house'; const F = fitOf(best), cx = (F.x0 + F.x1) / 2, cz = (F.z0 + F.z1) / 2, ext = abs(d.x) * (F.x1 - F.x0) / 2 + abs(d.z) * (F.z1 - F.z0) / 2;
+  blob.teleport(cx - d.x * (ext + 0.6 * R), cz - d.z * (ext + 0.6 * R)); setTimeout(() => startOver(best, d, true), 400); return best.h; }
+if (params.has('overdev')) { const p = document.createElement('div'); p.style.cssText = 'position:fixed;left:8px;top:60px;z-index:99;background:#000a;color:#cfc;font:12px monospace;padding:6px;border-radius:6px;display:grid;grid-template-columns:repeat(4,auto);gap:3px';
+  const btn = (t, f) => { const e = document.createElement('button'); e.textContent = t; e.onclick = f; e.style.cssText = 'font:12px monospace;padding:3px 6px'; p.append(e); return e; };
+  for (const [t, a] of [['N', 0], ['NE', 45], ['E', 90], ['SE', 135], ['S', 180], ['SW', 225], ['W', 270], ['NW', 315]]) btn(t, () => overTest(a));
+  for (const s of [1, 0.3, 0.1]) btn('x' + s, () => { OD.slow = s; }); btn('freeze', () => { OD.slow = 0; });
+  const sl = document.createElement('input'); sl.type = 'range'; sl.min = 0; sl.max = 1; sl.step = 0.005; sl.style.gridColumn = '1 / 5'; sl.oninput = () => { OD.slow = 0; const o = overs[0]; if (o) o.t = +sl.value * O_END * o.f; }; p.append(sl);
+  addEventListener('load', () => document.body.append(p)); if (document.readyState !== 'loading') document.body.append(p); }
 // for tests: window.__bl
-window.__bl = { special: (k) => { spGlobal = 0; doSpecial(k); }, blob, army, foes, get state() { return state; }, get T() { return T; }, get people() { return people; }, get solids() { return solids; }, get stats() { return { ...stats, abd, pct: pct(), pois: poisDone(), score, tLeft, hp: blob.G.hp, R: blob.R, stage: blob.G.stage, soldiers: army.soldiers.length, tanks: army.tanks.length }; },
+window.__bl = { over: overTest, OD, get overs() { return overs; }, special: (k) => { spGlobal = 0; doSpecial(k); }, blob, army, foes, get state() { return state; }, get T() { return T; }, get people() { return people; }, get solids() { return solids; }, get stats() { return { ...stats, abd, pct: pct(), pois: poisDone(), score, tLeft, hp: blob.G.hp, R: blob.R, stage: blob.G.stage, soldiers: army.soldiers.length, tanks: army.tanks.length }; },
   start: (lv) => { if (lv) level = lv; noSave = true; testing = true; start(); $('buEnergy').classList.remove('off'); }, bot: (v) => { bot = v; }, finish, grow: (i) => blob.setMass(rToMass([0.57, 1.05, 1.75, 2.7, 3.9][i])), at: (x, z) => blob.teleport(x, z), hurt, wreckPoi, setSkin: (k) => { memSkin[k] = true; setSkin(k); }, pause: togglePause, zoom: setZoom };
