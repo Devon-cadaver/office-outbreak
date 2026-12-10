@@ -53,19 +53,19 @@ const disposeTree = (root) => { if (root) root.traverse((m) => { if (m.geometry 
 // ---------- tuning ----------
 // six towns, each bigger. eat: people (cars and soldiers count) to swallow. goal: % of the town to wreck. time: seconds
 const LEVELS = [
-  { name: 'Small Town', size: 21, time: 180, eat: 55, goal: 35, pois: 5 },
-  { name: 'Suburbs', size: 27, time: 200, eat: 65, goal: 30, pois: 6 },
-  { name: 'Downtown', size: 33, time: 225, eat: 80, goal: 26, pois: 7 },
-  { name: 'Metro', size: 39, time: 250, eat: 95, goal: 22, pois: 8 },
-  { name: 'Megacity', size: 47, time: 295, eat: 110, goal: 19, pois: 10 },
-  { name: 'The Sprawl', size: 57, time: 345, eat: 125, goal: 16, pois: 10 },
+  { name: 'Small Town', size: 21, time: 180, eat: 70, goal: 42, pois: 5 },
+  { name: 'Suburbs', size: 27, time: 200, eat: 82, goal: 37, pois: 6 },
+  { name: 'Downtown', size: 33, time: 225, eat: 100, goal: 32, pois: 7 },
+  { name: 'Metro', size: 39, time: 250, eat: 118, goal: 27, pois: 8 },
+  { name: 'Megacity', size: 47, time: 295, eat: 138, goal: 23, pois: 10 },
+  { name: 'The Sprawl', size: 57, time: 345, eat: 156, goal: 20, pois: 10 },
 ];
 let level = 1; const L = () => LEVELS[level - 1];
 let noSave = false, memOpen = 0;
 const unlocked = () => { let n = 1; try { n = +localStorage.getItem(levelKey('bl')) || 1; } catch { n = 1; } return max(1, min(LEVELS.length, max(n, memOpen))); };
 // what a meal is worth: [mass it adds, health it gives back, points]
-const FOOD = { person: [1.1, 2.5, 30], car: [4, 6, 80], building: [0, 3, 0], soldier: [1.1, 2.5, 0], tank: [6, 7, 0], gunship: [5, 6, 0], jet: [5, 8, 0], launcher: [5, 6, 0], poi: [22, 35, 0], burner: [1.3, 3, 60], chem: [1.3, 3, 60], sonic: [5, 7, 220], cryo: [5, 7, 220], drone: [1, 2, 80], rival: [6, 12, 400], boss: [14, 40, 1500], boss2: [20, 60, 5000] };
-const HURT_K = 0.85, MASS_MAX = rToMass(4); /* the army's hits, scaled: the blob swats most of what comes near, so what does land counts for more. MASS_MAX: as big as it gets */
+const FOOD = { person: [1.1, 2.3, 30], car: [4, 6, 80], building: [0, 2.5, 0], soldier: [1.1, 2.5, 0], tank: [6, 7, 0], gunship: [5, 6, 0], jet: [5, 8, 0], launcher: [5, 6, 0], poi: [12, 25, 0], burner: [1.3, 3, 60], chem: [1.3, 3, 60], sonic: [5, 7, 220], cryo: [5, 7, 220], drone: [1, 2, 80], rival: [6, 12, 400], boss: [14, 40, 1500], boss2: [20, 60, 5000] };
+const HURT_K = 0.95, MASS_MAX = rToMass(4); /* the army's hits, scaled: the blob swats most of what comes near, so what does land counts for more. MASS_MAX: as big as it gets */
 const START_M = 3.2, NUKE_R = 20;
 
 // ---------- world ----------
@@ -193,7 +193,7 @@ function meltTick(dt) { const G = blob.G, c = G.c, R = blob.R; let want = 0; gul
     if ((m.fxT -= dt) < 0 && (near || m.eat)) { m.fxT = 0.12; const p = V3(b.cx + (Math.random() - 0.5) * b.w, ch, b.cz + (Math.random() - 0.5) * b.d); fx.sparks(p, 3, { c: [0x9dff5a, 0xe8ffb0], speed: 2, up: 3, life: 0.5 }); if (Math.random() < 0.3) fx.puff('smoke', p, 0.6); }
     if (top <= climbCap(R) && dd < R * 0.6) want = max(want, max(top, m.wave.box.h - b.h * sink) * rise * (dd < 0.01 ? 1 : 1 - dd / (R * 0.6))); /* the blob sits on what it is dissolving and goes down with it */
     if (u >= 1) { scene.remove(m.coat); m.coat.geometry.dispose(); scene.remove(m.wave.teeth); m.wave.teeth.dispose(); if (b.obj.parent) b.obj.parent.remove(b.obj); b.melt = null; b.done = true; bDone++; melts.splice(i, 1); blob.splat(b.cx, b.cz, max(b.w, b.d) * 0.7, 0.8, 10); jolt(0.2);
-      if (state === 'play') { award(b.pts, b.pos, 'DISSOLVED'); heal(FOOD.building[1]); stats.swallowed = (stats.swallowed || 0) + 1; spill(b.pos, m.eat ? 1 : 2); blob.setMass(G.m + (m.eat ? 1.5 + b.h * 1.5 : 1 + b.h * 0.5)); if (gs.gurgle) gs.gurgle(); } } }
+      if (state === 'play') { award(b.pts, b.pos, 'DISSOLVED'); heal(FOOD.building[1]); stats.swallowed = (stats.swallowed || 0) + 1; spill(b.pos, m.eat ? 1 : 2); blob.setMass(G.m + (m.eat ? 1.1 + b.h * 1.1 : 0.75 + b.h * 0.4)); if (gs.gurgle) gs.gurgle(); } } }
   G.y += max(-8 * dt, min(6 * dt, want - G.y)); }
 function meltClear() { for (const b of melts) { scene.remove(b.melt.coat); b.melt.coat.geometry.dispose(); scene.remove(b.melt.wave.teeth); b.melt.wave.teeth.dispose(); b.melt = null; } melts.length = 0; blob.G.y = 0; for (const m of gulps) waveFree(m); gulps.length = 0; spClear(); overClear(); }
 /* ---------- the climb over: a building the blob can eat is not coated. The blob travels OVER it: its own goo is lent out along a path up the
@@ -229,7 +229,7 @@ function startOver(b, dir, lead = true) { const G = blob.G, c = G.c, R = blob.R,
   /* the house gets its own copies of its materials, so only it is cut away */
   const plane = new THREE.Plane(V3(dx, 0, dz), 0), mats = []; b.obj.traverse((m) => { if (!m.isMesh || !m.material) return; const one = (x) => { const y = x.clone(); y.clippingPlanes = [plane]; y.clipShadows = true; mats.push(y); return y; }; m.material = Array.isArray(m.material) ? m.material.map(one) : one(m.material); });
   const strands = new THREE.InstancedMesh(strandGeo, blob.mc.material, 48), teeth = new THREE.InstancedMesh(toothGeo, toothMat, 90); for (const k of [strands, teeth]) { k.frustumCulled = false; k.count = 0; scene.add(k); }
-  const o = { over: true, sink: 1, t: 0, b, O, d, l, f, r, pad, top, sA, sH, uc, sMin, sMax, lanes, plane, mats, strands, teeth, drive: lead, x0: b.obj.position.x, y0: b.obj.position.y, z0: b.obj.position.z, sy: b.obj.scale.y, ate: false, gain: canEat(b, R) ? 1.5 + b.h * 1.5 : 1 + b.h * 0.5, got: 0, fxT: 0, dripT: 0, snd: 0, balls: [], nb: 0 };
+  const o = { over: true, sink: 1, t: 0, b, O, d, l, f, r, pad, top, sA, sH, uc, sMin, sMax, lanes, plane, mats, strands, teeth, drive: lead, x0: b.obj.position.x, y0: b.obj.position.y, z0: b.obj.position.z, sy: b.obj.scale.y, ate: false, gain: canEat(b, R) ? 1.1 + b.h * 1.1 : 0.75 + b.h * 0.4, got: 0, fxT: 0, dripT: 0, snd: 0, balls: [], nb: 0 };
   b.melt = o; overs.push(o); return o; }
 /* local (along, up, across) to the world; the arch sinks as the house is crushed under it */
 function oWorld(o, p, crush, out) { const y = p.y <= 0.5 * o.r ? p.y : 0.5 * o.r + (p.y - 0.5 * o.r) * (1 - crush); return out.set(o.O.x + o.d.x * p.x + o.l.x * p.z, max(0.05, y), o.O.z + o.d.z * p.x + o.l.z * p.z); }
