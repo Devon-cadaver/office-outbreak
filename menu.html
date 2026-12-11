@@ -158,7 +158,7 @@
     import { TOWNS, quickLevel } from './src/progress.js';
     let box = null;
     // the bonus games (add new ones here): [page, icon, name, what it is, save prefix, card style]
-    const BONUS = [['kaiju.html', '🦖', 'KAIJU MADNESS', 'Be the monster: 60 to choose from', 'kj', 'kj'], ['airraid.html', '🧟', 'ZOMBIE AIR RAID', 'Burn the horde from the air', 'ar', 'ar'], ['beamup.html', '🛸', 'BEAM &#39;EM UP!', 'Be the UFO, or the walker', 'bu', 'bu'], ['blob.html', '🖤', 'BLOB UNLEASHED!', 'Be the blob: eat the town', 'bl', 'bl']];
+    const BONUS = [['kaiju.html', '🦖', 'KAIJU MADNESS', 'Be the monster: 60 to choose from', 'kj', 'kj'], ['airraid.html', '🧟', 'ZOMBIE AIR RAID', 'Burn the horde from the air', 'ar', 'ar'], ['beamup.html', '🛸', 'BEAM &#39;EM UP!', 'Be the UFO, or the walker', 'bu', 'bu'], ['blob.html', '<img src="blob-icon.svg" alt="" class="blobIco" style="width:1.05em;height:1.05em;vertical-align:-0.18em">', 'BLOB UNLEASHED!', 'Be the blob: eat the town', 'bl', 'bl']];
     const card = (go, icon, name, sub, g, cls, quick) => '<button class="game ' + cls + '" data-go="' + go + '" data-q="' + (quick ? 1 : '') + '"><i>' + icon + '</i><b>' + name + '</b><span' + (quick ? ' data-g="' + g + '"' : '') + '>' + sub + '</span></button>';
     function open(bonus) {
       if (!box) box = document.getElementById('quickBox'); if (!box) { box = document.createElement('div'); box.id = 'quickBox'; document.body.appendChild(box); }

@@ -6,7 +6,7 @@
 //   rough / coat: how dull the stuff is under its wet coat, and how wet the coat is     env: how strongly it mirrors light
 //   eye / maw / teeth: its temporary eyes, the inside of its mouth, its teeth     trail: the residue on the street
 export const BLOB_SKINS = {
-  blob: { name: 'BLOB', icon: '🖤', col: 0x08090f, col2: 0x101020, rim: 0x8f9dff, vein: 0x7a4dff, glow: 0.3, irid: 0.05, eye: 0xdcd6ff, maw: 0xb0122e, teeth: 0xf2ecd8, rough: 0.3, coat: 0.75, env: 1, trail: 0x06060a },
+  blob: { name: 'BLOB', icon: '<img src="blob-icon.svg" alt="" class="blobIco" style="width:1.05em;height:1.05em;vertical-align:-0.18em">', col: 0x08090f, col2: 0x101020, rim: 0x8f9dff, vein: 0x7a4dff, glow: 0.3, irid: 0.05, eye: 0xdcd6ff, maw: 0xb0122e, teeth: 0xf2ecd8, rough: 0.3, coat: 0.75, env: 1, trail: 0x06060a },
   blood: { name: 'BLOOD', icon: '🩸', col: 0x2a0205, col2: 0x6a0810, rim: 0xff6a5a, vein: 0xff2a1a, glow: 0.6, irid: 0.03, eye: 0xfff2c8, maw: 0x1a0002, teeth: 0xfff4e0, rough: 0.24, coat: 0.85, env: 1, trail: 0x4a0408 },
   acid: { name: 'ACID', icon: '🧪', col: 0x0a2205, col2: 0x2f8a0c, rim: 0xd8ff4a, vein: 0xc8ff2a, glow: 1.3, irid: 0.05, eye: 0xffffff, maw: 0x0a1a02, teeth: 0xf4ffd0, rough: 0.28, coat: 0.7, env: 1, trail: 0x3a8a0a },
   // these open as the towns are beaten (lv: the town to beat)

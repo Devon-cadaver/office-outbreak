@@ -11,7 +11,7 @@ export const GAMES = [
   { k: 'kj', name: 'Kaiju Madness', icon: '🦖', word: 'KAIJU', col: '#ff9a5a' },
   { k: 'ar', name: 'Zombie Air Raid', icon: '🧟', word: 'ZOMBIE', col: '#d8f06a' },
   { k: 'bu', name: "Beam 'Em Up!", icon: '🛸', word: 'ALIEN', col: '#9affc8' },
-  { k: 'bl', name: 'Blob Unleashed!', icon: '🖤', word: 'BLOB', col: '#c9a6ff' },
+  { k: 'bl', name: 'Blob Unleashed!', icon: '<img src="blob-icon.svg" alt="" class="blobIco" style="width:1.05em;height:1.05em;vertical-align:-0.18em">', word: 'BLOB', col: '#c9a6ff' },
 ];
 const ERA_ICON = { past: '🤠', present: '🏙️', future: '🚀' };
 const N = TOWNS.length;
@@ -65,15 +65,16 @@ const tierOf = (lv) => TIERS.reduce((t, x) => (lv >= x[0] ? x : t), TIERS[0]);
 // the emblem: a shield in the tier's metal, the beaten games' icons on it (the first big, the others round it), the
 // level on a ribbon under it
 let uid = 0;
+const svgIc = (ic, x, y, fs) => ic[0] === '<' ? '<image href="blob-icon.svg" x="' + (x - fs * 0.55) + '" y="' + (y - fs * 0.92) + '" width="' + fs * 1.1 + '" height="' + fs * 1.1 + '"/>' : '<text x="' + x + '" y="' + y + '" font-size="' + fs + '" text-anchor="middle">' + ic + '</text>';
 export function emblemSVG(pl, size = 96) { const t = tierOf(pl.level), id = 'em' + (uid++), icons = pl.done.length ? pl.done.map((g) => g.icon) : ['❔'];
-  const small = icons.slice(1).map((ic, i, a) => '<text x="' + (50 + (i - (a.length - 1) / 2) * 22) + '" y="84" font-size="15" text-anchor="middle">' + ic + '</text>').join('');
+  const small = icons.slice(1).map((ic, i, a) => svgIc(ic, 50 + (i - (a.length - 1) / 2) * 22, 84, 15)).join('');
   return '<svg class="emblem" viewBox="0 0 100 112" width="' + size + '" height="' + Math.round(size * 1.12) + '" xmlns="http://www.w3.org/2000/svg">' +
     '<defs><linearGradient id="' + id + 'm" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + t[1][0] + '"/><stop offset="1" stop-color="' + t[1][1] + '"/></linearGradient>' +
     '<radialGradient id="' + id + 'g" cx="0.5" cy="0.38" r="0.6"><stop offset="0" stop-color="#3a2a5a"/><stop offset="1" stop-color="#120a1f"/></radialGradient></defs>' +
     '<path d="M50 3 L92 17 L88 62 Q82 90 50 104 Q18 90 12 62 L8 17 Z" fill="url(#' + id + 'm)" stroke="#120a1f" stroke-width="2"/>' +
     '<path d="M50 11 L84 22 L81 61 Q76 84 50 96 Q24 84 19 61 L16 22 Z" fill="url(#' + id + 'g)"/>' +
     (pl.done.length === 4 ? '<circle cx="50" cy="50" r="30" fill="none" stroke="' + t[1][0] + '" stroke-width="1.5" stroke-dasharray="3 4" opacity=".8"/>' : '') +
-    '<text x="50" y="' + (icons.length > 1 ? 54 : 62) + '" font-size="' + (icons.length > 1 ? 30 : 38) + '" text-anchor="middle">' + icons[0] + '</text>' + small +
+    svgIc(icons[0], 50, icons.length > 1 ? 54 : 62, icons.length > 1 ? 30 : 38) + small +
     '<path d="M14 92 L86 92 L80 104 L86 110 L14 110 L20 104 Z" fill="' + t[1][1] + '" stroke="#120a1f" stroke-width="1.5"/>' +
     '<text x="50" y="105.5" font-size="11" font-weight="900" text-anchor="middle" fill="#fff" font-family="system-ui, sans-serif">LVL ' + pl.level + '</text></svg>'; }
 

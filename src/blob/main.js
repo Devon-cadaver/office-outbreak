@@ -566,7 +566,7 @@ function start() { endClear(); RK = roundK('bl'); bossBar(null); comboHud(1, 0);
 function togglePause() { if (state === 'play') { state = 'paused'; press = null; blob.G.move = null; stick.style.display = 'none'; stopMusic(); drawSkins(); $('taPaused').classList.remove('hidden'); } else if (state === 'paused') { state = 'play'; $('taPaused').classList.add('hidden'); playSongs(); } }
 let timeBonus = 0;
 function finish(kind) { if (state !== 'play') return; state = 'outro'; outro = { kind, t: 0 }; bossBar(null); comboHud(1, 0); clearTips(); moveTo = null; press = null; blob.G.move = null; stick.style.display = 'none'; for (const k of poiOrder) if (pois[k].arrow) pois[k].arrow.style.display = 'none';
-  if (kind === 'win') { timeBonus = round(tLeft) * 60; score += timeBonus; banner('🖤 THE TOWN IS YOURS!'); if (timeBonus) popup(V3(blob.G.c.x, blob.R, blob.G.c.z), '+' + timeBonus + ' TIME BONUS', '#ffd24a'); gs.power(); after(0.4, () => gs.wave()); }
+  if (kind === 'win') { timeBonus = round(tLeft) * 60; score += timeBonus; banner('🏆 THE TOWN IS YOURS!'); if (timeBonus) popup(V3(blob.G.c.x, blob.R, blob.G.c.z), '+' + timeBonus + ' TIME BONUS', '#ffd24a'); gs.power(); after(0.4, () => gs.wave()); }
   else if (kind === 'dead') { banner('💀 SPLATTERED!'); bs('hurt', { big: blob.R }); jolt(0.8); flashT = 0.25; fx.shock(V3(blob.G.c.x, 0.1, blob.G.c.z), 2 + blob.R * 2, 0x2a2440, 0.5); }
   else banner("⏰ TIME'S UP!"); endCard(kind === 'win'); }
 function outroTick(dt) { const o = outro; o.t += dt; runTimers(dt); played += dt; if (o.kind === 'dead') blob.setMass(max(2.2, blob.G.m * (1 - dt * 1.6))); blob.update(dt, cam); army.update(dt); for (let i = blasts.length - 1; i >= 0; i--) if (!blasts[i].update(dt)) blasts.splice(i, 1); setT('taScore', score); if (o.t >= 2.8) finishNow(); }
@@ -593,7 +593,7 @@ function finishNow() { state = 'over'; stopMusic(); clearTips(); army.clear(); f
   showPrizes($('taChests'), goes, '1 go, +1 for clearing the level, +1 for every 2 big targets destroyed (max 3)', () => { location.href = 'store.html?from=blob'; }, blobPrize(!roundLost(cleared, 1), goes), () => { $('taPrize').classList.add('hidden'); $('taEnd').classList.remove('hidden'); }, undefined, (x) => x.cat === 'blob', roundLost(cleared, 1));
   $('ta').classList.add('hidden'); $('taPrize').classList.remove('hidden'); }
 const HOWTO = [
-  ['🖤', 'Crawl', 'Drag anywhere to crawl. Tap a far spot, or the minimap, and it crawls there. On a computer: WASD or the arrow keys.'],
+  ['<img src="blob-icon.svg" alt="" class="blobIco" style="width:1.05em;height:1.05em;vertical-align:-0.18em">', 'Crawl', 'Drag anywhere to crawl. Tap a far spot, or the minimap, and it crawls there. On a computer: WASD or the arrow keys.'],
   ['🍽', 'Eat to grow and heal', 'Roll over people and cars to swallow them. Everything you eat makes you bigger and gives health back. Soldiers count too.'],
   ['🪢', 'Tendrils', 'Tap someone nearby and a tendril grabs them and reels them in. Tap a wall and it hauls you over. Tap a soldier, a tank or a truck in reach and a tendril swats it.'],
   ['🦘', 'Pounce', 'Flick, press POUNCE, or SPACE: it leaps. Whatever it lands on is flattened.'],

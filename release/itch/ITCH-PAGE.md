@@ -1,6 +1,6 @@
 # Tornado Time! — itch.io page kit
 
-Everything needed to set up https://devs66.itch.io/ for the game. Current version: **1.62.0**. Upload `release/tornado-time-web-v1.62.0.zip` as an **HTML** project. Each version gets its own zip (`-vX.Y`), so older builds stay in `release/` to fall back to. All the images below are in `release/itch/tornado-time/`.
+Everything needed to set up https://devs66.itch.io/ for the game. Current version: **1.62.1**. Upload `release/tornado-time-web-v1.62.1.zip` as an **HTML** project. Each version gets its own zip (`-vX.Y`), so older builds stay in `release/` to fall back to. All the images below are in `release/itch/tornado-time/`.
 
 The game used to be called Dead City: Tornado Alley. From 1.28.0 it is **Tornado Time!**, with Kaiju Madness as its bonus game. Older zips keep their old `survive-dead-city-web` names.
 
@@ -15,7 +15,7 @@ The game used to be called Dead City: Tornado Alley. From 1.28.0 it is **Tornado
 | Short description / tagline | You are the tornado. Wreck six towns, swallow rival twisters, zap UFOs and blow up everything worth blowing up. |
 | Classification | Game |
 | Kind of project | **HTML** |
-| Uploads | `tornado-time-web-v1.62.0.zip` (about 40 MB, mostly the eleven songs). On an update, upload the new zip and delete or hide the old upload. Tick **This file will be played in the browser**. |
+| Uploads | `tornado-time-web-v1.62.1.zip` (about 40 MB, mostly the eleven songs). On an update, upload the new zip and delete or hide the old upload. Tick **This file will be played in the browser**. |
 | Embed options | Viewport **Click to launch in fullscreen**, or embed 480 × 854 (phone portrait) / 960 × 640 (desktop). Tick **Mobile friendly** and **Fullscreen button**. Orientation: Portrait for phones. |
 | Frame options | Leave SharedArrayBuffer off. No special headers needed. |
 | Pricing | Free (or "No payments"). |
@@ -123,6 +123,7 @@ Small browser games built fast, tested on a phone, and tuned by playing. Tornado
 
 ## Version history
 
+- **1.62.1** (2026-12-10): Blob Unleashed! has its own icon now instead of the black heart: a glossy lump of black bubble gum with a pink-purple rim, a gum bubble, angry cartoon eyes and a fanged grin. It shows on the Bonus Games and Quick Play cards, the player card, the help pages and the default BLOB skin. The win banner uses a trophy.
 - **1.62.0** (2026-12-09): Blob Unleashed! skins are in the Skin Shop now, on their own Blob tab with live previews, like the tornadoes, kaiju and aircraft: 13 skins at 2 or 3 coins. They no longer open by beating towns. Blob prize games can win you one (the rare free skin is always a blob skin), and the start screen shows only the skins you own, with a SKIN SHOP button.
 - **1.61.0** (2026-12-09): Blob Unleashed!: the tap tentacle reaches about half as far and only grabs what it actually touches; once it has someone it hoists them up and whirls them round overhead before reeling them in (cars swing up and over). The ATTACK button now sits on top of POUNCE, both higher, clear of the boss health bar. Special moves are bigger and louder: the blob roars and swells as it fires, every hit sends a coloured shockwave ring the size of its reach with a colour flash, a split-second freeze-frame and a heavy shake; spikes are longer and come in two waves, the whip spins twice, six bigger fragments leap out, the fist is much bigger, armor glows, and the surge throws 24 thicker tentacles.
 - **1.60.3** (2026-12-09): Blob Unleashed!: harder. Every town needs about 25% more people eaten and a bigger share of the town wrecked; buildings and landmarks make the blob grow about a quarter to a half less and heal less; people heal a little less; the army hits a little harder. The test robot now beats Small Town with about 30 seconds left instead of 90.

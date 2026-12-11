@@ -22,7 +22,7 @@ function ensure() {
 // slides: [[emoji, title, sentence], ...]
 export function showHowTo(slides, onDone) {
   ensure(); let i = 0; const q = (s) => box.querySelector(s);
-  const draw = () => { const [pic, title, text] = slides[i]; q('.pic').textContent = pic; q('h3').textContent = title; q('p').textContent = text; q('.dots').textContent = slides.map((_, k) => (k === i ? '●' : '○')).join(''); q('.next').textContent = i === slides.length - 1 ? "LET'S GO" : 'NEXT'; };
+  const draw = () => { const [pic, title, text] = slides[i]; if (pic[0] === '<') q('.pic').innerHTML = pic; else q('.pic').textContent = pic; q('h3').textContent = title; q('p').textContent = text; q('.dots').textContent = slides.map((_, k) => (k === i ? '●' : '○')).join(''); q('.next').textContent = i === slides.length - 1 ? "LET'S GO" : 'NEXT'; };
   const close = () => { box.classList.remove('show'); q('.next').onclick = q('.skip').onclick = null; if (onDone) onDone(); };
   q('.next').onclick = (e) => { e.stopPropagation(); if (i < slides.length - 1) { i++; draw(); } else close(); };
   q('.skip').onclick = (e) => { e.stopPropagation(); close(); };

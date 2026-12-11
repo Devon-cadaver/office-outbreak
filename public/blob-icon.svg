@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Blob Unleashed! icon: a glossy lump of black bubble gum with angry cartoon eyes and a fanged grin -->
+  <defs>
+    <radialGradient id="b" cx="0.38" cy="0.3" r="0.75">
+      <stop offset="0" stop-color="#3a2d55"/>
+      <stop offset="0.45" stop-color="#14101f"/>
+      <stop offset="1" stop-color="#040308"/>
+    </radialGradient>
+    <linearGradient id="r" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff7ad9"/>
+      <stop offset="1" stop-color="#8f6bff"/>
+    </linearGradient>
+  </defs>
+  <!-- the gum: a lumpy heap with a stretched drip on each side and a puddle foot -->
+  <path d="M14 82 Q6 84 8 77 Q11 70 15 66 Q9 50 18 38 Q22 22 38 18 Q45 7 57 12 Q72 10 80 24 Q93 32 88 50 Q95 62 86 70 Q92 76 90 82 Q93 90 84 89 Q70 93 50 92 Q30 93 18 90 Q8 89 14 82 Z"
+        fill="url(#b)" stroke="url(#r)" stroke-width="3.2" stroke-linejoin="round"/>
+  <!-- a bubble blown out of the top -->
+  <circle cx="70" cy="17" r="9" fill="#1a1428" stroke="url(#r)" stroke-width="2.4"/>
+  <ellipse cx="67" cy="14" rx="3" ry="2" fill="#fff" opacity=".75"/>
+  <!-- glossy gum shine -->
+  <path d="M27 34 Q31 23 43 21" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" opacity=".7"/>
+  <circle cx="24" cy="43" r="2.6" fill="#fff" opacity=".6"/>
+  <!-- angry cartoon eyes -->
+  <ellipse cx="38" cy="52" rx="9" ry="10" fill="#f4efff" stroke="#000" stroke-width="2"/>
+  <ellipse cx="63" cy="52" rx="9" ry="10" fill="#f4efff" stroke="#000" stroke-width="2"/>
+  <circle cx="41" cy="55" r="4.2" fill="#000"/>
+  <circle cx="60" cy="55" r="4.2" fill="#000"/>
+  <path d="M27 40 L47 47" stroke="#000" stroke-width="6" stroke-linecap="round"/>
+  <path d="M74 40 L54 47" stroke="#000" stroke-width="6" stroke-linecap="round"/>
+  <!-- fanged grin -->
+  <path d="M29 68 Q50 90 73 68 Q50 75 29 68 Z" fill="#b0122e" stroke="#000" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M35 71 L39 81 L43 73 Z M57 73 L61 81 L65 71 Z" fill="#f2ecd8"/>
+</svg>
