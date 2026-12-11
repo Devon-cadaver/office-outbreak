@@ -1,26 +1,26 @@
-# Tornado Time! — itch.io page kit
+# My Little Disaster — itch.io page kit
 
-Everything needed to set up https://devs66.itch.io/ for the game. Current version: **1.63.0**. Upload `release/tornado-time-web-v1.63.0.zip` as an **HTML** project. Each version gets its own zip (`-vX.Y`), so older builds stay in `release/` to fall back to. All the images below are in `release/itch/tornado-time/`.
+Everything needed to set up https://devs66.itch.io/ for the game. Current version: **1.63.1**. Upload `release/tornado-time-web-v1.63.1.zip` as an **HTML** project. Each version gets its own zip (`-vX.Y.Z`), so older builds stay in `release/` to fall back to. The zip keeps its old `tornado-time-web` name so the list of builds stays in one run.
 
-The game used to be called Dead City: Tornado Alley. From 1.28.0 it is **Tornado Time!**, with Kaiju Madness as its bonus game. Older zips keep their old `survive-dead-city-web` names.
+The collection is called **My Little Disaster** from 1.56.0: five games in one. **Tornado Time!** is the main game; **Kaiju Madness**, **Zombie Air Raid**, **Beam 'Em Up!** and **Blob Unleashed!** are the bonus games. (Before that it was Tornado Time!, and before that Dead City: Tornado Alley. Older zips keep their old names.)
 
-> All monsters, robots and characters in Tornado Time! are original creations. Any resemblance to other characters is coincidental.
+> All monsters, robots and characters in My Little Disaster are original creations. Any resemblance to other characters is coincidental.
 
 ## Upload settings (Edit game page)
 
 | Field | Value |
 |---|---|
-| Title | Tornado Time! |
-| Project URL | `tornado-time` if you want the address to match. Changing it breaks links to the old address, so keep the old one if people already have it. |
-| Short description / tagline | You are the tornado. Wreck six towns, swallow rival twisters, zap UFOs and blow up everything worth blowing up. |
+| Title | My Little Disaster |
+| Project URL | `my-little-disaster` if you want the address to match. Changing it breaks links to the old address, so keep the old one if people already have it. |
+| Short description / tagline | Five disasters in one: be the tornado, the kaiju, the zombie-burning bomber, the UFO or the blob, and wreck the town. |
 | Classification | Game |
 | Kind of project | **HTML** |
-| Uploads | `tornado-time-web-v1.63.0.zip` (about 40 MB, mostly the eleven songs). On an update, upload the new zip and delete or hide the old upload. Tick **This file will be played in the browser**. |
+| Uploads | `tornado-time-web-v1.63.1.zip` (about 52 MB, mostly the thirteen songs). On an update, upload the new zip and delete or hide the old upload. Tick **This file will be played in the browser**. |
 | Embed options | Viewport **Click to launch in fullscreen**, or embed 480 × 854 (phone portrait) / 960 × 640 (desktop). Tick **Mobile friendly** and **Fullscreen button**. Orientation: Portrait for phones. |
 | Frame options | Leave SharedArrayBuffer off. No special headers needed. |
 | Pricing | Free (or "No payments"). |
 | Genre | Action |
-| Tags | tornado, destruction, arcade, kaiju, browser, mobile, low-poly, casual, singleplayer, 3d |
+| Tags | tornado, destruction, arcade, kaiju, zombies, ufo, blob, browser, mobile, low-poly |
 | Made with | Three.js |
 | Average session | A few minutes |
 | Inputs | Touchscreen, Mouse, Keyboard |
@@ -29,38 +29,28 @@ The game used to be called Dead City: Tornado Alley. From 1.28.0 it is **Tornado
 
 ## Images (itch sizes)
 
-| Slot | File | Size | Notes |
+The new My Little Disaster pictures are in `release/itch/my-little-disaster/`, drawn by `art.html` there (the top of that file says how to redraw them). The older Tornado Time! pictures stay in `release/itch/tornado-time/`.
+
+| Slot | File (in `my-little-disaster/`) | Size | Notes |
 |---|---|---|---|
-| Cover image | `cover-4games-630x500.png` (or `cover-4games-1260x1000.png`, the same at double size) | 630 × 500 | The four games in four boxes (Tornado Time!, Kaiju Madness, Zombie Air Raid, Beam 'Em Up!), logo in the middle. itch asks for at least 315 × 250 and recommends 630 × 500. The old `cover-630x500.png` is the Dead City one. |
-| Banner (Theme → Banner) | `banner-960x200.png` | 960 × 200 | The thin one. `banner-960x400.png` is there if you want it taller. Both replace the title text at the top of the page. |
-| Page background (Theme → Background image) | `background-1920x1080.gif` (animated, 2.4 MB) or `background-1920x1080.png` (still) | 1920 × 1080 | The Acid Storm spinning on the left, the saucer beaming people up on the right, and a still skyline between them, where the page column sits. Don't repeat, top centre, tick **Fixed**, background colour #120a1f. It loops every 2.8 seconds and its edges fade into that colour. Drawn in `background-scene.html`; keep any new GIF under about 3 MB. |
-| Key art (social posts, devlogs) | `key-art-1920x1080.png` | 1920 × 1080 | A still of the game's opening, no logo. |
-| Logo (devlogs, social posts) | `logo-1200x700.png` | 1200 × 700 | Transparent background. Drawn in `logo.html`. |
-| Screenshots: Tornado Time! | `shot-01-title.png` … `shot-13-choose-your-tornado.png` | 1280 × 720 | Upload in order. See the list below. Remove every older screenshot. |
-| Screenshots: Kaiju Madness | `kaiju-01-roster.png` … `kaiju-05-fight-wrestler.png` | 1280 × 720 | Put these after the tornado ones: it is the bonus game. |
-| Phone screenshots (optional) | `phone-01-title.png`, `phone-02-menu.png`, `phone-03-play.png` | 540 × 1170 | For anywhere that wants upright shots, such as a store listing later. |
+| Cover image | `cover-630x500.png` (or `cover-1260x1000.png`, the same at double size) | 630 × 500 | The five games in five boxes (Tornado Time! and Kaiju Madness on top; Zombie Air Raid, Beam 'Em Up! and Blob Unleashed! below), the logo in the middle and "5 GAMES IN 1!". |
+| Banner (Theme → Banner) | `banner-960x200.png` | 960 × 200 | The logo on the left, the games in a strip on the right. `banner-960x400.png` is the taller one. |
+| Page background (Theme → Background image) | `background-1920x1080.png` | 1920 × 1080 | Three games down each side and a dark middle where the page column sits. Don't repeat, top centre. |
+| Key art (social posts, devlogs) | `key-art-1920x1080.png` | 1920 × 1080 | The cover layout, wide. |
+| Logo | `logo-1200x700.png` | 1200 × 700 | Transparent background. Drawn in `logo.html`. |
+| Screenshots: Blob Unleashed! | `screenshots/blob-01.jpg` … `blob-05.jpg` | 1280 × 720 | New. Slime blob crawling the town, Spike Burst, Tendril Surge in Acid, a big Acid blob. |
+| Screenshots: Tornado Time! and Kaiju Madness | `../tornado-time/shot-01-title.png` … `shot-13`, `kaiju-01` … `kaiju-05` | 1280 × 720 | The old ones still work: only the logo in shot-01 is the old Tornado Time! one. |
+| Screenshots: Zombie Air Raid, Beam 'Em Up! | `img/ar.jpg`, `img/bu.jpg` | 1280 × 720 | One each for now (the pictures used on the cover). |
 
-What each screenshot shows:
-
-1. `shot-01-title`: the new opening and title: the Liberty Twister in the graveyard, a plane down in the distance, a saucer beaming people up.
-2. `shot-02-wreck`: Downtown coming apart: buildings break into real pieces of themselves.
-3. `shot-03-rogue-twister`: the rogue twister, bigger than you ("IT IS BIGGER! GET AWAY").
-4. `shot-04-ufo-shrink-ray`: the UFO's shrink ray landing on the storm, shield up.
-5. `shot-05-ufo-beam`: the UFO beaming people up with its shield down: the moment to strike.
-6. `shot-06-fairground`: the fairground going up in balloons and fireworks.
-7. `shot-07-power-plant`: the power plant throwing lightning at the buildings round it.
-8. `shot-08-sirens`: a police station's siren lights racing off in every direction.
-9. `shot-09-plane-crash`: a seeding plane struck down, during the blackout.
-10. `shot-10-f5-countryside`: an F5 at the edge of town: the wide view, gunships inbound, fields beyond.
-11. `shot-11-future-chompnado`: the Future era with the Chompnado.
-12. `shot-12-wild-west-firenado`: the Wild West with the Firenado.
-13. `shot-13-choose-your-tornado`: all eighteen storms.
-
-Kaiju Madness: `kaiju-01-roster` and `kaiju-02-roster-robots` (the monster picker, 60 of them), `kaiju-03-rampage` (Scorchback flattening Downtown), `kaiju-04-fight-robot` (Scorchback against Triple Decker), `kaiju-05-fight-wrestler` (Big Bruno Boulderbeard against Grumblegorilla, with a weak-spot marker up).
+itch shows screenshots in upload order: Tornado Time! first (the main game), then one or two of each bonus game, Blob Unleashed! last.
 
 ## Description (paste into the page body; Markdown works)
 
-# It's TORNADO TIME!
+# MY LITTLE DISASTER: five disasters in one
+
+Be the tornado. Be the monster. Burn the horde from the air, beam the town up, or be the blob that eats it. Five games, one wrecked town.
+
+## Main game: TORNADO TIME!
 
 **You are the storm.** Drag to steer a twister through town, tap to throw lightning, and grow from a dust devil into an F5 monster that pulls towers out of the ground.
 
@@ -93,7 +83,7 @@ Kaiju Madness: `kaiju-01-roster` and `kaiju-02-roster-robots` (the monster picke
 
 ▶ **Straight in.** Hit QUICK PLAY and you are in a round. No tutorial: the first time something new turns up, the round pauses and shows you what to do.
 
-📻 **Nine original songs** on the in-game radio.
+📻 **Thirteen original songs** on the in-game radio.
 
 ## Bonus game: KAIJU MADNESS
 
@@ -109,20 +99,39 @@ The same towns, but this time **you are the monster**. Stomp, smash and eat your
 
 Two are yours from the start. Win the rest in the prize games after each round.
 
+## Bonus game: ZOMBIE AIR RAID
+
+The town is overrun. Fly a **napalm bomber** (fast, never stops, lays walls of fire) or a **rocket heli** (hovers, fires rockets) and bring the horde down to the goal before time runs out. Big buildings are solid, so mind the towers, and spare the living: burn too many and the mission fails.
+
+## Bonus game: BEAM 'EM UP!
+
+**Be the UFO**, or the three-legged **Longshanks** walker. Hover over people and cars and the beam takes them up; the death ray zaps every building you pass. Power up from E1 to E5 for bigger guns, all the way to the big nuke, while the army throws everything it has at you.
+
+## Bonus game: BLOB UNLEASHED!
+
+**You are the blob.** Crawl out of the sewer as a little Spawn and eat the town: people, cars, soldiers, then whole houses as your goo rolls over them like a wave, and towers as a fanged mouth climbs them and chomps them down. Grow through five sizes to the Apex, grab people with your tendrils, pounce, and unleash Spike Burst, Tendril Whip, Hammer Fist and Tendril Surge. Flamethrowers, foam teams, freeze cannons and five mini bosses try to stop you. With its own song, *The Whole Damn World*, and 13 blob skins in the Skin Shop.
+
 *Plays in your browser. Built for phones (hold it upright); works with mouse and keyboard too. All monsters, robots and characters are original creations.*
 
 ## How to play (paste below the description or into a "Controls" section)
 
 **Steer:** drag anywhere (WASD or arrow keys on PC). **Move with lightning:** tap a spot. **Strike:** tap a plane, storm chaser, rogue twister, cannon, gunship or UFO (SPACE on PC strikes whatever is ahead of you). **Find targets:** follow the arrows at the screen edge, tap a target's icon at the top, or tap the minimap. Dim icons need a bigger storm; gold ones are ready. **Zoom:** pinch, scroll or tap **+ / −**. **Pause:** ❚❚, or Esc / P on PC.
 
+**Zombie Air Raid:** drag to steer; double tap a spot to drop fire (bomber) or fire a rocket (heli).
+
+**Beam 'Em Up!:** drag to fly; hover over people to beam them up; tap a building, tank or aircraft to zap it.
+
+**Blob Unleashed!:** drag to crawl; tap someone nearby to grab them with a tendril; flick or press POUNCE to leap; ATTACK fires your special move.
+
 **Kaiju Madness:** drag to walk, tap to smash or strike. Near a rival, tap to swing and hit the glowing dots (gold: critical, red: counter its swing, purple: instant daze).
 
 ## Bio (for the devs66 profile)
 
-Small browser games built fast, tested on a phone, and tuned by playing. Tornado Time! is the one where you are the tornado.
+Small browser games built fast, tested on a phone, and tuned by playing. My Little Disaster is five of them in one: you are the tornado, the kaiju, the bomber, the UFO and the blob.
 
 ## Version history
 
+- **1.63.1** (2026-12-10): Blob Unleashed! skins work like the other games now: every round starts in the newest skin you won (in the prize games or the shop) or picked, and the pause menu has a CHOOSE SKIN button listing the skins you own. Picking one makes the blob burst out of its old goo in the new colour with a shockwave, and the round carries on.
 - **1.63.0** (2026-12-10): New song on the radio: The Whole Damn World, the Blob Unleashed! song. It is in the radio and the shuffle for every game, and it is the first song you hear the first time you play Blob Unleashed!.
 - **1.62.1** (2026-12-10): Blob Unleashed! has its own icon now instead of the black heart: a glossy lump of black bubble gum with a pink-purple rim, a gum bubble, angry cartoon eyes and a fanged grin. It shows on the Bonus Games and Quick Play cards, the player card, the help pages and the default BLOB skin. The win banner uses a trophy.
 - **1.62.0** (2026-12-09): Blob Unleashed! skins are in the Skin Shop now, on their own Blob tab with live previews, like the tornadoes, kaiju and aircraft: 13 skins at 2 or 3 coins. They no longer open by beating towns. Blob prize games can win you one (the rare free skin is always a blob skin), and the start screen shows only the skins you own, with a SKIN SHOP button.
@@ -306,10 +315,10 @@ Design: Sean Duvall. Built with Three.js and Vite.
 
 ## Checklist
 
-1. Edit the project → Title **Tornado Time!**, Kind **HTML**, upload the newest `tornado-time-web` zip, tick "played in the browser", set viewport and Mobile friendly. Hide or delete the old upload.
+1. Edit the project → Title **My Little Disaster**, Kind **HTML**, upload the newest `tornado-time-web` zip, tick "played in the browser", set viewport and Mobile friendly. Hide or delete the old upload.
 2. Paste the short description, the description and the controls.
-3. Under Edit theme: cover `cover-630x500.png`, banner `banner-960x200.png`, background `background-1920x1080.gif` (don't repeat, top centre, Fixed; use the still `.png` if you would rather it did not move), page background #1a0f2e, text #e9e4f5, links and buttons #7dff3a.
-4. Remove every old screenshot, then upload `shot-01` to `shot-13` in order, then the five `kaiju-` ones.
+3. Under Edit theme (all from `my-little-disaster/`): cover `cover-630x500.png`, banner `banner-960x200.png`, background `background-1920x1080.png` (don't repeat, top centre, Fixed), page background #1a0f2e, text #e9e4f5, links and buttons #7dff3a.
+4. Remove every old screenshot, then upload the Tornado Time! ones (`tornado-time/shot-01` to `shot-13`), two or three `kaiju-` ones, `img/ar.jpg`, `img/bu.jpg`, then `screenshots/blob-01` to `blob-05`.
 5. Tags, genre, status, pricing as above. Save.
 6. Test the embed on your phone: the opening should play, then TAP TO PLAY, then the menu.
 
