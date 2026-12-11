@@ -12,6 +12,7 @@ export const GAMES = [
   { k: 'ar', name: 'Zombie Air Raid', icon: '🧟', word: 'ZOMBIE', col: '#d8f06a' },
   { k: 'bu', name: "Beam 'Em Up!", icon: '🛸', word: 'ALIEN', col: '#9affc8' },
   { k: 'bl', name: 'Blob Unleashed!', icon: '<img src="blob-icon.svg" alt="" class="blobIco" style="width:1.05em;height:1.05em;vertical-align:-0.18em">', word: 'BLOB', col: '#c9a6ff' },
+  { k: 'hh', name: 'Horde Havoc!', icon: '🧠', word: 'HORDE', col: '#9dff5a' },
 ];
 const ERA_ICON = { past: '🤠', present: '🏙️', future: '🚀' };
 const N = TOWNS.length;

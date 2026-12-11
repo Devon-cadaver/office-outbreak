@@ -5,7 +5,7 @@
 // music playing while it is open on a paused game, so it keeps that id and the 'hidden' class.
 import { SONGS_ALL, songName, songsOff, songState, nextSong, prevSong, playSong, menuMusic, unlockAudio, musicVol, setMusicVol, isRadioPaused, toggleRadioPause, isShuffle, toggleShuffle, radioRepeat, toggleRadioRepeat, isMusicMuted, setMusicMuted } from './audio.js';
 // a picture for each song's card (a new song without one gets the note)
-const ICON = { 'tornado-alley': '🌪️', 'twister-vs-army': '🪖', 'clean-slate': '🧹', 'feeding-ground': '👹', 'stomp-the-block': '🦶', 'saving-you-the-trouble': '😇', 'tatsumaki-justice': '⚔️', 'my-little-disaster': '💥', 'my-little-disaster-2': '🎀', 'napalm-requiem': '🔥', 'beam-beam-baby': '🛸', 'little-green-man-at-the-rodeo': '🤠', 'the-whole-damn-world': '🫧' };
+const ICON = { 'tornado-alley': '🌪️', 'twister-vs-army': '🪖', 'clean-slate': '🧹', 'feeding-ground': '👹', 'stomp-the-block': '🦶', 'saving-you-the-trouble': '😇', 'tatsumaki-justice': '⚔️', 'my-little-disaster': '💥', 'my-little-disaster-2': '🎀', 'napalm-requiem': '🔥', 'beam-beam-baby': '🛸', 'little-green-man-at-the-rodeo': '🤠', 'the-whole-damn-world': '🫧', 'what-a-beautiful-disaster': '🧟' };
 const iconOf = (src) => ICON[src.split('/').pop().replace('.mp3', '')] || '🎵', mmss = (t) => (isFinite(t) && t > 0 ? Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0') : '0:00');
 let box = null; const q = (sel) => box.querySelector(sel);
 function build() {

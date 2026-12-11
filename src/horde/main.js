@@ -1,0 +1,742 @@
+// HORDE HAVOC!: you start as one zombie (Patient Zero) and bite a whole town into a horde.
+// Stage 1 of Sean's brief (HORDE-DESIGN.md section 20, steps 1 to 5): one zombie you steer, townsfolk who turn and
+// join, a horde of individuals that follows, hand-over when the leader falls, and horde-size limits on what can be
+// wrecked (5 cars, 10 houses, 20 shops, 30 big buildings and big targets). A few police are in only so that zombies
+// can fall; the real army (Blob Unleashed! and Beam 'Em Up! enemy types) comes at step 11.
+// The town is Beam 'Em Up!'s copy of the Tornado Time! town (src/ufo/town.js); nothing in the other games is changed.
+import * as THREE from 'three';
+import { toWorld, CELL } from '../city.js';
+import { makeCharacter, animateWalk } from '../poster/characters.js';
+import { makeCar } from '../car.js';
+import { createTwisters } from '../tornado.js';
+import { createFires } from '../fire.js';
+import { unlockAudio, setMusicDuck, setSfxPaused, sfx as gs, stopMusic, playSongs, isMuted, firstSong, soundToggle, skipSongBtn, gameMusic, SONGS_ALL, soundsMenu } from '../audio.js';
+import { skinnedCarArgs, addCoins, getOwned } from '../skins.js';
+import { showPrizes } from '../prizes.js';
+import { showHowTo, clearTips } from '../howto.js';
+import { markWon, levelKey, bestKey, quickLevel, saveLast } from '../progress.js';
+import { playerButton } from '../player.js';
+import { radioButton } from '../radioBox.js';
+import { eraPicker, isFuture, isPast, hoverize, buildWagon } from '../era.js';
+import { HORDE_SKINS } from '../hordeSkinData.js';
+import { forceSeason, seasonChoice, seasonPicker } from '../season.js';
+import { stampVersion } from '../version.js';
+import { initFullscreen } from '../fullscreen.js';
+import { funInit, buzz, bossBar, comboHud, roundK, diffPicker, starTag, awardStars, roundLost } from '../fun.js';
+import { frameGate, graphicsBtn, isLite } from '../lite.js';
+import { autoResolution, mergeParts } from '../perf.js';
+import { buildTown, POI } from '../ufo/town.js';
+import { endCard, endClear } from '../endFx.js';
+import { createCrowd } from '../crowd.js';
+import { hordeLook, hordeBody } from '../hordeSkins.js';
+import { createArmy } from '../ufo/army.js';
+import { createFoes } from '../blob/foes.js';
+import { nukeBlast } from '../nuke.js';
+import { makeBomber, makeHeli } from '../air/craft.js';
+
+const $ = (id) => document.getElementById(id), V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rnd = (a, b) => a + Math.random() * (b - a);
+const { min, max, hypot, sin, cos, atan2, abs, round, floor, sqrt, PI } = Math;
+const canvas = $('game'), renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.debug.checkShaderErrors = false; const perfTick = autoResolution(renderer, 1.6);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x1c2a1c); scene.fog = new THREE.Fog(0x1c2a1c, 60, 120);
+const hemi = new THREE.HemisphereLight(0xcfe8c8, 0x2a3a2a, 1.7); scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff0d0, 0.9); sun.position.set(-6, 10, 8); scene.add(sun);
+const cam = new THREE.OrthographicCamera(-10, 10, 10, -10, 0.1, 440), CAM_D = 120, YAW = PI / 4, ELEV = 0.72;
+const isoDir = V3(sin(YAW) * cos(ELEV), sin(ELEV), cos(YAW) * cos(ELEV)).normalize();
+const fx = createFires(scene), twisters = createTwisters(scene); twisters.setFx(fx);
+const crowd = createCrowd(scene, 640);
+let shake = 0, flashT = 0; const jolt = (v) => { shake = max(shake, v); buzz(v); }; funInit('hh');
+const flashEl = document.createElement('div'); flashEl.style.cssText = 'position:fixed;inset:0;opacity:0;pointer-events:none;z-index:5;background:#d8ffd0'; document.body.appendChild(flashEl);
+stampVersion($('taStart'));
+const disposeTree = (root) => { if (root) root.traverse((m) => { if (m.geometry && !m.isSprite) m.geometry.dispose(); }); };
+const say = (name, ...a) => { try { if (gs[name]) gs[name](...a); } catch { /* a missing sound never stops the game */ } };
+
+// ---------- tuning ----------
+const LEVELS = [
+  { name: 'Small Town', size: 21, time: 240, pois: 5 },
+  { name: 'Suburbs', size: 27, time: 270, pois: 6 },
+  { name: 'Downtown', size: 33, time: 300, pois: 7 },
+  { name: 'Metro', size: 39, time: 330, pois: 8 },
+  { name: 'Megacity', size: 47, time: 370, pois: 10 },
+  { name: 'The Sprawl', size: 57, time: 420, pois: 10 },
+];
+// how many living zombies it takes before the horde can wreck each kind of thing (the brief, section 3)
+const NEED = { car: 5, house: 10, shop: 20, big: 30, poi: 30 };
+// zombie-seconds of pounding each takes, points, and how many people pour out when it falls
+const KIND = { car: { hp: 5, pts: 150, out: [1, 2], name: 'CAR' }, house: { hp: 34, pts: 300, out: [3, 5], name: 'HOUSE' }, shop: { hp: 95, pts: 700, out: [6, 8], name: 'SHOP' }, big: { hp: 200, pts: 1500, out: [9, 12], name: 'BIG BUILDING' }, poi: { hp: 290, pts: 0, out: [10, 14], name: 'BIG TARGET' } };
+const Z_NAMES = ['PATIENT ZERO', 'THE OUTBREAK', 'THE EPIDEMIC', 'THE PANDEMIC', 'THE APOCALYPSE'];
+const Z_SPEED = [1.25, 1.6, 2.0, 2.45, 2.9];   // how fast the horde walks at Z1 to Z5
+const NOTICE = [1.7, 2.4, 3.2, 4.0, 5.0];      // how close a zombie gets before townsfolk notice, Z1 to Z5
+const zLevel = (n) => (n >= 40 ? 5 : n >= 30 ? 4 : n >= 20 ? 3 : n >= 10 ? 2 : 1);
+const HORDE_MAX = 400; const CIV = { walk: 0.8, run: 1.65, tired: 1.05 }, ZHP = 2, PEOPLE_MAX = 320;
+let level = 1, noSave = false, memOpen = 0, reserve = 0, wear = null; const L = () => LEVELS[level - 1], CAP = isLite() ? 110 : 150;
+const unlocked = () => { let n = 1; try { n = +localStorage.getItem(levelKey('hh')) || 1; } catch { n = 1; } return max(1, min(LEVELS.length, max(n, memOpen))); };
+
+// ---------- the world ----------
+let T = null, blds = [], solids = [], pois = {}, poiOrder = [], people = [], cars = [], wrecks = [], totalB = 1, bDone = 0;
+const horde = [], fallen = []; let leader = null;
+const OUTFITS = ['worker', 'pink', 'plaid', 'hivis', 'suit', 'hoodie', 'punk', 'vest'];
+function addPerson(x, z, outfit, skin) { const o = outfit || OUTFITS[(Math.random() * OUTFITS.length) | 0], c = skin ? makeCharacter(o, { skin }) : makeCharacter(o, { look: Math.random() });
+  c.scale.setScalar(0.25); c.position.set(x, 0, z); c.rotation.y = rnd(0, 6.28); Object.assign(c.userData, { outfit: o, goal: null, wait: rnd(0, 3), mode: 'calm', t: 0, hunters: 0, scanT: rnd(0, 0.3), threat: null, tire: 0 }); scene.add(c); people.push(c); return c; }
+function addCop(x, z, riot) { const c = makeCharacter('worker', { skin: { outfit: riot ? { shirt: 0x23262e, pants: 0x15171c, tie: null, cap: 0x15171c } : { shirt: 0x2a4a9a, pants: 0x1c2238, tie: null, cap: 0x1c2238 } } });
+  c.scale.setScalar(riot ? 0.29 : 0.26); c.position.set(x, 0, z); if (riot) { const sh = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.5, 0.08), new THREE.MeshLambertMaterial({ color: 0x9fd0ff, transparent: true, opacity: 0.75 })); sh.position.set(0, 1.0, 0.55); c.add(sh); c.userData.shieldM = sh; c.userData.riot = true; c.userData.shield = 3; } Object.assign(c.userData, { outfit: 'worker', cop: true, mode: 'cop', t: 0, hunters: 0, scanT: 0, threat: null, shootT: rnd(0.6, 1.4) }); scene.add(c); people.push(c); return c; }
+const roadW = (c) => toWorld(c[0], c[1], T.cols, T.rows);
+const isRoad = (cx, cy) => cx > 0 && cy > 0 && cx < T.cols - 1 && cy < T.rows - 1 && T.maze[cy][cx] === false;
+function addCar(minD = 6) { for (let k = 0; k < 30; k++) { const c = T.roads[(Math.random() * T.roads.length) | 0], w = roadW(c); if (hypot(w.x, w.z) < minD) continue;
+    const g = makeCar(...skinnedCarArgs([0xc23b3b, 0x4f8fd6, 0xe8d54a, 0xd8dde0, 0x3a8a5a][(Math.random() * 5) | 0])); mergeParts(g); g.scale.setScalar(0.8); g.position.set(w.x, 0, w.z); scene.add(g);
+    cars.push({ g, at: c.slice(), to: c.slice(), k: 1, prev: null, kind: 'car', need: NEED.car, zhp: KIND.car.hp, maxHp: KIND.car.hp, att: 0, done: false }); return; } }
+function clearWorld() { if (!T) return; scene.remove(T.city.group); twisters.clear(); fx.clear(); crowd.clear();
+  for (const p of people) { scene.remove(p); disposeTree(p); } for (const o of cars) scene.remove(o.g); for (const o of wrecks) scene.remove(o.g);
+  for (const z of horde) scene.remove(z.g); for (const f of fallen) scene.remove(f.g); horde.length = 0; fallen.length = 0; wrecks.length = 0; leader = null; disposeTree(T.city.group); }
+function buildWorld() { clearWorld(); clearArmy();
+  forceSeason(seasonChoice() !== 'random' ? seasonChoice() : 'none');
+  T = buildTown(scene, { size: L().size, pois: L().pois, nuclear: level >= 3, hemi, sun }); twisters.setBounds(T.lim); pois = T.pois; obsN = -1;
+  blds = T.buildings.filter((b) => b.h > 0.2); totalB = blds.length || 1; bDone = 0;
+  for (const b of blds) { b.w = b.box.max.x - b.box.min.x; b.d = b.box.max.z - b.box.min.z; b.cx = (b.box.min.x + b.box.max.x) / 2; b.cz = (b.box.min.z + b.box.max.z) / 2;
+    b.kind = b.h <= 2.7 ? 'house' : b.h <= 4.8 ? 'shop' : 'big'; b.need = NEED[b.kind]; b.zhp = b.maxHp = KIND[b.kind].hp; b.att = 0; b.attN = 0; b.step = 0; }
+  solids = blds.slice();
+  for (const k in pois) { const P = pois[k], box = new THREE.Box3(); for (const hz of P.hz) for (const p of hz.parts || []) box.expandByObject(p); if (box.isEmpty() || box.getSize(V3()).length() > 40) box.setFromCenterAndSize(P.center.clone().setY(1.2), V3(3, 2.4, 3)); P.box = box; const s = box.getSize(V3());
+    P.solid = { poi: k, P, box, h: s.y, w: s.x, d: s.z, cx: (box.min.x + box.max.x) / 2, cz: (box.min.z + box.max.z) / 2, pos: P.center, kind: 'poi', need: NEED.poi, zhp: KIND.poi.hp, maxHp: KIND.poi.hp, att: 0, attN: 0, step: 0, done: false }; solids.push(P.solid); }
+  // a busy town: lots of little groups on the streets
+  people = []; cars = []; const rng = T.rng, big = T.cols / 21, groups = min(110, round(44 * Math.pow(big, 1.15)));
+  for (let g = 0; g < groups; g++) { const w = roadW(T.roads[(rng() * T.roads.length) | 0]); if (hypot(w.x, w.z) < 3.2) continue; for (let i = 0, n = 2 + ((rng() * 3) | 0); i < n; i++) addPerson(w.x + (rng() - 0.5) * 1.6, w.z + (rng() - 0.5) * 1.6); }
+  for (let i = 0; i < 6 + 2 * (level - 1); i++) addCar(6);
+  leader = addZombie(0, 0, 'worker', false); leader.baseS = 0.27; trail.length = 0;
+}
+// walls: the town's obstacle boxes, sorted into a grid so nobody checks every wall
+let obsN = -1; const obsGrid = new Map(), OG = 4, okey = (i, j) => (i + 512) * 2048 + (j + 512);
+function obsBuild() { obsGrid.clear(); const list = T.city.obstacles; obsN = list.length;
+  for (const o of list) for (let i = floor((o.x - o.hw - 0.6) / OG); i <= floor((o.x + o.hw + 0.6) / OG); i++) for (let j = floor((o.z - o.hd - 0.6) / OG); j <= floor((o.z + o.hd + 0.6) / OG); j++) { const k = okey(i, j); let l = obsGrid.get(k); if (!l) obsGrid.set(k, (l = [])); l.push(o); } }
+const hitN = { x: 0, z: 0 };
+function collide(p, r) { if (obsN !== T.city.obstacles.length) obsBuild(); hitN.x = hitN.z = 0; const l = obsGrid.get(okey(floor(p.x / OG), floor(p.z / OG)));
+  if (l) for (const o of l) { const dx = p.x - o.x, dz = p.z - o.z; if (abs(dx) > o.hw + r || abs(dz) > o.hd + r) continue; const qx = o.hw + r - abs(dx), qz = o.hd + r - abs(dz); if (qx < qz) { const s = Math.sign(dx || 1); p.x += s * qx; hitN.x = s; } else { const s = Math.sign(dz || 1); p.z += s * qz; hitN.z = s; } }
+  p.x = max(-T.lim.x - 1, min(T.lim.x + 1, p.x)); p.z = max(-T.lim.z - 1, min(T.lim.z + 1, p.z)); return hitN.x || hitN.z; }
+const dropObstacle = (p) => { if (!p) return; const i = T.city.obstacles.findIndex((o) => abs(o.x - p.x) < 0.3 && abs(o.z - p.z) < 0.3); if (i >= 0) T.city.obstacles.splice(i, 1); };
+const boxDist = (s, x, z) => hypot(max(0, abs(x - s.cx) - s.w / 2), max(0, abs(z - s.cz) - s.d / 2));
+// a point on the edge of a thing's box, u from 0 to 1 round it
+function edgePoint(s, u, m, out) { const w = s.w + m * 2, d = s.d + m * 2, P = 2 * (w + d); let t = ((u % 1) + 1) % 1 * P;
+  if (t < w) return out.set(s.cx - w / 2 + t, 0, s.cz - d / 2); t -= w; if (t < d) return out.set(s.cx + w / 2, 0, s.cz - d / 2 + t); t -= d; if (t < w) return out.set(s.cx + w / 2 - t, 0, s.cz + d / 2); t -= w; return out.set(s.cx - w / 2, 0, s.cz + d / 2 - t); }
+
+// ---------- score, popups, banners, timers ----------
+let score = 0, tLeft = 240, played = 0, clock = 0, stats = {}, roundId = 0, state = 'start', outro = null, recruits = 0, zWas = 1, topN = 1;
+const toScreen = (p, y = 0) => { const v = V3(p.x, y, p.z).project(cam); return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight, on: abs(v.x) < 1 && abs(v.y) < 1 }; };
+function award(pts, pos, label) { if (!pts) return; score += pts; popup(pos, '+' + pts + (label ? ' ' + label : ''), '#ffe27a'); }
+const pops = []; for (let i = 0; i < 24; i++) { const el = document.createElement('div'); el.className = 'pop'; el.style.display = 'none'; document.body.appendChild(el); pops.push({ el, t: 0, p: V3() }); }
+let popI = 0;
+function popup(pos, text, color) { const o = pops[popI++ % pops.length]; o.t = 1; o.p.set(pos.x, (pos.y || 0) + 0.9, pos.z); o.el.textContent = text; o.el.style.color = color; o.el.style.display = 'block'; }
+function updatePops(dt) { for (const o of pops) { if (o.t <= 0) continue; o.t -= dt * 0.9; o.p.y += dt * 1.1; const v = o.p.clone().project(cam); o.el.style.transform = 'translate(' + ((v.x * 0.5 + 0.5) * innerWidth) + 'px,' + ((-v.y * 0.5 + 0.5) * innerHeight) + 'px) translate(-50%,-50%)'; o.el.style.opacity = min(1, o.t * 2); if (o.t <= 0) o.el.style.display = 'none'; } }
+let bannerT = 0; function banner(text) { $('taBanner').textContent = text; $('taBanner').style.opacity = 1; bannerT = 2.2; }
+let statusT = 0; function status(text, secs = 0.4) { statusT = secs; const el = $('taFoe'); if (el._t !== text) { el._t = text; el.textContent = text; } }
+const timers = []; function after(t, fn) { timers.push({ at: clock + t, fn, rid: roundId }); }
+function runTimers(dt) { clock += dt; for (let i = timers.length - 1; i >= 0; i--) if (timers[i].at <= clock) { const t = timers[i]; timers.splice(i, 1); if (t.rid === roundId) t.fn(); } }
+let hudH = 116; function measureHud() { const r = $('ta').querySelector('.top').getBoundingClientRect(); if (r.height) { hudH = round(r.bottom); document.body.style.setProperty('--hudH', hudH + 'px'); } }
+addEventListener('resize', () => setTimeout(measureHud, 60));
+function edgeArrow(el, pos, show) { const v = pos.clone().project(cam), off = abs(v.x) > 0.95 || abs(v.y) > 0.95 || v.z > 1; el.style.display = show && off ? 'block' : 'none'; if (!off || !show) return;
+  const W = innerWidth, H = innerHeight, a = atan2(v.y, v.x), k = 0.86 / max(abs(cos(a)), abs(sin(a))), x = max(26, min(W - 70, W / 2 + cos(a) * k * 0.5 * W)), y = max(hudH + 34, min(H - (x < 280 ? 190 : 80), H / 2 - sin(a) * k * 0.5 * H));
+  el.style.transform = 'translate(' + x + 'px,' + y + 'px) translate(-50%,-50%)'; const dir = el.firstElementChild; if (dir && dir.tagName === 'I') dir.style.transform = 'rotate(' + (-a) + 'rad)'; }
+
+// ---------- the horde ----------
+// every zombie is its own character: z.g is its body, off is its own place in the crowd round the leader
+function addZombie(x, z, outfit, rising) { const hs = wear === 'classic' ? null : wear || hordeLook(), g = makeCharacter(outfit || 'worker', { zombie: true, horde: hs ? hordeBody(hs) : null });
+  g.scale.setScalar(0.25); g.position.set(x, 0, z); g.rotation.y = rnd(0, 6.28); scene.add(g);
+  const Z = { g, hp: ZHP, offA: rnd(0, 6.28), offR: 0.5 + sqrt(horde.length) * 0.42 * rnd(0.8, 1.15), spdK: rnd(0.88, 1.1), mode: rising ? 'rise' : 'go', t: 0, prey: null, scanT: rnd(0, 0.35), job: null, jobU: 0, jobT: 0, pound: false, lungeT: 0, lungeCd: 0, side: Math.random() < 0.5 ? 1 : -1, sideT: 0, stuckT: 0, lostT: 0, px: x, pz: z, sp: 0, idle: rnd(0, 6), outfit: outfit || 'worker', slowT: 0, dashT: 0, actT: 0, tripT: 0, cheerT: 0, baseS: 0.25, pow: 1, climb: 0 };
+  g.userData.limp = rnd(0.4, 1); if (rising) { g.rotation.x = -1.45; g.position.y = 0.05; } horde.push(Z); return Z; }
+function setPrey(Z, p) { if (Z.prey === p) return; if (Z.prey) Z.prey.userData.hunters = max(0, Z.prey.userData.hunters - 1); Z.prey = p; if (p) p.userData.hunters++; }
+// the marker on whoever you are steering: a green ring on the ground and a bobbing pointer over the head
+const mark = new THREE.Group(); { const ring = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.4, 28), new THREE.MeshBasicMaterial({ color: 0x7dff3a, transparent: true, opacity: 0.9, depthWrite: false, depthTest: false, side: THREE.DoubleSide })); ring.rotation.x = -PI / 2; ring.position.y = 0.04; ring.renderOrder = 11;
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.24, 4), new THREE.MeshBasicMaterial({ color: 0x7dff3a, transparent: true, depthTest: false })); tip.rotation.x = PI; tip.position.y = 0.95; tip.renderOrder = 11; const disc = new THREE.Mesh(new THREE.CircleGeometry(0.42, 24), new THREE.MeshBasicMaterial({ color: 0x8dff4a, transparent: true, opacity: 0.4, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending })); disc.rotation.x = -PI / 2; disc.position.y = 0.045; disc.renderOrder = 10; /* your zombie glows brighter than the rest */
+  mark.add(disc, ring, tip); mark.userData = { ring, tip }; mark.visible = false; scene.add(mark); }
+const GLOW_MAX = 500, glows = [0.2, 0.06].map((op, i) => { const geo = new THREE.CircleGeometry(0.26, 14); geo.rotateX(-PI / 2); const m = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ color: 0x5dff2a, transparent: true, opacity: op, depthWrite: false, depthTest: i === 0, blending: THREE.AdditiveBlending }), GLOW_MAX); m.frustumCulled = false; m.count = 0; m.renderOrder = i ? 10 : 1; scene.add(m); return m; });
+function glowSync() { const n = min(GLOW_MAX, horde.length), a = glows[0].instanceMatrix.array; for (let i = 0; i < n; i++) { const p = horde[i].g.position, k = i * 16, s = nukeT > 0 ? 1.8 : 1; a.fill(0, k, k + 16); a[k] = s; a[k + 5] = 1; a[k + 10] = s; a[k + 12] = p.x; a[k + 13] = 0.035; a[k + 14] = p.z; a[k + 15] = 1; }
+  glows[1].instanceMatrix.array.set(a.subarray(0, n * 16)); for (const m of glows) { m.count = n; m.instanceMatrix.needsUpdate = true; } glows[0].material.opacity = nukeT > 0 ? 0.5 : 0.2; }
+// the leader fell: the nearest zombie takes over, the crowd re-forms round it, the camera and marker glide across
+function handOver(at) { let best = null, bd = 1e9; for (const Z of horde) { if (Z.mode === 'rise') continue; const d = hypot(Z.g.position.x - at.x, Z.g.position.z - at.z); if (d < bd) { bd = d; best = Z; } } if (!best) best = horde[0] || null;
+  if (!best) return; /* nobody left: the fallen leader stays as the camera's anchor until the round ends */ leader = best; setPrey(best, null); best.job = null; best.pound = false; best.mode = 'go'; if (!best.mut) best.baseS = 0.27; move = null; moveTo = null;
+  const lp = best.g.position; horde.map((Z) => [hypot(Z.g.position.x - lp.x, Z.g.position.z - lp.z), Z]).sort((a, b) => a[0] - b[0]).forEach(([, Z], i) => { Z.offR = 0.5 + sqrt(i) * 0.42 * rnd(0.85, 1.15); Z.offA = atan2(Z.g.position.z - lp.z, Z.g.position.x - lp.x) + rnd(-0.5, 0.5); });
+  status('💀 LEADER DOWN! YOU ARE THIS ONE NOW', 2.2); say('ping', 2); stats.leaders = (stats.leaders || 0) + 1; fx.shock(V3(lp.x, 0.1, lp.z), 1.4, 0x7dff3a, 0.5); }
+function killZombie(Z, quiet) { const i = horde.indexOf(Z); if (i < 0) return; horde.splice(i, 1); if (!quiet) { graves.push({ x: Z.g.position.x, z: Z.g.position.z }); if (graves.length > 10) graves.shift(); } setPrey(Z, null); fallen.push({ g: Z.g, t: 0 }); stats.lost = (stats.lost || 0) + 1; say('splat'); popup(Z.g.position, '💀', '#ff8a8a');
+  if (Z === leader) handOver(Z.g.position); if (reserve > 0 && leader && horde.length < CAP) { reserve--; const r = regroupSpot() || leader.g.position; addZombie(r.x, r.z, OUTFITS[(Math.random() * 8) | 0], false); } if (!horde.length && state === 'play') finish('dead'); }
+function hurtZombie(Z, dmg) { if (horde.indexOf(Z) < 0) return; if (MOD.resist && Math.random() < MOD.resist) { if (Math.random() < 0.3) popup(Z.g.position, MOD.sender ? '↩️ RETURNED!' : 'SHRUGGED OFF', '#ffd24a'); if (MOD.sender) { const c = nearCiv(Z.g.position, 9, (q) => q.userData.cop); if (c) lob(Z.g.position, c.position, 0xfff2a0, 0.35, () => infect(c), 1, 0.3); else { const fo = groundFoe(Z.g.position, 9); if (fo) fo.hit(); } } return; } Z.hp -= dmg; fx.sparks(V3(Z.g.position.x, 0.4, Z.g.position.z), 5, { speed: 3, up: 2, life: 0.3 }); if (Z.hp <= 0) killZombie(Z); }
+// bitten: down they go, a twitch, and up comes a zombie in the same clothes
+function infect(p, by) { const u = p.userData; if (u.mode === 'down') return; if (u.riot && u.shield > 0) { /* the shield takes three bites */ if (played - (u.blockAt || -9) > 0.5) { u.blockAt = played; u.shield--; popup(p.position, u.shield ? '🛡️ BLOCKED' : '🛡️ SHIELD BROKEN!', '#9fd0ff'); say('crunch'); if (!u.shield && u.shieldM) { p.remove(u.shieldM); u.shieldM = null; } } if (by) { by.lungeT = 0; setPrey(by, null); } return; } u.mode = 'down'; u.t = 0; u.threat = null; say('caught'); if (by) { by.lungeT = 0; setPrey(by, null); }
+  for (const Z of horde) if (Z.prey === p) setPrey(Z, null); }
+function turn(p) { const i = people.indexOf(p); if (i >= 0) people.splice(i, 1); scene.remove(p); if (horde.length >= CAP) { reserve++; fx.shock(V3(p.position.x, 0.08, p.position.z), 0.7, 0x7dff3a, 0.35); } else { const Z = addZombie(p.position.x, p.position.z, p.userData.outfit, true); Z.g.rotation.y = p.rotation.y; } disposeTree(p);
+  if (MOD.double && horde.length >= CAP) reserve++; else if (MOD.double) { const D = addZombie(p.position.x + rnd(-0.3, 0.3), p.position.z + rnd(-0.3, 0.3), p.userData.outfit, true); D.t = -0.25; popup(V3(p.position.x, 0.5, p.position.z), '👯 TWINS!', '#ffb0e0'); }
+  recruits++; if (recruits % 10 === 0) after(0.7, mutate); stats.infected = (stats.infected || 0) + 1; if (p.userData.cop) stats.cops = (stats.cops || 0) + 1; score += 50; if (horde.length < 40 || Math.random() < 0.3) say('groan'); popup(p.position, horde.length >= CAP ? '+1 IN RESERVE' : p.userData.cop ? '+1 🧟 OFFICER!' : '+1 🧟', '#7dff3a'); fx.shock(V3(p.position.x, 0.08, p.position.z), 0.7, 0x7dff3a, 0.35); }
+
+// what the power-ups, abilities and enemy effects change about the whole horde this frame (worked out in mods())
+const MOD = { speed: 1, scale: 1, resist: 0, sight: 0, bite: 0, wreck: 1, double: false, anim: null, fly: false, conga: false, headless: false, lure: 0, fire: false, sender: false, bowl: false };
+let ZLV = 1, haltT = 0, haltPose = null, crouchT = 0;
+const sepGrid = new Map(), SG = 0.8, tmp = V3(), trail = [];
+const nearCiv = (p, r, pred) => { let best = null, bd = r; for (const c of people) { if (c.userData.mode === 'down' || (pred && !pred(c))) continue; const d = hypot(c.position.x - p.x, c.position.z - p.z); if (d < bd) { bd = d; best = c; } } return best; };
+const civsIn = (x, z, r, fn) => { for (let i = people.length - 1; i >= 0; i--) { const c = people[i]; if (c && c.userData.mode !== 'down' && hypot(c.position.x - x, c.position.z - z) < r) fn(c); } };
+const hordeMid = V3(); let hordeR = 1;
+function updateHorde(dt) { const n = horde.length, zl = zLevel(n), spd = Z_SPEED[zl - 1], lp = leader.g.position, sight = 2.1 + zl * 0.35 + MOD.sight, leash = 5.5 + sqrt(n) * 0.9, halt = haltT > 0; ZLV = zl; haltT -= dt; crouchT -= dt;
+  // the leader: where you drag
+  { const Z = leader, g = Z.g; let vx = 0, vz = 0; const ls = spd * MOD.speed * (Z.slowT > 0 ? 0.5 : 1); if (move && !halt && !(Z.tripT > 0)) { vx = move.x * ls; vz = move.y * ls; }
+    Z.pound = false; if (!move && siege && !siege.done && boxDist(siege, g.position.x, g.position.z) < 0.5) { Z.pound = true; siege.att += Z.pow || 1; siege.attN++; face(g, siege.cx - g.position.x, siege.cz - g.position.z, dt); }
+    /* the leader bites whoever it reaches, and makes a clumsy lunge at anyone just out of reach */ let np = null, nd = 1.05; for (const c of people) { if (c.userData.mode === 'down') continue; const d = hypot(c.position.x - g.position.x, c.position.z - g.position.z); if (d < nd) { nd = d; np = c; } }
+    if (np && nd < 0.4 + MOD.bite) infect(np, Z); else if (np && !halt && Z.lungeCd <= 0 && Z.lungeT <= 0 && Z.mode === 'go') { Z.lungeT = 0.24; Z.lungeCd = 1.3; Z.lx = (np.position.x - g.position.x) / nd; Z.lz = (np.position.z - g.position.z) / nd; }
+    if (Z.lungeT > 0) { Z.lungeT -= dt; vx += Z.lx * spd * 1.9; vz += Z.lz * spd * 1.9; }
+    g.position.x += vx * dt; g.position.z += vz * dt; if (!MOD.fly) collide(g.position, 0.15); Z.sp = hypot(vx, vz); if (Z.sp > 0.05) face(g, vx, vz, dt); Z.vx = vx; Z.vz = vz;
+    if (!trail.length || hypot(trail[0].x - g.position.x, trail[0].z - g.position.z) > 0.3) { trail.unshift({ x: g.position.x, z: g.position.z }); if (trail.length > 420) trail.pop(); } }
+  const lvx = leader.vx || 0, lvz = leader.vz || 0, back = min(1.6, 0.25 * sqrt(n)) / (spd || 1);
+  sepGrid.clear(); let mx = 0, mz = 0; for (const Z of horde) { const p = Z.g.position, k = okey(floor(p.x / SG), floor(p.z / SG)); let l = sepGrid.get(k); if (!l) sepGrid.set(k, (l = [])); l.push(Z); mx += p.x; mz += p.z; }
+  hordeMid.set(mx / n, 0, mz / n); hordeR = 0.8 + sqrt(n) * 0.42;
+  let jobs = 0, rank = 0; const cap = siege && !siege.done ? min(n, max(5, floor((siege.w + siege.d) * 2 / 0.42))) : 0;
+  for (const Z of horde) { const g = Z.g, p = g.position; Z.t += dt; Z.lungeCd -= dt; Z.slowT -= dt; Z.dashT -= dt; Z.actT -= dt; Z.tripT -= dt; Z.cheerT -= dt; rank++;
+    { const want = (Z.baseS || 0.25) * MOD.scale, cur = g.scale.x; if (abs(cur - want) > 0.002) g.scale.setScalar(cur + (want - cur) * min(1, dt * 5)); }
+    if (Z.mode === 'rise') { const k = min(1, Z.t / 0.5); g.rotation.x = -1.45 * (1 - k) * (1 - k); p.y = 0.05 * (1 - k); animateWalk(g, dt, 0); if (k >= 1) { Z.mode = 'go'; g.rotation.x = 0; p.y = 0; } continue; }
+    if (Z === leader) { if (Z.mut) mutTick(Z, dt, p, n); anim(Z, dt, spd); continue; }
+    const dl = hypot(p.x - lp.x, p.z - lp.z);
+    if (Z.mut) mutTick(Z, dt, p, n);
+    // who to bite: the nearest person it can see, not already mobbed, while it is not too far from the leader
+    if ((Z.scanT -= dt) <= 0) { Z.scanT = 0.3 + Math.random() * 0.1; const my = sight + (Z.mut === 'crawler' ? 3 : 0); let best = null, bs = Z.pound ? 1.5 : my; if (dl < leash + (Z.mut === 'crawler' ? 4 : 0)) for (const c of people) { const u = c.userData; if (u.mode === 'down') continue; const d = hypot(c.position.x - p.x, c.position.z - p.z) + (c === Z.prey ? -0.4 : u.hunters * 0.9); if (d < bs) { bs = d; best = c; } } setPrey(Z, best);
+      /* cars: with 5 or more, the ones near a passing car go for it */ Z.car = null; if (!best && n >= NEED.car) for (const o of cars) if (!o.done && hypot(o.g.position.x - p.x, o.g.position.z - p.z) < 2.4 && dl < leash) { Z.car = o; break; } }
+    let tx, tz, k = 1, want = true, climb = 0; Z.pound = false;
+    if (halt || Z.actT > 0 || Z.tripT > 0) { want = false; tx = p.x; tz = p.z; }
+    else if (Z.go) { tx = Z.go.x; tz = Z.go.z; k = 1.3; if (hypot(tx - p.x, tz - p.z) < 0.3) Z.go = null; }
+    else if (Z.prey) { tx = Z.prey.position.x; tz = Z.prey.position.z; const d = hypot(tx - p.x, tz - p.z); k = 1.12;
+      if (d < 0.34 + MOD.bite) { infect(Z.prey, Z); want = false; Z.scanT = 1.6; /* chewing: it does not look for the next one straight away */ } else if (d < 1.0 + (zl >= 3 ? 0.5 : 0) && Z.lungeCd <= 0 && Z.lungeT <= 0) { Z.lungeT = 0.24; Z.lungeCd = 1.5; } }
+    else if (Z.car) { const o = Z.car; tx = o.g.position.x; tz = o.g.position.z; if (hypot(tx - p.x, tz - p.z) < 0.75) { Z.pound = true; o.att += (Z.pow || 1) * MOD.wreck; want = false; face(g, tx - p.x, tz - p.z, dt); if (rank % 2 === 0) climb = 0.3; } k = 1.25; }
+    else if (cap && (Z.job === siege || jobs < cap)) { if (Z.job !== siege) { Z.job = siege; Z.jobU = (jobSeq++ * 0.618) % 1; Z.jobT = 0; } jobs++; Z.jobT += dt; edgePoint(siege, Z.jobU, 0.2, tmp); tx = tmp.x; tz = tmp.z;
+      const ds = hypot(tx - p.x, tz - p.z), db = boxDist(siege, p.x, p.z); if ((db < 0.5 && (ds < 0.6 || Z.jobT > 3.5)) || (db < 2 && Z.jobT > 2 && Z.sp < 0.3)) { Z.pound = true; siege.att += (Z.pow || 1) * MOD.wreck; siege.attN++; want = false; face(g, siege.cx - p.x, siege.cz - p.z, dt);
+        /* from Z2 some of them scramble up the wall, higher as the horde gets wilder */ if (zl >= 2 && rank % 3 === 0 && db < 0.5) climb = min((siege.h || 1) * 0.75, 0.25 + zl * 0.22 + (rank % 5) * 0.08); } k = 1.2; }
+    else if (MOD.conga) { Z.job = null; const t = trail[min(trail.length - 1, rank * 2)] || lp; tx = t.x; tz = t.z; const d = hypot(tx - p.x, tz - p.z); if (d < 0.15) want = false; else k = d > 2 ? 1.5 : 1.05; }
+    else { Z.job = null; tx = lp.x - lvx * back + cos(Z.offA) * Z.offR; tz = lp.z - lvz * back + sin(Z.offA) * Z.offR; const d = hypot(tx - p.x, tz - p.z); if (d < 0.22) want = false; else k = d > 3 ? 1.45 : d > 1.2 ? 1.15 : 0.6 + d * 0.4; }
+    if (Z.job && Z.job !== siege) Z.job = null;
+    const my = spd * Z.spdK * MOD.speed * (Z.mut === 'crawler' ? 1.6 : 1) * (Z.dashT > 0 ? 2.4 : 1) * (Z.slowT > 0 ? 0.5 : 1);
+    let vx = 0, vz = 0; if (want) { const dx = tx - p.x, dz = tz - p.z, d = hypot(dx, dz) || 1, s = my * k * (Z.lungeT > 0 ? 2.6 : 1); vx = dx / d * s; vz = dz / d * s; } Z.lungeT -= dt;
+    // keep off each other's toes
+    { const ci = floor(p.x / SG), cj = floor(p.z / SG); for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) { const l = sepGrid.get(okey(i, j)); if (!l) continue; for (const o of l) { if (o === Z) continue; const dx = p.x - o.g.position.x, dz = p.z - o.g.position.z, d2 = dx * dx + dz * dz; if (d2 < 0.1 && d2 > 1e-6) { const d = sqrt(d2), f = (0.32 - d) * 3.2 / d; vx += dx * f; vz += dz * f; } } } }
+    const ox = p.x, oz = p.z; p.x += vx * dt; p.z += vz * dt;
+    if (!MOD.fly && collide(p, 0.14) && want) { /* a wall in the way: slide along it towards where it is going, round the corner */ const s = my * 0.9 * dt; if ((Z.sideT -= dt) <= 0) { const along = hitN.x ? tz - p.z : tx - p.x; Z.side = abs(along) > 0.35 ? Math.sign(along) : Z.side; Z.sideT = 1.2; } if (hitN.x) p.z += Z.side * s; else p.x += Z.side * s; collide(p, 0.14); }
+    const mvd = hypot(p.x - ox, p.z - oz); Z.sp = mvd / (dt || 1e-3); if (Z.sp > 0.1 && !Z.pound) face(g, p.x - ox, p.z - oz, dt);
+    Z.climb = (Z.climb || 0) + (climb - (Z.climb || 0)) * min(1, dt * (climb ? 2.2 : 8));
+    // stuck or left far behind: flip the way it slides; if it is way off and out of sight, it rejoins from just off screen
+    if (want && Z.sp < spd * 0.2) { Z.stuckT += dt; if (Z.stuckT > 1.1) { Z.side = -Z.side; Z.sideT = 2; Z.stuckT = 0; } } else Z.stuckT = 0;
+    if (dl > leash + 6) { Z.lostT += dt; if (Z.lostT > 4 && !toScreen(p).on) { const r = regroupSpot(); if (r) { p.x = r.x; p.z = r.z; } Z.lostT = 0; Z.go = null; } } else Z.lostT = 0;
+    /* now and then one trips over its own feet (Z1 and Z2 mostly) */ if (Z.sp > 0.5 && !Z.mut && Math.random() < dt * (zl <= 2 ? 0.02 : 0.006)) Z.tripT = 0.9;
+    anim(Z, dt, spd); }
+}
+let jobSeq = 0, moanT = 3;
+function face(g, dx, dz, dt) { let dr = atan2(dx, dz) - g.rotation.y; dr = atan2(sin(dr), cos(dr)); g.rotation.y += dr * min(1, dt * 9); }
+// how they move, level by level: Z1 the slow shamble, Z2 a keen walk, Z3 a jog with lunges, Z4 rabid running, Z5 a full sprint with leaps.
+// On top: pounding (walls, cars), special poses (abilities, power-ups), and little gags when standing about.
+function anim(Z, dt, spd) { const g = Z.g, u = g.userData, zl = ZLV, p = g.position, a = Z.t * 13 + Z.idle; let y = Z.climb || 0;
+  u.lean = zl >= 5 ? 0.6 : zl >= 4 ? 0.48 : zl >= 3 ? 0.34 : 0.12; animateWalk(g, dt, min(1.5, Z.sp / 1.5)); if (u.far) { p.y = y; return; }
+  const ph = u.phase, mv = Z.sp > 0.3; g.rotation.z = 0; if (Z.mode === 'go') g.rotation.x = 0; u.head.visible = !MOD.headless; u.armL.visible = true; u.body.rotation.y = 0;
+  if (mv) { if (zl === 2) { u.armL.rotation.x = -1.25 + sin(ph) * 0.55; u.armR.rotation.x = -1.25 - sin(ph) * 0.55; }
+    else if (zl === 3) { u.body.position.y = abs(sin(ph)) * 0.12; u.armL.rotation.x = -1.5 + sin(ph) * 0.7; u.armR.rotation.x = -1.5 - sin(ph) * 0.7; }
+    else if (zl === 4) { /* rabid: head down, arms thrown back, snapping from side to side */ u.armL.rotation.x = 0.9 + sin(ph * 2) * 0.5; u.armR.rotation.x = 0.9 - sin(ph * 2) * 0.5; u.head.rotation.z = sin(ph * 1.5) * 0.4; u.body.rotation.z = sin(ph) * 0.14; }
+    else if (zl >= 5) { /* the stampede: arms pumping, bounding off the ground */ u.armL.rotation.x = -0.4 + sin(ph) * 1.5; u.armR.rotation.x = -0.4 - sin(ph) * 1.5; y += max(0, sin(ph * 0.5 + Z.idle)) * 0.14; u.head.rotation.x = -0.3; } }
+  if (Z.mut === 'crawler') { u.body.rotation.x = 1.25; u.body.position.y = -0.55; u.armL.rotation.x = -2.6 + sin(ph * 2) * 0.6; u.armR.rotation.x = -2.6 - sin(ph * 2) * 0.6; }
+  if (Z.pound) { u.armL.rotation.x = -2.1 + sin(a) * 0.8; u.armR.rotation.x = -2.1 - sin(a) * 0.8; u.body.rotation.x = 0.2 + abs(sin(a)) * 0.22; u.body.position.y = abs(sin(a * 0.5)) * 0.08; }
+  else if (Z.lungeT > 0) { u.body.rotation.x = 0.7; u.armL.rotation.x = u.armR.rotation.x = -1.7; }
+  else if (Z.tripT > 0) { const k = Z.tripT > 0.6 ? (0.9 - Z.tripT) / 0.3 : Z.tripT < 0.3 ? Z.tripT / 0.3 : 1; g.rotation.x = 1.4 * k; y += 0.04; }
+  else if (Z.cheerT > 0) { u.armL.rotation.x = u.armR.rotation.x = -3 + sin(a) * 0.2; y += abs(sin(a * 0.6)) * 0.1; }
+  const pose = haltT > 0 ? haltPose : Z.actT > 0 ? Z.actPose : MOD.anim;
+  if (pose === 'dance') { const b = played * 8 + (Z.idle | 0) * PI; u.armL.rotation.x = -2.6 + sin(b) * 0.6; u.armR.rotation.x = -1.2 - sin(b) * 0.6; u.armL.rotation.z = 0.5; u.armR.rotation.z = -0.5; u.body.rotation.y = sin(b * 0.5) * 0.6; u.head.rotation.z = sin(b) * 0.3; y += abs(sin(b)) * 0.07; u.legL.rotation.x = sin(b) * 0.4; u.legR.rotation.x = -sin(b) * 0.4; }
+  else if (pose === 'moan') { u.head.rotation.x = -0.7; u.armL.rotation.x = u.armR.rotation.x = -2.9 + sin(a * 0.4) * 0.15; u.body.rotation.x = -0.15; }
+  else if (pose === 'puke') { const k = haltT > 0.5 ? -0.5 : 0.75; u.body.rotation.x = k; u.head.rotation.x = k * 0.6; u.armL.rotation.x = u.armR.rotation.x = -0.4; }
+  else if (pose === 'rumble') { u.body.rotation.x = 0.35; u.armL.rotation.x = u.armR.rotation.x = -0.9; const w = 1 + abs(sin(played * 16)) * 0.12; u.body.scale.set(w, 1, w * 1.1); y += abs(sin(played * 20)) * 0.02; }
+  else if (pose === 'crouch') { u.body.rotation.x = 0.9; u.body.position.y = -0.3; u.armL.rotation.x = u.armR.rotation.x = 0.4; u.head.rotation.x = -0.8; }
+  else if (pose === 'recoil') { u.body.rotation.x = -0.3; u.armL.rotation.x = -2.4; u.armR.rotation.x = -2.2; u.head.rotation.z = sin(a) * 0.4; }
+  else if (pose === 'roll') { g.rotation.x = played * 14 + Z.idle; y += 0.16; }
+  else if (pose === 'wheel') { g.rotation.z = played * 9 + Z.idle; y += 0.14; u.armL.rotation.x = u.armR.rotation.x = -3; }
+  else if (pose === 'bounce') { y += abs(sin(played * 6 + Z.idle)) * 0.7; u.armL.rotation.x = u.armR.rotation.x = -2.8; }
+  else if (pose === 'float') { y += 0.95 + sin(played * 2 + Z.idle) * 0.12; u.armL.rotation.z = 1.3; u.armR.rotation.z = -1.3; u.armL.rotation.x = u.armR.rotation.x = 0; const w = 1.5 + sin(played * 3 + Z.idle) * 0.08; u.body.scale.set(w, 1.05, w); }
+  else if (pose === 'twitch') { u.head.rotation.z = sin(played * 40 + Z.idle) * 0.3; u.armL.rotation.x += sin(played * 33) * 0.4; u.body.rotation.z = sin(played * 37 + Z.idle) * 0.08; }
+  else if (pose === 'stroll') { u.armL.rotation.x = -0.2 + sin(ph) * 0.2; u.armR.rotation.x = -0.2 - sin(ph) * 0.2; u.body.rotation.x = -0.12; u.head.rotation.x = -0.2; u.head.rotation.z = 0; }
+  else if (pose === 'sing') { u.head.rotation.x = -0.6; u.armR.rotation.x = -2.2; u.armR.rotation.z = -0.5; u.armL.rotation.x = -0.6; u.armL.rotation.z = 0.9; u.body.rotation.y = sin(played * 3 + Z.idle) * 0.3; }
+  else if (pose === 'scream') { u.head.rotation.x = -0.9; u.armL.rotation.x = u.armR.rotation.x = 0.5; u.armL.rotation.z = 0.8; u.armR.rotation.z = -0.8; u.head.scale.setScalar(1.5 + sin(played * 30) * 0.1); }
+  else if (pose === 'panic') { u.armL.rotation.x = u.armR.rotation.x = -2.9 + sin(played * 20 + Z.idle) * 0.4; y += abs(sin(played * 14 + Z.idle)) * 0.1; }
+  if (pose !== 'rumble' && pose !== 'float' && u.body.scale.x !== 1) u.body.scale.set(1, 1, 1); if (pose !== 'scream' && u.head.scale.x !== 1) u.head.scale.setScalar(1);
+  // little gags when it has nothing to do: a head scratch, a head that spins right round, a look about
+  if (!mv && !Z.pound && !pose && Z.mode === 'go') { if (!Z.gag && Math.random() < dt * 0.05) Z.gag = { k: (Math.random() * 5) | 0, t: 0 };
+    if (Z.gag) { const G2 = Z.gag; G2.t += dt; if (G2.k === 0) { u.armR.rotation.x = -2.7; u.armR.rotation.z = -0.3 + sin(G2.t * 18) * 0.15; u.head.rotation.z = 0.35; } else if (G2.k === 1) u.head.rotation.y = G2.t * 9; else if (G2.k === 3) { /* an arm drops off; it looks, then it is back */ u.armL.visible = G2.t > 1.0; u.head.rotation.z = -0.5; } else if (G2.k === 4) { /* a big burp */ u.body.rotation.x = -0.25; if (!G2.done && G2.t > 0.4) { G2.done = 1; if (Math.random() < 0.5) say('bubble'); fx.puff('smoke', V3(p.x, 0.5, p.z), 0.25); } } else { u.head.rotation.y = sin(G2.t * 3) * 1.1; u.armL.rotation.x = -0.2; u.armR.rotation.x = -0.2; } if (G2.t > 1.4) { Z.gag = null; u.head.rotation.y = 0; } } } else if (Z.gag) { Z.gag = null; u.head.rotation.y = 0; }
+  /* on the move: now and then a head on backwards, or arms flailing about */
+  if (mv && !pose && Z !== leader) { if (!(Z.backT > 0) && !(Z.flailT > 0) && Math.random() < dt * 0.012) { if (Math.random() < 0.5) Z.backT = 2.4; else Z.flailT = 1.8; } }
+  if (Z.backT > 0) { Z.backT -= dt; u.head.rotation.y = Z.backT > 0 ? Math.PI : 0; }
+  if (Z.flailT > 0) { Z.flailT -= dt; if (mv) { u.armL.rotation.x = -2.6; u.armR.rotation.x = -2.6; u.armL.rotation.z = sin(a * 1.7) * 0.9; u.armR.rotation.z = -sin(a * 1.7 + 1) * 0.9; } if (Z.flailT <= 0) { u.armL.rotation.z = 0; u.armR.rotation.z = 0; } }
+  if (Z.mode === 'go') p.y = y; }
+function regroupSpot() { const lp = leader.g.position; let best = null, bd = 1e9; for (let i = 0; i < 24; i++) { const w = roadW(T.roads[(Math.random() * T.roads.length) | 0]), d = hypot(w.x - lp.x, w.z - lp.z); if (d > view * 1.25 && d < bd) { bd = d; best = w; } } return best; }
+function updateFallen(dt) { for (let i = fallen.length - 1; i >= 0; i--) { const f = fallen[i]; f.t += dt; const k = min(1, f.t / 0.35); f.g.rotation.x = -1.5 * k; f.g.position.y = f.t > 1.4 ? -(f.t - 1.4) * 0.5 : 0.04 * k; if (f.t > 2.4) { scene.remove(f.g); disposeTree(f.g); fallen.splice(i, 1); } } }
+
+// ---------- things that fly and things on the ground: spit, rocks, slime, gas ----------
+let airTarget = () => null, groundFoe = () => null; /* set once the army is wired in: the nearest aircraft / ground unit to a spot, as { pos, hit() } */
+const globs = [], globGeo = new THREE.SphereGeometry(0.09, 8, 6), globMat = {};
+function lob(from, to, color, dur, hit, size = 1, up = 1.2) { const m = new THREE.Mesh(globGeo, globMat[color] || (globMat[color] = new THREE.MeshBasicMaterial({ color }))); m.scale.setScalar(size); scene.add(m); globs.push({ m, a: V3(from.x, (from.y || 0) + 0.45, from.z), b: V3(to.x, to.y || 0.1, to.z), t: 0, dur, hit, up }); }
+function globTick(dt) { for (let i = globs.length - 1; i >= 0; i--) { const g = globs[i]; g.t += dt; const k = min(1, g.t / g.dur); g.m.position.lerpVectors(g.a, g.b, k); g.m.position.y += sin(k * PI) * g.up; if (k >= 1) { scene.remove(g.m); globs.splice(i, 1); if (g.hit) g.hit(g.b); } } }
+const zones = [], zoneGeo = new THREE.CircleGeometry(1, 28); zoneGeo.rotateX(-PI / 2);
+// kind 'goo' slows people and skids cars; 'gas' is a cloud. inf: it turns the people in it
+function zone(kind, x, z, r, life, o = {}) { const m = new THREE.Mesh(zoneGeo, new THREE.MeshBasicMaterial({ color: o.color || (kind === 'gas' ? 0x9adf3a : kind === 'fire' ? 0xff7a1a : 0x6aff2a), transparent: true, opacity: kind === 'gas' ? 0.42 : 0.6, depthWrite: false })); m.position.set(x, kind === 'gas' ? 0.3 : 0.05, z); m.scale.setScalar(r); m.renderOrder = 2; scene.add(m); const zn = { m, kind, x, z, r, t: 0, life, tick: 0, op: m.material.opacity, ...o }; zones.push(zn); return zn; }
+function zoneTick(dt) { for (let i = zones.length - 1; i >= 0; i--) { const q = zones[i]; q.t += dt; if (q.grow) { q.r = min(q.max, q.r + q.grow * dt); q.m.scale.setScalar(q.r); } q.m.material.opacity = q.op * min(1, (q.life - q.t) * 1.5); if (q.kind === 'gas') q.m.position.y = 0.3 + sin(q.t * 3) * 0.05;
+    if ((q.tick -= dt) <= 0) { q.tick = 0.25; if (q.foam) { /* disinfectant: zombies in it are slowed and cannot bite */ for (const Z of horde) if (hypot(Z.g.position.x - q.x, Z.g.position.z - q.z) < q.r) { Z.slowT = 0.6; Z.scanT = max(Z.scanT, 0.6); setPrey(Z, null); } } else if (q.hurt) { for (const Z of horde.slice()) if (hypot(Z.g.position.x - q.x, Z.g.position.z - q.z) < q.r && Math.random() < q.hurt) hurtZombie(Z, 1); } else { civsIn(q.x, q.z, q.r, (c) => { const u = c.userData; if (q.inf && !u.cop ? Math.random() < 0.6 : false) infect(c); else if (u.cop) { if (q.kind === 'gas') u.stunT = max(u.stunT || 0, 2); } else u.slowT = 1.2; });
+        if (q.kind === 'goo') for (const o of cars) if (hypot(o.g.position.x - q.x, o.g.position.z - q.z) < q.r + 0.3) { o.stickT = 0.6; o.g.rotation.y += 0.5; } } }
+    if (q.t >= q.life) { scene.remove(q.m); q.m.material.dispose(); zones.splice(i, 1); } } }
+function clearBits() { for (const g of globs) scene.remove(g.m); globs.length = 0; for (const q of zones) scene.remove(q.m); zones.length = 0; for (const k of picks) scene.remove(k.g); picks.length = 0; powers.clear(); graves.length = 0; headsOff(true); }
+const lure = (c, x, z, secs) => { const u = c.userData; if (u.cop || u.mode === 'down') return; u.lure = { x, z }; u.lureT = secs; };
+// a little original beat, made in code: kick, hat and a bass line. style picks the tempo and the tune
+let actx = null;
+function beat(secs, style = 0) { if (isMuted()) return; try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); const A = actx, t0 = A.currentTime + 0.05, bpm = [126, 112, 138, 96][style] || 120, sp = 60 / bpm, tune = [[0, 0, 3, 0, 5, 3, 0, 7], [0, 7, 5, 7, 3, 5, 0, 3], [0, 3, 7, 10, 7, 3, 0, 5], [0, 4, 7, 4, 9, 7, 4, 0]][style] || [0];
+    const out = A.createGain(); out.gain.value = 0.16; out.connect(A.destination); out.gain.setValueAtTime(0.16, t0 + secs - 0.3); out.gain.linearRampToValueAtTime(0, t0 + secs);
+    for (let i = 0; i * sp < secs; i++) { const t = t0 + i * sp, o = A.createOscillator(), g = A.createGain(); o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.12); g.gain.setValueAtTime(1, t); g.gain.exponentialRampToValueAtTime(0.01, t + 0.16); o.connect(g); g.connect(out); o.start(t); o.stop(t + 0.18);
+      for (let h = 0; h < 2; h++) { const tb = t + h * sp / 2, b = A.createOscillator(), bg = A.createGain(); b.type = style === 3 ? 'triangle' : 'sawtooth'; b.frequency.value = 82.4 * Math.pow(2, tune[(i * 2 + h) % tune.length] / 12); bg.gain.setValueAtTime(0.5, tb); bg.gain.exponentialRampToValueAtTime(0.01, tb + sp * 0.45); b.connect(bg); bg.connect(out); b.start(tb); b.stop(tb + sp * 0.5); }
+      const hh = A.createOscillator(), hg = A.createGain(); hh.type = 'square'; hh.frequency.value = 6200; hg.gain.setValueAtTime(0.12, t + sp / 2); hg.gain.exponentialRampToValueAtTime(0.01, t + sp / 2 + 0.04); hh.connect(hg); hg.connect(out); hh.start(t + sp / 2); hh.stop(t + sp / 2 + 0.05); } } catch { /* no sound: carry on */ } }
+
+// ---------- mutations: every 10 people bitten, one ordinary zombie turns into something worse. They act by themselves ----------
+const sph = new THREE.SphereGeometry(0.5, 10, 8), cone = new THREE.ConeGeometry(0.5, 1, 8), bxg = new THREE.BoxGeometry(1, 1, 1), mutMat = {};
+const mm = (color, glow) => mutMat[color + (glow ? 'g' : '')] || (mutMat[color + (glow ? 'g' : '')] = new THREE.MeshLambertMaterial({ color, emissive: glow ? color : 0, emissiveIntensity: glow ? 0.7 : 0 }));
+// parts: [shape, colour, glows, size x y z, place x y z] on the body, in the character's own units (it stands about 2.5 tall)
+const MUT = {
+  spitter: { name: 'THE SPITTER', icon: '🤮', parts: [[sph, 0x7dff3a, 1, 0.6, 0.55, 0.6, 0, 1.72, 0.3]] },
+  exploder: { name: 'THE EXPLODER', icon: '💥', parts: [[sph, 0xff8a2a, 1, 1.6, 1.4, 1.6, 0, 1.25, 0.1]] },
+  giant: { name: 'THE GIANT', icon: '💪', s: 0.52, hp: 10, pow: 6, parts: [[bxg, 0x3a2a2a, 0, 0.5, 0.35, 0.6, -0.62, 1.78, 0], [bxg, 0x3a2a2a, 0, 0.5, 0.35, 0.6, 0.62, 1.78, 0]] },
+  screamer: { name: 'THE SCREAMER', icon: '😱', parts: [[sph, 0x200000, 0, 0.45, 0.55, 0.3, 0, 2.05, 0.3], [cone, 0xff3a6a, 1, 0.9, 0.5, 0.9, 0, 2.8, 0]] },
+  crawler: { name: 'THE CRAWLER', icon: '🦎', parts: [[cone, 0xb04aff, 1, 0.25, 0.7, 0.25, 0, 1.7, -0.35], [cone, 0xb04aff, 1, 0.25, 0.7, 0.25, 0, 1.25, -0.35]] },
+  charger: { name: 'THE CHARGER', icon: '🐏', pow: 2, hp: 5, s: 0.31, parts: [[cone, 0xbfc4cc, 0, 0.8, 0.7, 0.8, 0, 2.65, 0.05], [bxg, 0x8a8f99, 0, 0.55, 0.4, 0.7, -0.62, 1.72, 0], [bxg, 0x8a8f99, 0, 0.55, 0.4, 0.7, 0.62, 1.72, 0]] },
+  stinker: { name: 'THE STINKER', icon: '💨', parts: [[sph, 0x9a8a2a, 0, 1.2, 0.7, 1.2, 0, 1.0, -0.2]] },
+  shocker: { name: 'THE SHOCKER', icon: '⚡', parts: [[cone, 0x4ae8ff, 1, 0.2, 0.7, 0.2, -0.22, 2.8, 0], [cone, 0x4ae8ff, 1, 0.2, 0.95, 0.2, 0, 2.9, 0], [cone, 0x4ae8ff, 1, 0.2, 0.7, 0.2, 0.22, 2.8, 0]] },
+  party: { name: 'THE PARTY ZOMBIE', icon: '🪩', parts: [[cone, 0xff4ad8, 1, 0.5, 0.85, 0.5, 0, 2.9, 0], [sph, 0xffe24a, 1, 0.22, 0.22, 0.22, 0, 3.38, 0]] },
+  reanimator: { name: 'THE REANIMATOR', icon: '🧪', parts: [[sph, 0xc04aff, 1, 0.42, 0.42, 0.42, 0, 3.15, 0]] },
+  lobber: { name: 'THE LOBBER', icon: '🪨', parts: [[sph, 0x8a8a8a, 0, 0.65, 0.65, 0.65, 0.78, 1.2, 0.1]] },
+  sticky: { name: 'THE STICKY ZOMBIE', icon: '🟢', parts: [[sph, 0xb6ff3a, 1, 0.95, 1.05, 0.6, 0, 1.4, -0.35], [sph, 0xb6ff3a, 1, 0.42, 0.5, 0.42, 0.3, 0.9, -0.3]] },
+};
+const MUT_KEYS = Object.keys(MUT), graves = []; let revived = 0, mutsGot = 0;
+function dress(Z, key) { const M = MUT[key], u = Z.g.userData; Z.mut = key; Z.baseS = M.s || 0.28; Z.hp = M.hp || 3; Z.pow = M.pow || 1; Z.mcd = rnd(1, 2.5); Z.sub = 0; Z.mparts = [];
+  for (const [geo, color, glow, sx, sy, sz, x, y, z] of M.parts) { const m = new THREE.Mesh(geo, mm(color, glow)); m.scale.set(sx, sy, sz); m.position.set(x, y, z); u.body.add(m); Z.mparts.push(m); } }
+function mutate() { const pool = horde.filter((Z) => !Z.mut && Z !== leader && Z.mode === 'go'); if (!pool.length) return; const Z = pool[(Math.random() * pool.length) | 0], have = new Set(horde.map((q) => q.mut)), fresh = MUT_KEYS.filter((k) => !have.has(k)), key = (fresh.length ? fresh : MUT_KEYS)[(Math.random() * (fresh.length || MUT_KEYS.length)) | 0];
+  dress(Z, key); Z.actT = 0.9; Z.actPose = 'twitch'; const p = Z.g.position; fx.shock(V3(p.x, 0.1, p.z), 1.6, 0xc04aff, 0.6); fx.sparks(V3(p.x, 0.5, p.z), 16, { speed: 4, up: 4, life: 0.6 }); say('power'); popup(V3(p.x, 0.4, p.z), MUT[key].icon + ' ' + MUT[key].name + '!', '#e0a6ff'); status(MUT[key].icon + ' MUTATION: ' + MUT[key].name, 2.6); mutsGot++; stats.muts = mutsGot; }
+function mutTick(Z, dt, p, n) { const k = Z.mut; Z.mcd -= dt; Z.sub -= dt;
+  if (k === 'stinker' && Z.sub <= 0) { Z.sub = 0.5; fx.puff('smoke', V3(p.x, 0.3, p.z), 0.35); civsIn(p.x, p.z, 1.1, (c) => { if (!c.userData.cop && Math.random() < 0.35) infect(c); }); }
+  if (k === 'charger' && Z.dashT > 0 && Z.sub <= 0) { Z.sub = 0.15; for (const o of cars) if (!o.done && hypot(o.g.position.x - p.x, o.g.position.z - p.z) < 0.9) o.att += 10; const f = groundFoe(p, 0.9); if (f) f.hit(); fx.dust({ x: p.x, y: 0, z: p.z }, 0.4, 0, 0); }
+  if (k === 'giant' && Z.sub <= 0) { Z.sub = 1.1; const f = groundFoe(p, 1.3); if (f) { f.hit(); popup(p, '💪 WHAM!', '#ffd24a'); } }
+  if (Z.mcd > 0 || haltT > 0) return; Z.mcd = 1;
+  if (k === 'spitter') { const c = nearCiv(p, 5.5), a = c ? null : airTarget(p, 10), f = c || a ? null : groundFoe(p, 6); if (c) { lob(p, c.position, 0x7dff3a, 0.45, (b) => civsIn(b.x, b.z, 0.55, (q) => infect(q))); Z.mcd = 2.4; } else if (a || f) { const tg = a || f; lob(p, tg.pos, 0x7dff3a, 0.6, () => { tg.hit(); }, 1.4, 0.4); Z.mcd = 2.8; } if (c || a || f) { Z.actT = 0.3; Z.actPose = 'puke'; say('splat'); } }
+  else if (k === 'exploder') { let cnt = 0; civsIn(p.x, p.z, 2.6, () => cnt++); const c = nearCiv(p, 6); if (cnt >= 3 && c && hypot(c.position.x - p.x, c.position.z - p.z) < 1.3) { fx.explode(V3(p.x, 0.5, p.z), 1.4); zone('gas', p.x, p.z, 2.4, 2.2, { color: 0xffa040 }); civsIn(p.x, p.z, 2.5, (q) => infect(q)); const f = groundFoe(p, 2.4); if (f) f.hit(); jolt(0.5); say('boom'); popup(p, '💥 KABLOOEY!', '#ffb04a'); killZombie(Z, true); } else if (cnt >= 3 && c) { Z.go = { x: c.position.x, z: c.position.z }; Z.dashT = 0.6; Z.mcd = 0.3; } }
+  else if (k === 'giant') { const a = airTarget(p, 9); if (a) { lob(V3(p.x, 0.8, p.z), a.pos, 0x8a8a8a, 0.7, () => { a.hit(); }, 3, 0.6); Z.mcd = 4; popup(p, '🪨', '#ffffff'); } }
+  else if (k === 'screamer') { if (nearCiv(p, 4.4)) { Z.actT = 1.1; Z.actPose = 'scream'; for (let i = 0; i < 3; i++) after(i * 0.18, () => fx.shock(V3(p.x, 0.3, p.z), 2 + i * 1.3, 0xff3a6a, 0.5)); civsIn(p.x, p.z, 4.4, (c) => { c.userData.stunT = c.userData.cop ? 4 : 3; }); say('scream'); popup(p, '😱 SKREEEE!', '#ff8ab0'); Z.mcd = 9; } }
+  else if (k === 'charger') { const c = nearCiv(p, 7); let o = null; if (!c && n >= NEED.car) for (const q of cars) if (!q.done && hypot(q.g.position.x - p.x, q.g.position.z - p.z) < 6) { o = q; break; } const t = c ? c.position : o ? o.g.position : null; if (t) { Z.go = { x: t.x + (t.x - p.x) * 0.3, z: t.z + (t.z - p.z) * 0.3 }; Z.dashT = 2.2; Z.mcd = 6; say('whoosh'); } }
+  else if (k === 'stinker') { Z.mcd = 12; zone('gas', p.x, p.z, 0.6, 3, { grow: 4, max: 2.9, inf: true }); say('splat'); say('bubble'); popup(p, '💨 PFFFRRRT!', '#c8e86a'); for (const q of horde) if (q !== Z && hypot(q.g.position.x - p.x, q.g.position.z - p.z) < 1.8) { q.actT = 0.9; q.actPose = 'recoil'; } }
+  else if (k === 'shocker') { let hit = 0; civsIn(p.x, p.z, 3.6, (c) => { if (c.userData.cop) { c.userData.stunT = 4; hit++; fx.sparks(V3(c.position.x, 0.5, c.position.z), 8, { speed: 3, up: 3, life: 0.4 }); } }); const f = groundFoe(p, 3.2); if (f) { f.hit(); hit++; } if (hit) { say('zap'); popup(p, '⚡ ZZZAP!', '#8af0ff'); fx.shock(V3(p.x, 0.3, p.z), 3.4, 0x4ae8ff, 0.4); Z.mcd = 5; } }
+  else if (k === 'party') { if (nearCiv(p, 5.5)) { Z.actT = 4; Z.actPose = 'dance'; civsIn(p.x, p.z, 5.5, (c) => lure(c, p.x, p.z, 4)); popup(p, '🪩 PARTY!', '#ff8ae0'); beat(4, 2); Z.mcd = 14; } }
+  else if (k === 'reanimator') { if (graves.length && revived < 8) { const g = graves.pop(); revived++; const R = addZombie(g.x, g.z, 'worker', true); fx.shock(V3(g.x, 0.1, g.z), 1, 0xc04aff, 0.5); popup(V3(g.x, 0, g.z), '🧪 IT LIVES AGAIN!', '#e0a6ff'); say('groan'); void R; Z.mcd = 12; } }
+  else if (k === 'lobber') { let cop = null; civsIn(p.x, p.z, 7, (c) => { if (c.userData.cop && !cop) cop = c; }); const f = cop ? null : groundFoe(p, 7) || airTarget(p, 8); if (cop) { lob(p, cop.position, 0x8a8a8a, 0.6, (b) => civsIn(b.x, b.z, 0.6, (q) => { if (q.userData.cop) infect(q); else q.userData.stunT = 2; }), 2); Z.mcd = 3.2; } else if (f) { lob(p, f.pos, 0x8a8a8a, 0.7, () => { f.hit(); }, 2, 0.8); Z.mcd = 3.2; } }
+  else if (k === 'sticky') { const c = nearCiv(p, 5.5, (q) => q.userData.mode === 'flee'); if (c) { lob(p, c.position, 0xb6ff3a, 0.5, (b) => zone('goo', b.x, b.z, 1.15, 6), 1.6); Z.mcd = 4.5; } } }
+
+// ---------- special abilities: one more with every Z level. Small round buttons, bottom right (keys 1 to 5) ----------
+const ABIL = [{ k: 'bell', icon: '🔔', name: 'DINNER BELL', cd: 18 }, { k: 'puke', icon: '🤮', name: 'PROJECTILE PUKE', cd: 24 }, { k: 'sbd', icon: '💨', name: 'SILENT BUT DEADLY', cd: 34 }, { k: 'rave', icon: '🪩', name: 'ZOMBIE RAVE', cd: 45 }, { k: 'stamp', icon: '🐾', name: 'THE DEAD STAMPEDE', cd: 50 }];
+let topZ = 1, stampT = 0, raveT = 0; const abilBox = document.createElement('div');
+abilBox.style.cssText = 'position:fixed;right:8px;bottom:64px;display:flex;flex-direction:row-reverse;flex-wrap:wrap-reverse;justify-content:flex-start;width:138px;gap:6px;z-index:6;touch-action:none';
+$('ta').appendChild(abilBox); { const lift = () => { abilBox.style.bottom = (innerWidth < 600 ? 116 : 64) + 'px'; }; lift(); addEventListener('resize', lift); }
+for (const [i, A] of ABIL.entries()) { const b = document.createElement('button'); b.style.cssText = 'width:42px;height:42px;border-radius:50%;border:2px solid #7dff3a;background:#12240fdd;color:#fff;font-size:20px;line-height:1;padding:0;display:none;position:relative;box-shadow:0 0 8px #7dff3a66'; b.title = A.name; b.innerHTML = A.icon + '<i style="position:absolute;inset:0;border-radius:50%;background:#000a;color:#fff;font:900 14px sans-serif;display:none;align-items:center;justify-content:center;font-style:normal"></i>'; A.b = b; A.o = b.firstElementChild; A.t = 0;
+  b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); unlockAudio(); doAbility(i); }); abilBox.appendChild(b); }
+function abilHud(dt) { for (const [i, A] of ABIL.entries()) { A.t -= dt; const on = topZ > i, s = on ? '' : 'none'; if (A.b.style.display !== s) { A.b.style.display = s; } if (!on) continue; const c = A.t > 0 ? String(Math.ceil(A.t)) : ''; if (A.o.textContent !== c) { A.o.textContent = c; A.o.style.display = c ? 'flex' : 'none'; } } }
+function doAbility(i) { const A = ABIL[i]; if (state !== 'play' || !A || topZ <= i || A.t > 0 || haltT > 0) return; A.t = A.cd; const lp = leader.g.position, mid = hordeMid.clone(); banner(A.icon + ' ' + A.name + '!'); stats.abil = (stats.abil || 0) + 1;
+  if (A.k === 'bell') { haltT = 1.6; haltPose = 'moan'; for (let j = 0; j < 3; j++) after(j * 0.35, () => { say('groan'); fx.shock(V3(lp.x, 0.2, lp.z), 3 + j * 2.4, 0xffe27a, 0.7); }); civsIn(lp.x, lp.z, 8, (c) => lure(c, lp.x, lp.z, 5.5)); }
+  else if (A.k === 'puke') { haltT = 1.1; haltPose = 'puke'; say('bubble'); after(0.55, () => { say('splat'); let j = 0; for (const Z of horde) { if (j++ > 60) break; const a = rnd(0, 6.28), d = rnd(1.6, 3.8), p = Z.g.position, goo = j % 3 === 0; lob(p, V3(p.x + cos(a) * d, 0, p.z + sin(a) * d), 0x7dff3a, rnd(0.4, 0.7), (b) => { civsIn(b.x, b.z, 0.8, (c) => { if (!c.userData.cop) infect(c); else c.userData.stunT = 2; }); if (goo) zone('goo', b.x, b.z, 0.75, 5, { inf: true }); }, 1.3, 0.9); } }); }
+  else if (A.k === 'sbd') { haltT = 1.5; haltPose = 'rumble'; say('bubble'); after(0.5, () => say('bubble')); after(1.25, () => { zone('gas', mid.x, mid.z, 1, 3.4, { grow: 7, max: 8, inf: true }); zone('gas', mid.x, mid.z, 0.6, 3, { grow: 5, max: 6, color: 0x8a6a2a }); fx.shock(V3(mid.x, 0.2, mid.z), 8, 0x7dff3a, 0.9); jolt(0.8); flashT = 0.25; say('boom'); say('splat'); after(0.2, () => say('splat')); popup(V3(mid.x, 0.5, mid.z), '💨 BRAAAAAP!', '#c8e86a');
+      civsIn(mid.x, mid.z, 8, (c) => { if (c.userData.cop) c.userData.stunT = 5; }); slowFoes(6); for (const Z of horde) { Z.cheerT = rnd(0.8, 1.6); if (Math.random() < 0.3) { Z.actT = 1; Z.actPose = 'recoil'; } } }); }
+  else if (A.k === 'rave') { raveT = 6; haltT = 6; haltPose = 'dance'; beat(6, 0); civsIn(mid.x, mid.z, 9.5, (c) => lure(c, mid.x, mid.z, 6)); after(6, () => { let got = 0; civsIn(mid.x, mid.z, hordeR + 2.6, (c) => { if (!c.userData.cop) { infect(c); got++; } }); flashT = 0.3; say('power'); hemi.color.set(0xcfe8c8); if (got) popup(V3(mid.x, 0.5, mid.z), '🪩 ' + got + ' JOIN THE DANCE!', '#ff8ae0'); for (const Z of horde) Z.cheerT = 1; }); }
+  else if (A.k === 'stamp') { haltT = 1; haltPose = 'crouch'; say('roar'); after(1, () => { stampT = 7; jolt(0.7); say('roar'); say('stomp'); }); } }
+addEventListener('keydown', (e) => { const i = '12345'.indexOf(e.key); if (i >= 0 && !e.repeat) doAbility(i); });
+let slowFoes = () => {}; /* set when the army is wired in: stuns the army for a while */
+
+// ---------- power-ups: pick one up with the leader and the whole horde goes silly for a few seconds ----------
+const POW = [['thrill', '🕺', 'THRILL OF THE DEAD', 8], ['bull', '🐂', 'DEAD BULL', 9], ['headless', '🙃', 'HEADLESS HORDE', 9], ['conga', '💃', 'ZOMBIE CONGA', 10], ['grave', '🪦', 'GRAVE MISTAKE', 1.5], ['big', '💪', 'BIG DEAD ENERGY', 9], ['dwarf', '🧒', 'ATTACK OF THE DEAD DWARFS', 10], ['zep', '🎈', 'DEAD ZEPPELIN', 8], ['double', '👯', 'DOUBLE TROUBLE', 12],
+  ['stroll', '🚶', 'SUNDAY STROLL', 10], ['brains', '🧠', 'BRAINS ON THE BRAIN', 12], ['fm', '📻', 'BRAAAAINS FM', 9], ['bowl', '🎳', 'ZOMBIE BOWLING', 8], ['lava', '🔥', 'THE FLOOR IS LAVA', 8], ['sender', '↩️', 'RETURN TO SENDER', 12], ['circus', '🎪', 'ZOMBIE CIRCUS', 9], ['bouncy', '🏀', 'BOUNCY DEAD', 9], ['karaoke', '🎤', 'ZOMBIE KARAOKE', 9]];
+const picks = [], powers = new Map(), pickTex = {}; let pickT = 10, powFx = 0, nukeT = 0, hordeSlowT = 0;
+function pickSprite(icon) { let t = pickTex[icon]; if (!t) { const c = document.createElement('canvas'); c.width = c.height = 96; const x = c.getContext('2d'); x.fillStyle = '#1a0f2ecc'; x.beginPath(); x.arc(48, 48, 44, 0, 6.2832); x.fill(); x.lineWidth = 6; x.strokeStyle = '#ffe24a'; x.stroke(); x.font = '52px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(icon, 48, 52); t = pickTex[icon] = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; }
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthTest: false })); s.renderOrder = 8; return s; }
+function addPick(key, x, z) { const P = POW.find((q) => q[0] === key) || POW[(Math.random() * POW.length) | 0]; if (x == null) { const lp = leader.g.position; for (let i = 0; i < 40; i++) { const w = roadW(T.roads[(Math.random() * T.roads.length) | 0]), d = hypot(w.x - lp.x, w.z - lp.z); if (d > 5 && d < 17) { x = w.x; z = w.z; break; } } if (x == null) return; }
+  const g = pickSprite(P[1]); g.position.set(x, 0.7, z); g.scale.setScalar(0.9); scene.add(g); picks.push({ g, P, x, z, t: 0 }); }
+/* HEADLESS HORDE: the heads come off and bounce about on their own, then pop back on */
+const heads = [], headGeo = new THREE.SphereGeometry(0.085, 8, 6), eyeGeo = new THREE.SphereGeometry(0.022, 5, 4), headMat = new THREE.MeshLambertMaterial({ color: 0x8fce5a }), eyeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+function headsOn() { headsOff(true); let n = 0; for (const Z of horde) { if (n++ >= 40) break; const m = new THREE.Mesh(headGeo, headMat); for (const sx of [-1, 1]) { const e = new THREE.Mesh(eyeGeo, eyeMat); e.position.set(sx * 0.035, 0.02, 0.075); m.add(e); } m.position.set(Z.g.position.x, 0.55, Z.g.position.z); scene.add(m); heads.push({ m, vx: rnd(-1.2, 1.2), vz: rnd(-1.2, 1.2), vy: rnd(2.2, 3.6), sp: rnd(-9, 9) }); } say('pop'); }
+function headsOff(quiet) { for (const h of heads) { if (!quiet) fx.dust({ x: h.m.position.x, y: h.m.position.y, z: h.m.position.z }, 0.3, 0, 0); scene.remove(h.m); } if (heads.length && !quiet) say('pop'); heads.length = 0; }
+function headsTick(dt) { for (const h of heads) { const p = h.m.position; h.vy -= 9 * dt; p.x += h.vx * dt; p.z += h.vz * dt; p.y += h.vy * dt; h.m.rotation.x += h.sp * dt; h.m.rotation.z += h.sp * 0.6 * dt;
+    if (p.y < 0.09) { p.y = 0.09; h.vy = rnd(2.2, 3.8); h.vx = h.vx * 0.5 + (hordeMid.x - p.x) * 0.35 + rnd(-0.9, 0.9); h.vz = h.vz * 0.5 + (hordeMid.z - p.z) * 0.35 + rnd(-0.9, 0.9); h.sp = rnd(-10, 10); } } }
+function startPower(P) { const [key, icon, name, secs] = P; powers.set(key, secs); banner(icon + ' ' + name + '!'); say('power'); flashT = 0.15; stats.pows = (stats.pows || 0) + 1; const lp = leader.g.position; if (key === 'headless') headsOn();
+  if (key === 'grave') { for (let i = 0; i < 6; i++) after(i * 0.2, () => { const a = rnd(0, 6.28), r = rnd(0.8, 2.4), Z = addZombie(lp.x + cos(a) * r, lp.z + sin(a) * r, OUTFITS[(Math.random() * 8) | 0], true); collide(Z.g.position, 0.14); fx.dust({ x: Z.g.position.x, y: 0, z: Z.g.position.z }, 0.7, 0, 0); say('groan'); }); }
+  if (key === 'thrill') beat(secs, 1); if (key === 'conga') beat(secs, 3); if (key === 'fm') beat(secs, 2); if (key === 'karaoke') beat(secs, 3); if (key === 'stroll') beat(secs, 3); }
+function endPower(key) { if (key === 'headless') headsOff(); if (key === 'zep') { /* they come down with a splat */ jolt(0.5); say('splat'); for (const Z of horde) if (Math.random() < 0.3) fx.dust({ x: Z.g.position.x, y: 0, z: Z.g.position.z }, 0.5, 0, 0); civsIn(hordeMid.x, hordeMid.z, hordeR + 0.6, (c) => { if (!c.userData.cop) infect(c); }); for (const Z of horde) collide(Z.g.position, 0.14); } }
+// what all of it adds up to this frame
+function mods(dt) { const M = MOD; M.speed = 1; M.scale = 1; M.resist = 0; M.sight = 0; M.bite = 0; M.wreck = 1; M.double = false; M.anim = null; M.fly = false; M.conga = false; M.headless = false; M.lure = 0; M.fire = false; M.sender = false; M.bowl = false;
+  for (const [k, t] of powers) { if (t - dt <= 0) { powers.delete(k); endPower(k); continue; } powers.set(k, t - dt);
+    if (k === 'thrill') { M.anim = 'dance'; M.lure = 6; M.speed *= 0.85; } else if (k === 'bull') { M.speed *= 1.8; M.anim = 'twitch'; } else if (k === 'headless') { M.headless = true; M.speed *= 1.15; M.resist = max(M.resist, 0.35); } else if (k === 'conga') { M.conga = true; M.anim = 'dance'; M.bite += 0.25; }
+    else if (k === 'big') { M.scale *= 1.9; M.wreck *= 3; M.bite += 0.2; } else if (k === 'dwarf') { M.scale *= 0.55; M.speed *= 1.45; } else if (k === 'zep') { M.fly = true; M.anim = 'float'; M.speed *= 1.1; } else if (k === 'double') M.double = true; else if (k === 'stroll') { M.speed *= 0.6; M.resist = max(M.resist, 0.85); M.anim = 'stroll'; }
+    else if (k === 'brains') { M.sight += 5; M.speed *= 1.15; } else if (k === 'fm') M.lure = max(M.lure, 9); else if (k === 'bowl') { M.anim = 'roll'; M.speed *= 1.6; M.bite += 0.35; M.bowl = true; } else if (k === 'lava') { M.speed *= 1.5; M.anim = 'panic'; M.fire = true; M.wreck *= 1.5; } else if (k === 'sender') { M.resist = max(M.resist, 0.5); M.sender = true; }
+    else if (k === 'circus') { M.anim = 'wheel'; M.speed *= 1.25; M.bite += 0.2; } else if (k === 'bouncy') { M.anim = 'bounce'; M.bite += 0.3; M.speed *= 1.1; } else if (k === 'karaoke') { M.anim = 'sing'; M.lure = max(M.lure, 6.5); } }
+  if (stampT > 0) { stampT -= dt; M.speed *= 2; M.resist = max(M.resist, 0.6); M.wreck *= 2; M.bowl = true; M.bite += 0.2; }
+  if (nukeT > 0) { nukeT -= dt; M.speed *= 1.4; M.wreck *= 2.5; M.bite += 0.5; M.sight += 2; M.resist = max(M.resist, 0.5); if (nukeT <= 0) banner('THE GLOW FADES'); }
+  if (hordeSlowT > 0) { hordeSlowT -= dt; M.speed *= 0.55; }
+  if (raveT > 0) { raveT -= dt; hemi.color.setHSL((played * 0.9) % 1, 0.85, 0.7); if (raveT <= 0) hemi.color.set(0xcfe8c8); }
+  // the showy side: lures, flames, dust, brain markers
+  if ((powFx -= dt) <= 0 && leader) { powFx = 0.3; const lp = leader.g.position, n = horde.length, pickZ = () => horde[(Math.random() * n) | 0].g.position;
+    if (M.lure) civsIn(lp.x, lp.z, M.lure, (c) => lure(c, lp.x, lp.z, 1)); if (M.fire) for (let i = 0; i < 3; i++) { const p = pickZ(); fx.puff('flame', V3(p.x, 0.12, p.z), 0.3); }
+    if (stampT > 0 || M.bowl) for (let i = 0; i < 2; i++) { const p = pickZ(); fx.dust({ x: p.x, y: 0, z: p.z }, 0.5, 0, 0); } if (M.bowl) for (const o of cars) if (!o.done && hypot(o.g.position.x - hordeMid.x, o.g.position.z - hordeMid.z) < hordeR + 0.5) o.att += 14;
+    if (powers.has('brains')) { let i = 0; civsIn(lp.x, lp.z, 8, (c) => { if (i++ < 5) popup(c.position, '🧠', '#ff9ad0'); }); } if (powers.has('karaoke') && Math.random() < 0.6) popup(pickZ(), ['🎵', '🎶', 'LAAA!'][(Math.random() * 3) | 0], '#ffe27a');
+    if (nukeT > 0) { const p = pickZ(); fx.shock(V3(p.x, 0.06, p.z), 0.5, 0x7dff3a, 0.4); civsIn(hordeMid.x, hordeMid.z, hordeR + 1.5, (c) => { if (!c.userData.cop && Math.random() < 0.25) infect(c); }); } }
+  // pickups: a few on the streets at a time
+  if (state === 'play') { if ((pickT -= dt) <= 0) { pickT = 13; if (picks.length < 3) addPick(); } const lp = leader.g.position;
+    for (let i = picks.length - 1; i >= 0; i--) { const k = picks[i]; k.t += dt; k.g.position.y = 0.7 + sin(k.t * 3) * 0.12; if (hypot(k.x - lp.x, k.z - lp.z) < 0.8) { scene.remove(k.g); picks.splice(i, 1); startPower(k.P); } else if (k.t > 60) { scene.remove(k.g); picks.splice(i, 1); } } } }
+const powerLine = () => { let s = ''; for (const [k, t] of powers) { const P = POW.find((q) => q[0] === k); s += ' · ' + P[1] + Math.ceil(t) + 's'; } if (stampT > 0) s += ' · 🐾' + Math.ceil(stampT) + 's'; if (nukeT > 0) s += ' · ☢️' + Math.ceil(nukeT) + 's'; return s; };
+
+// ---------- townsfolk and police ----------
+const shots = []; { const m = new THREE.LineBasicMaterial({ color: 0xfff2a0 }); for (let i = 0; i < 6; i++) { const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints([V3(), V3()]), m); l.visible = false; l.frustumCulled = false; scene.add(l); shots.push({ l, t: 0 }); } }
+let shotI = 0; function tracer(a, b, ya = 0.42) { const s = shots[shotI++ % shots.length], at = s.l.geometry.attributes.position; at.setXYZ(0, a.x, ya, a.z); at.setXYZ(1, b.x, 0.38, b.z); at.needsUpdate = true; s.l.visible = true; s.t = 0.07; }
+function nearestZombie(p, r) { let best = null, bd = r; for (const Z of horde) { const d = hypot(Z.g.position.x - p.x, Z.g.position.z - p.z); if (d < bd) { bd = d; best = Z; } } return best; }
+function updatePeople(dt) { const zl = zLevel(horde.length), notice = NOTICE[zl - 1];
+  for (let i = people.length - 1; i >= 0; i--) { const p = people[i], u = p.userData, pos = p.position; u.t += dt;
+    if (u.mode === 'down') { const k = min(1, u.t / 0.22); p.rotation.x = -1.45 * k; pos.y = 0.05 * k; if (u.t > 0.25) p.rotation.z = sin(u.t * 46) * 0.16; if (u.t > 1.3) { p.rotation.z = 0; turn(p); } continue; }
+    if (u.stunT > 0) { u.stunT -= dt; animateWalk(p, dt, 0); if (!u.far) { u.head.rotation.z = sin(u.t * 9) * 0.3; } continue; }
+    if (u.lureT > 0) { /* hypnotised: it wanders towards the horde, arms swaying */ u.lureT -= dt; const dx = u.lure.x - pos.x, dz = u.lure.z - pos.z, d = hypot(dx, dz) || 1; if (d > 0.5) { pos.x += dx / d * 1.0 * dt; pos.z += dz / d * 1.0 * dt; collide(pos, 0.15); face(p, dx, dz, dt); } animateWalk(p, dt, d > 0.5 ? 0.6 : 0); if (!u.far) { u.armL.rotation.x = -2.6 + sin(u.t * 6) * 0.5; u.armR.rotation.x = -2.6 - sin(u.t * 6) * 0.5; } u.mode = 'calm'; u.threat = null; continue; }
+    if ((u.scanT -= dt) <= 0) { u.scanT = 0.25; u.threat = nearestZombie(pos, u.cop ? 9 : notice + (u.mode === 'flee' ? 1.5 : 0)); }
+    let vx = 0, vz = 0; const th = u.threat && horde.indexOf(u.threat) >= 0 ? u.threat.g.position : null;
+    if (u.cop && u.riot) { if (th) { const dx = th.x - pos.x, dz = th.z - pos.z, d = hypot(dx, dz) || 1; face(p, dx, dz, dt); if (d > 0.45) { vx = dx / d * 1.15; vz = dz / d * 1.15; } if (d < 0.65 && (u.shootT -= dt) <= 0 && blindT <= 0) { u.shootT = 1.3; say('crunch'); fx.sparks(V3(th.x, 0.4, th.z), 3, { speed: 2, up: 2, life: 0.25 }); if (Math.random() < 0.5) hurtZombie(u.threat, 1); } } }
+    else if (u.cop) { if (th) { const dx = th.x - pos.x, dz = th.z - pos.z, d = hypot(dx, dz) || 1; if (d > 4.2) { vx = dx / d * 1.0; vz = dz / d * 1.0; } else { if (d < 1.7) { vx = -dx / d * 0.9; vz = -dz / d * 0.9; } face(p, dx, dz, dt);
+          if ((u.shootT -= dt) <= 0 && blindT <= 0) { u.shootT = rnd(1.6, 2.5) / max(0.6, RK.foe); tracer(pos, th); say('gun'); if (Math.random() < 0.4) hurtZombie(u.threat, 1); } } } }
+    else if (th) { if (u.mode === 'calm') { u.mode = 'stare'; u.t = 0; u.react = rnd(0.3, 0.9) / (0.6 + zl * 0.4); u.goal = null; if (Math.random() < 0.3) popup(pos, '!', '#ffffff'); }
+      const dx = pos.x - th.x, dz = pos.z - th.z, d = hypot(dx, dz) || 1; if (u.mode === 'stare') { face(p, -dx, -dz, dt); if (u.t > u.react) { u.mode = 'flee'; u.t = 0; if (Math.random() < 0.25) say('scream'); } }
+      else { u.tire += dt; const s = stink || u.tire % 7 > 4.2 ? CIV.tired : CIV.run; vx = dx / d * s; vz = dz / d * s; } }
+    else { if (u.mode !== 'calm' && u.mode !== 'out') { u.mode = 'calm'; u.wait = rnd(0.5, 2); } if (u.mode === 'out') { /* just out of a wrecked building: run from the door */ vx = u.ox; vz = u.oz; if (u.t > 2.2) u.mode = 'calm'; }
+      else if (u.wait > 0) u.wait -= dt; else { if (!u.goal) { const w = roadW(T.roads[(Math.random() * T.roads.length) | 0]); if (hypot(w.x - pos.x, w.z - pos.z) < 12) u.goal = V3(w.x + rnd(-1, 1), 0, w.z + rnd(-1, 1)); }
+        if (u.goal) { const gx = u.goal.x - pos.x, gz = u.goal.z - pos.z, gd = hypot(gx, gz); if (gd < 0.4 || u.t > 20) { u.goal = null; u.wait = rnd(1, 4); u.t = 0; } else { vx = gx / gd * CIV.walk; vz = gz / gd * CIV.walk; } } } }
+    if (u.slowT > 0) { u.slowT -= dt; vx *= 0.4; vz *= 0.4; }
+    pos.x += vx * dt; pos.z += vz * dt; if (collide(pos, 0.15) && u.mode === 'flee') { /* cornered against a wall: run along it */ const s = CIV.run * 0.8 * dt; if (hitN.x) pos.z += (vz >= 0 ? 1 : -1) * s; else pos.x += (vx >= 0 ? 1 : -1) * s; collide(pos, 0.15); }
+    const sp = hypot(vx, vz); u.panic = u.mode === 'flee'; if (sp > 0.05) face(p, vx, vz, dt); animateWalk(p, dt, sp / 1.6); if (u.mode === 'flee' && !u.far) { u.armL.rotation.x = u.armR.rotation.x = -2.8 + sin(u.t * 16) * 0.3; } }
+  for (const s of shots) if (s.t > 0 && (s.t -= dt) <= 0) s.l.visible = false; }
+let copT = 0; const copsAlive = () => people.reduce((a, p) => a + (p.userData.cop ? 1 : 0), 0);
+/* BARRICADES: from Z4 the army blocks streets. Zombies pressed against one smash it down */
+const barrs = []; let barrT = 12;
+function addBarr() { const lp = leader.g.position; for (let k = 0; k < 50; k++) { const c = T.roads[(Math.random() * T.roads.length) | 0], [cx, cy] = c, ex = isRoad(cx + 1, cy) && isRoad(cx - 1, cy), ey = isRoad(cx, cy + 1) && isRoad(cx, cy - 1); if (ex === ey) continue; const w = roadW(c), d0 = hypot(w.x - lp.x, w.z - lp.z); if (d0 < view * 1.05 || d0 > view * 1.05 + 7) continue;
+    const n = roadW(ex ? [cx + 1, cy] : [cx, cy + 1]), cell = hypot(n.x - w.x, n.z - w.z), alongX = abs(n.x - w.x) > abs(n.z - w.z), hw = alongX ? 0.16 : cell * 0.5, hd = alongX ? cell * 0.5 : 0.16, g = new THREE.Group(), len = cell;
+    for (let i = 0; i < 4; i++) { const m = new THREE.Mesh(new THREE.BoxGeometry(len / 4 - 0.02, 0.34, 0.14), new THREE.MeshLambertMaterial({ color: i % 2 ? 0xffffff : 0xff7a1a })); m.position.set(-len / 2 + len / 8 + i * len / 4, 0.3, 0); g.add(m); }
+    for (let i = 0; i < 5; i++) { const m = new THREE.Mesh(new THREE.BoxGeometry(len / 5 - 0.02, 0.13, 0.26), new THREE.MeshLambertMaterial({ color: 0x8a7a55 })); m.position.set(-len / 2 + len / 10 + i * len / 5, 0.065, 0); g.add(m); }
+    g.position.set(w.x, 0, w.z); if (alongX) g.rotation.y = Math.PI / 2; scene.add(g); const far = alongX ? Math.sign(w.x - lp.x || 1) : Math.sign(w.z - lp.z || 1);
+    barrs.push({ g, x: w.x, z: w.z, hw, hd, hp: 26, max: 26, fxT: 0 }); for (const o of [-0.35, 0.35]) addCop(alongX ? w.x + far * 0.5 : w.x + o, alongX ? w.z + o : w.z + far * 0.5); stats.barrs = (stats.barrs || 0) + 1; status('🚧 BARRICADE! PILE ON TO SMASH IT', 2.4); return; } }
+function barrTick(dt) { if (ZLV >= 4 && barrs.length < 3 && (barrT -= dt) <= 0) { barrT = 26; addBarr(); }
+  for (let i = barrs.length - 1; i >= 0; i--) { const b = barrs[i]; let n = 0; for (const Z of horde) { const p = Z.g.position, dx = p.x - b.x, dz = p.z - b.z; if (abs(dx) < b.hw + 0.14 && abs(dz) < b.hd + 0.14 && !(Z.climb > 0.4) && !MOD.fly) { n++; if (b.hw < b.hd) p.x = b.x + (dx < 0 ? -1 : 1) * (b.hw + 0.14); else p.z = b.z + (dz < 0 ? -1 : 1) * (b.hd + 0.14); } }
+    if (n) { b.hp -= n * dt * 1.1 * (MOD.wreck || 1) * (MOD.bowl ? 6 : 1); b.g.rotation.z = sin(played * 30) * 0.05; if ((b.fxT -= dt) <= 0) { b.fxT = 0.3; fx.sparks(V3(b.x, 0.3, b.z), 4, { speed: 3, up: 2, life: 0.3 }); say('crunch'); } } else b.g.rotation.z = 0;
+    if (b.hp <= 0) { fx.dust({ x: b.x, y: 0.2, z: b.z }, 0.9, 0, 0); fx.sparks(V3(b.x, 0.3, b.z), 14, { speed: 5, up: 4, life: 0.5 }); say('boom'); jolt(0.25); award(200, V3(b.x, 0.3, b.z), 'BARRICADE'); scene.remove(b.g); barrs.splice(i, 1); } } }
+function clearBarrs() { for (const b of barrs) scene.remove(b.g); barrs.length = 0; barrT = 12; }
+function police(dt) { if (horde.length < 8 && !stats.copsCame) return; copT -= dt; if (copT > 0 || copsAlive() >= 2 + level) return; copT = 22; const lp = leader.g.position;
+  for (let k = 0; k < 40; k++) { const w = roadW(T.roads[(Math.random() * T.roads.length) | 0]), d = hypot(w.x - lp.x, w.z - lp.z); if (d < view * 1.15 || d > view * 1.15 + 8) continue; addCop(w.x - 0.3, w.z); addCop(w.x + 0.3, w.z); stats.copsCame = (stats.copsCame || 0) + 2; const riot = ZLV >= 3 || level >= 3; if (riot) { addCop(w.x, w.z - 0.4, true); addCop(w.x, w.z + 0.4, true); stats.riot = (stats.riot || 0) + 2; } status(riot ? '🛡️ RIOT POLICE! SHIELDS TAKE 3 BITES' : '🚓 POLICE! THEY SHOOT: BITE THEM', 2.4); say('neenaw'); return; } }
+function updateCars(dt) { const lp = leader.g.position;
+  for (let i = cars.length - 1; i >= 0; i--) { const o = cars[i], g = o.g, att = o.att; o.att = 0;
+    if (att > 0) { o.zhp -= att * dt * (1 + horde.length / 50); g.rotation.z = sin(played * 19) * min(0.2, 0.05 * att); g.position.y = abs(sin(played * 19)) * 0.04; if ((o.fxT = (o.fxT || 0) - dt) <= 0) { o.fxT = 0.3; fx.sparks(V3(g.position.x, 0.4, g.position.z), 4, { speed: 3, up: 2, life: 0.3 }); say('crunch'); }
+      if (o.zhp <= 0) { wreckCar(o); cars.splice(i, 1); } if (att >= 2) continue; } else { g.rotation.z *= 0.8; g.position.y = 0; }
+    if (o.stickT > 0) { o.stickT -= dt; continue; }
+    const dx = g.position.x - lp.x, dz = g.position.z - lp.z, d = hypot(dx, dz) || 1, scared = d < 3 + sqrt(horde.length) * 0.5;
+    /* only a car getting away from the horde leaves the road: over the pavement, through the park, anywhere but here. Then it finds the nearest street again */
+    if (scared || o.off) { let tx, tz, s; if (scared) { o.off = true; o.back = null; tx = dx / d; tz = dz / d; s = 3.5 * (att ? 0.3 : 1); }
+      else { if (!o.back) { let bd = 1e9; for (const c of T.roads) { const w = roadW(c), q = hypot(w.x - g.position.x, w.z - g.position.z); if (q < bd) { bd = q; o.back = c; } } } const w = roadW(o.back), q = hypot(w.x - g.position.x, w.z - g.position.z); if (q < 0.2) { o.at = o.back.slice(); o.to = o.back.slice(); o.k = 1; o.prev = null; o.off = false; continue; } tx = (w.x - g.position.x) / q; tz = (w.z - g.position.z) / q; s = 2.4; }
+      g.position.x += tx * s * dt; g.position.z += tz * s * dt; if (collide(g.position, 0.4)) { const sd = (o.sd = o.sd || (Math.random() < 0.5 ? 1 : -1)); if (hitN.x) g.position.z += (abs(tz) > 0.3 ? Math.sign(tz) : sd) * s * dt; else g.position.x += (abs(tx) > 0.3 ? Math.sign(tx) : sd) * s * dt; collide(g.position, 0.4); }
+      let dr = atan2(tx, tz) - g.rotation.y; dr = atan2(sin(dr), cos(dr)); g.rotation.y += dr * min(1, dt * 6); continue; }
+    o.k += dt * 2.3 * (att ? 0.35 : 1) / CELL; if (o.k >= 1) { o.prev = o.at; o.at = o.to; const opts = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([x, y]) => [o.at[0] + x, o.at[1] + y]).filter(([x, y]) => isRoad(x, y) && !(o.prev && x === o.prev[0] && y === o.prev[1]));
+      o.to = (opts.length ? opts[(Math.random() * opts.length) | 0] : o.prev || o.at).slice(); o.k = 0; }
+    const a = roadW(o.at), b = roadW(o.to); g.position.x = a.x + (b.x - a.x) * o.k; g.position.z = a.z + (b.z - a.z) * o.k; if (a.x !== b.x || a.z !== b.z) { let dr = atan2(b.x - a.x, b.z - a.z) - g.rotation.y; dr = atan2(sin(dr), cos(dr)); g.rotation.y += dr * min(1, dt * 8); } }
+  for (const w of wrecks) if (w.t < 0.6) { w.t += dt; const k = min(1, w.t / 0.6), g = w.g; /* flipped on its roof, squashed flat, or spun and dumped on its side */ if (w.v === 0) { g.rotation.z = k * PI; g.position.y = sin(k * PI) * 1.1 + k * 0.5; } else if (w.v === 1) { g.scale.y = 0.8 * (1 - 0.7 * k); g.scale.x = g.scale.z = 0.8 * (1 + 0.25 * k); g.rotation.z = 0; g.position.y = 0; } else { g.rotation.y += dt * 14 * (1 - k); g.rotation.z = k * PI / 2; g.position.y = sin(k * PI) * 0.8 + k * 0.3; } } }
+function wreckCar(o) { o.done = true; wrecks.push({ g: o.g, t: 0, v: (Math.random() * 3) | 0 }); const at = o.g.position.clone(); fx.puff('smoke', V3(at.x, 0.5, at.z), 0.9); fx.sparks(V3(at.x, 0.5, at.z), 14, { speed: 5, up: 4, life: 0.5 }); jolt(0.25); say('crunch', true); award(KIND.car.pts, at, 'CAR FLIPPED!'); stats.cars = (stats.cars || 0) + 1; spill(o, at, KIND.car.out); for (const Z of horde) if (Z.car === o) Z.car = null; }
+
+// ---------- wrecking: the horde has to be big enough, and it takes zombies at the walls, pounding ----------
+let siege = null, needT = -9, focusT = 0;
+// who was inside: they pour out of the walls and run for it
+function spill(s, at, range) { const n = min(PEOPLE_MAX - people.length, range[0] + ((Math.random() * (range[1] - range[0] + 1)) | 0)); for (let i = 0; i < n; i++) after(i * 0.09, () => { const u0 = Math.random(); if (s.w) edgePoint(s, u0, 0.25, tmp); else tmp.set(at.x + rnd(-0.5, 0.5), 0, at.z + rnd(-0.5, 0.5));
+    const c = addPerson(tmp.x, tmp.z), dx = tmp.x - at.x, dz = tmp.z - at.z, d = hypot(dx, dz) || 1; collide(c.position, 0.15); Object.assign(c.userData, { mode: 'out', t: 0, ox: dx / d * CIV.run, oz: dz / d * CIV.run, wait: 0 }); }); if (n > 2) say('scream'); stats.poured = (stats.poured || 0) + max(0, n); }
+function crumble(x) { if (x.done) return; T.free(x.obj); x.done = true; bDone++; dropObstacle(x.pos); if (x.b.userData.edges) x.b.userData.edges.visible = false; const ex = x.obj === x.b ? (x.b.userData.extras || []).filter((m) => m.parent) : [];
+  if (x.base) for (const [m, b] of x.base) m.position.copy(b); twisters.tear(x.obj, x.pos, new THREE.Box3().setFromObject(x.obj).getSize(V3()), null, [], ex, { collapse: true, from: V3(leader.g.position.x, 0, leader.g.position.z), power: 1 });
+  fx.puff('smoke', V3(x.pos.x, 0.8, x.pos.z), 1.2 + x.h * 0.15); for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.28 + Math.random(); fx.dust({ x: x.pos.x + cos(a) * 1.1, y: 0, z: x.pos.z + sin(a) * 1.1 }, 0.8 + x.h * 0.12, cos(a) * 2, sin(a) * 2); }
+  jolt(min(0.5, 0.15 + x.h * 0.05)); say('crunch', x.h > 4); if (x.h > 4) say('boom'); award(KIND[x.kind].pts, x.pos, KIND[x.kind].name + ' DOWN!'); stats[x.kind] = (stats[x.kind] || 0) + 1; for (const Z of horde) if (hypot(Z.g.position.x - x.cx, Z.g.position.z - x.cz) < 3) Z.cheerT = rnd(0.6, 1.3); /* a cheer, arms in the air */ spill(x, V3(x.cx, 0, x.cz), KIND[x.kind].out); }
+function wreckPoi(s) { const k = s.poi, P = s.P, c = P.center; P.done = true; s.done = true; if (P.mark) { scene.remove(P.mark); P.mark = null; } const g = new THREE.Group(); g.position.copy(c); scene.add(g);
+  for (const hz of P.hz) { T.live(hz); for (const part of hz.parts || []) if (part.parent) g.attach(part); dropObstacle(hz.pos); }
+  twisters.tear(g, c, new THREE.Box3().setFromObject(g).getSize(V3()), null, [], [], { collapse: true, now: true, from: V3(leader.g.position.x, 0, leader.g.position.z), power: 1.5 });
+  award(POI[k].pts, c, POI[k].name); say('wave'); say('boom'); fx.explode(V3(c.x, 1, c.z), 2.2); flashT = 0.3; jolt(1); stats.pois = (stats.pois || 0) + 1; banner(POI[k].icon + ' ' + POI[k].name + ' OVERRUN!');
+  spill(s, V3(s.cx, 0, s.cz), KIND.poi.out); poiEffect(k, s); if (P.chip) { P.chip.classList.remove('ready'); P.chip.classList.add('done', 'boom'); } if (P.arrow) P.arrow.style.display = 'none'; }
+function updateSiege(dt) { const lp = leader.g.position, n = horde.length;
+  // what the leader is standing at: the horde swarms it if it is big enough
+  if ((focusT -= dt) <= 0) { focusT = 0.2; if (siege && (siege.done || boxDist(siege, lp.x, lp.z) > 5.5 || n < siege.need)) siege = null;
+    let near = null, nd = 1.1; for (const s of solids) { if (s.done) continue; const d = s.poi ? min(boxDist(s, lp.x, lp.z), hypot(s.P.center.x - lp.x, s.P.center.z - lp.z) - s.P.reach - 0.4) : boxDist(s, lp.x, lp.z); if (d < nd) { nd = d; near = s; } }
+    if (near && near !== siege) { if (n >= near.need) { siege = near; if (near.obj && !near.freed) { near.freed = true; T.free(near.obj); near.base = [near.obj, ...(near.obj === near.b ? (near.b.userData.extras || []).filter((m) => m.parent) : [])].map((m) => [m, m.position.clone()]); } } else if (played - needT > 1.8) { needT = played; popup(V3(near.cx, min(1.6, near.h * 0.5), near.cz), 'NEEDS ' + near.need + ' 🧟 (YOU HAVE ' + n + ')', '#ff9a8a'); say('ping', 2); } } }
+  for (const s of solids) { if (s.done || !s.att) { s.attN = 0; if (s.base && !s.done && s.shook) { s.shook = false; for (const [m, b] of s.base) m.position.copy(b); } s.att = 0; continue; } const att = s.att, attN = s.attN || 1; s.att = 0; s.attN = 0; s.zhp -= att * dt * (1 + n / 80) * (s.armor || 1);
+    const f = 1 - max(0, s.zhp) / s.maxHp; if (s.base) { const k = 0.015 + 0.04 * f, jx = rnd(-k, k), jz = rnd(-k, k); s.shook = true; for (const [m, b] of s.base) m.position.set(b.x + jx, b.y, b.z + jz); }
+    if ((s.fxT = (s.fxT || 0) - dt) <= 0) { s.fxT = 0.28; edgePoint(s, Math.random(), 0.1, tmp); fx.dust({ x: tmp.x, y: 0.2, z: tmp.z }, 0.5, rnd(-1, 1), rnd(-1, 1)); fx.sparks(V3(tmp.x, rnd(0.3, 0.9), tmp.z), 4, { speed: 3, up: 2, life: 0.35 }); if (Math.random() < 0.5) say('crunch'); jolt(0.06); }
+    if (s === siege) status((s.poi ? POI[s.poi].icon + ' ' + POI[s.poi].name : s.boss ? '👹 ' + s.def.name : '🏚 ' + KIND[s.kind].name) + ' ' + round(f * 100) + '% · ' + attN + ' 🧟 POUNDING');
+    /* a few run out early as the walls go */ if (s.zhp > 0 && f > (s.step + 1) / 3) { s.step++; spill(s, V3(s.cx, 0, s.cz), [1, 1]); }
+    if (s.zhp <= 0) { if (s.boss) bossDown(s); else if (s.poi) wreckPoi(s); else crumble(s); } } }
+
+// ---------- the forces that fight the horde: Beam 'Em Up!'s army, Blob Unleashed!'s special units, Zombie Air Raid's bomber and gunship ----------
+// The army was built to shoot at one saucer; here it aims at one zombie at a time (a different one every two seconds, so it
+// thins the horde instead of hunting the leader), and whatever lands kills the zombies round the spot.
+let RK = { time: 1, foe: 1, hurt: 1, coins: 1, tag: '' }, armyOn = false, armyT0 = 0, foesOn = false, blindT = 0, radarDown = false, radioDown = false, stink = false, aimZ = null, aimT = 0, touchT = 0, tankT = -9;
+const aim = { pos: V3(0, 0.4, 0), vel: V3(), r: 0.6, get alive() { return state === 'play'; } };
+function hitHorde(p, r, maxKill, dmg = 2) { let k = 0; for (const Z of horde.slice()) { if (k >= maxKill) break; const q = Z.g.position; if (hypot(q.x - p.x, q.z - p.z) < r) { hurtZombie(Z, dmg); k++; } } return k; }
+function blastTown(c, r) { let n = 0; for (const x of blds) if (!x.done && hypot(x.pos.x - c.x, x.pos.z - c.z) < r + 0.9) { crumble(x); n++; } hitHorde(c, r, 99, 9); return n; }
+const sfxSafe = new Proxy(gs, { get: (t, k) => t[k] || (() => {}) });
+const army = createArmy({ foeK: () => RK.foe, bossDown: () => {}, gunPow: () => 1, scene, fx, twisters, toScreen, edgeArrow, popup, banner, award, jolt, coach: () => false, coachSeen: () => true, inView: (p, y) => toScreen(p, y).on, flash: (v) => { flashT = max(flashT, v); },
+  hurt: (d, k, p) => { hitHorde(p || aim.pos, min(2, 0.45 + d * 0.1), max(1, round(d * RK.hurt / 3))); }, groundHit: (p) => { hitHorde(p, 0.45, 1); }, blast: (c, r) => blastTown(c, r), collide: (c) => collide(c.position, 0.15), status, after, free: (o) => { if (T) T.free(o); },
+  stat: (k) => { stats[k] = (stats[k] || 0) + 1; }, poiCenters: () => poiOrder.filter((k) => !pois[k].done).map((k) => pois[k].center), miniDown: () => {}, shove: () => {}, pullR: 3, get beamOn() { return false; },
+  get ship() { return aim; }, get town() { return T; }, get level() { return level; }, get played() { return played - armyT0; }, get blind() { return blindT; }, get radarDown() { return radarDown; }, get radioDown() { return radioDown; } });
+const fake = { G: { air: 0, c: hordeMid, stage: 0, v: V3() }, R: 1 }; /* the blob's units fight "a blob": here, the middle of the horde */
+const foes = createFoes({ scene, fx, blob: fake, banner, popup, award, after, collide, ate: () => {}, sfx: sfxSafe, foeK: () => RK.foe * (0.1 + 0.08 * level), played: () => played, bossBar: () => {}, absorb: () => false, people: () => people, takePerson: () => {}, poiBoxes: () => [],
+  hurt: (d, k, at) => { hitHorde(at || hordeMid, 0.9, max(1, round(d * RK.hurt / 2))); }, burn: () => { hitHorde(hordeMid, hordeR, 2); }, slow: (t) => { if (hordeSlowT <= 0) status('🧴 FOAMED! THE HORDE IS SLOWED', 2); hordeSlowT = max(hordeSlowT, min(4, t)); }, shake: () => {},
+  freeze: (t) => { haltT = max(haltT, min(2, t)); haltPose = 'recoil'; status('🧊 FROZEN!', 2); }, knock: (nx, nz) => { for (const Z of horde) { Z.g.position.x += nx * 0.6; Z.g.position.z += nz * 0.6; } } });
+function armyTick(dt) { const n = horde.length; if (blindT > 0) blindT -= dt;
+  if (!armyOn && topZ >= 3 && played > 30) { armyOn = true; armyT0 = played; army.spawnTown(); banner('🪖 THE ARMY IS HERE!\nSWARM THE SOLDIERS'); say('alarm'); airT = 22; }
+  if (!foesOn && topZ >= 4) { foesOn = true; foes.reset(7, T.lim); }
+  if (armyOn) { if ((aimT -= dt) <= 0 || horde.indexOf(aimZ) < 0) { aimT = 2; aimZ = horde[(Math.random() * n) | 0]; } if (aimZ) { const q = aimZ.g.position; aim.vel.set((q.x - aim.pos.x) / max(dt, 1e-3), 0, (q.z - aim.pos.z) / max(dt, 1e-3)).clampLength(0, 4); aim.pos.set(q.x, 0.4, q.z); } army.update(dt); airTick(dt); }
+  if (foesOn) { fake.R = hordeR * 0.6; fake.G.stage = ZLV - 1; foes.update(dt); for (let i = foes.units.length - 1; i >= 0; i--) if (foes.units[i].k === 'rival') { scene.remove(foes.units[i].o); foes.units.splice(i, 1); } }
+  // zombies that reach a soldier bite him and he joins; tanks and missile trucks need 40 zombies and take a while to tear open
+  if ((touchT -= dt) <= 0 && (armyOn || foesOn) && n) { touchT = 0.2; for (let i = 0; i < min(10, n); i++) { const Z = horde[(Math.random() * horde.length) | 0]; if (!Z) break; const q = Z.g.position, tg = armyOn ? army.nearest(q, 0.6, true) : null;
+      if (tg) { if (tg.kind === 'soldier') { const ax = tg.pos.x, az = tg.pos.z; tg.hit(); if (horde.length < CAP) { addZombie(ax, az, 'vest', true); recruits++; stats.infected = (stats.infected || 0) + 1; stats.soldiers = (stats.soldiers || 0) + 1; if (recruits % 10 === 0) after(0.7, mutate); popup(V3(ax, 0, az), '+1 🧟 SOLDIER!', '#7dff3a'); } }
+        else if (horde.length >= 40) { Z.cheerT = 0.3; fx.sparks(V3(tg.pos.x, 0.5, tg.pos.z), 5, { speed: 3, up: 3, life: 0.3 }); if (Math.random() < 0.07 * MOD.wreck) { const at = V3(tg.pos.x, 0, tg.pos.z); tg.hit(); stats.tanks = (stats.tanks || 0) + 1; popup(at, tg.kind === 'tank' ? 'TANK TORN OPEN!' : 'TRUCK TORN OPEN!', '#ffd24a'); jolt(0.4); } }
+        else if (played - tankT > 2) { tankT = played; popup(V3(tg.pos.x, 0.3, tg.pos.z), 'NEEDS 40 🧟', '#ff9a8a'); } }
+      if (foesOn) foes.touch(q, 0.3); } } }
+// ---------- Zombie Air Raid's bomber and gunship, on the other side this time ----------
+// BOMBER: a red lane shows where it will come; then it flies the lane dropping a stick of bombs. Get the horde out of the lane.
+// GUNSHIP: circles the horde and rakes it. Spitters, Giants and Lobbers shoot at both by themselves.
+const air = { bomber: null, heli: null }; let airT = 30, airN = 0, boomT = 0; const laneMat = new THREE.MeshBasicMaterial({ color: 0xff2a2a, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide });
+function startBomber() { const lp = leader.g.position; let dx = leader.vx || 0, dz = leader.vz || 0; if (hypot(dx, dz) < 0.2) { const a = rnd(0, 6.28); dx = cos(a); dz = sin(a); } const d = hypot(dx, dz); dx /= d; dz /= d;
+  const lane = new THREE.Group(), strip = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 22), laneMat); strip.rotation.x = -PI / 2; strip.position.y = 0.07; lane.add(strip); lane.position.set(hordeMid.x + dx, 0, hordeMid.z + dz); lane.rotation.y = atan2(dx, dz); scene.add(lane);
+  const g = makeBomber(); g.visible = false; scene.add(g); air.bomber = { g, lane, cx: lane.position.x, cz: lane.position.z, dx, dz, s: -22, warn: 3, hp: 2, drop: 0 }; status('✈ BOMBER COMING! GET OUT OF THE RED LANE', 3); say('alarm'); stats.bombers = (stats.bombers || 0) + 1; }
+function startHeli() { const g = makeHeli(), a = rnd(0, 6.28); g.position.set(hordeMid.x + cos(a) * 16, 3, hordeMid.z + sin(a) * 16); scene.add(g); air.heli = { g, a, t: 0, hp: 3, fire: 1.5 }; status('🚁 GUNSHIP! SPITTERS AND GIANTS CAN BRING IT DOWN', 3); stats.helis = (stats.helis || 0) + 1; }
+function hitAir(a) { if (a.dead) return; a.hp--; const p = a.g.position; fx.sparks(V3(p.x, p.y, p.z), 10, { speed: 4, up: 2, life: 0.4 }); if (a.hp > 0) return; a.dead = true; fx.explode(V3(p.x, p.y, p.z), 1.6); jolt(0.6); say('boom'); award(800, V3(p.x, 0.5, p.z), 'SHOT DOWN!'); stats.air = (stats.air || 0) + 1; for (const Z of horde) Z.cheerT = rnd(0.5, 1.2); }
+function airGone(k) { const a = air[k]; if (!a) return; scene.remove(a.g); if (a.lane) scene.remove(a.lane); air[k] = null; }
+function airTick(dt) { boomT -= dt; if (!radarDown && (airT -= dt) <= 0 && !air.bomber && !air.heli) { airT = max(18, 36 - level * 2) / max(0.6, RK.foe); if (airN++ % 2 === 0) startBomber(); else startHeli(); }
+  const b = air.bomber; if (b) { if (b.dead) { b.g.position.y -= dt * 3; b.g.rotation.z += dt * 2; if (b.g.position.y < 0.2) { fx.explode(b.g.position.clone(), 1.4); airGone('bomber'); } }
+    else if (b.warn > 0) { b.warn -= dt; laneMat.opacity = 0.22 + abs(sin(played * 9)) * 0.25; if (b.warn <= 0) { b.g.visible = true; say('whoosh'); } }
+    else { b.s += 10 * dt; const x = b.cx + b.dx * b.s, z = b.cz + b.dz * b.s; b.g.position.set(x, 3, z); b.g.rotation.y = atan2(b.dx, b.dz); if (abs(b.s) < 10 && (b.drop -= dt) <= 0) { b.drop = 0.1; lob(V3(x, 2.4, z), V3(x, 0, z), 0x2a2a2a, 0.42, (q) => { fx.explode(V3(q.x, 0.3, q.z), 0.8); hitHorde(q, 1.2, 99, 9); if (boomT <= 0) { boomT = 0.2; say('boom'); jolt(0.3); } }, 1.8, 0); }
+      if (b.s > 10 && b.lane.visible) b.lane.visible = false; if (b.s > 24) airGone('bomber'); } }
+  const h = air.heli; if (h) { h.t += dt; const p = h.g.position; if (h.dead) { p.y -= dt * 2.5; h.g.rotation.y += dt * 9; if (p.y < 0.3) { fx.explode(p.clone(), 1.4); airGone('heli'); } }
+    else { const leave = h.t > 14; h.a += dt * 0.45; const r = leave ? 30 : 3.8, tx = hordeMid.x + cos(h.a) * r, tz = hordeMid.z + sin(h.a) * r; p.x += (tx - p.x) * min(1, dt * (leave ? 0.5 : 1.4)); p.z += (tz - p.z) * min(1, dt * (leave ? 0.5 : 1.4)); p.y = 2.7 + sin(h.t * 2) * 0.15; h.g.rotation.y = atan2(hordeMid.x - p.x, hordeMid.z - p.z);
+      if (!leave && blindT <= 0 && (h.fire -= dt) <= 0 && horde.length) { h.fire = 0.34; const Z = horde[(Math.random() * horde.length) | 0], q = Z.g.position; if (hypot(q.x - p.x, q.z - p.z) < 7) { tracer(p, q, p.y); if (Math.random() < 0.5 * RK.hurt) hurtZombie(Z, 1); if (boomT <= 0) { boomT = 0.12; say('gun'); } } }
+      if (leave && hypot(p.x - hordeMid.x, p.z - hordeMid.z) > 22) airGone('heli'); } } }
+airTarget = (p, r) => { for (const a of [air.heli, air.bomber]) if (a && !a.dead && a.g.visible && hypot(a.g.position.x - p.x, a.g.position.z - p.z) < r) return { pos: a.g.position, hit: () => hitAir(a) }; if (!armyOn) return null; const tg = army.nearest(p, r, false); return tg && (tg.kind === 'gunship' || tg.kind === 'jet') ? tg : null; };
+groundFoe = (p, r) => { if (boss && !boss.done && hypot(boss.cx - p.x, boss.cz - p.z) < r + 0.5) return { pos: boss.g.position, hit: () => { boss.zhp -= 4; } }; let tg = armyOn ? army.nearest(p, r, true) : null; if (tg && tg.kind !== 'soldier' && horde.length < 40) tg = null; if (!tg && foesOn) tg = foes.nearest(p, r); return tg; };
+slowFoes = (t) => { blindT = max(blindT, t); };
+function clearArmy() { clearBarrs(); army.clear(); foes.clear(); airGone('bomber'); airGone('heli'); for (const b of blasts) b.remove(); blasts.length = 0; if (boss) { scene.remove(boss.g); boss = null; } bossBar(null); armyOn = foesOn = false; blindT = 0; radarDown = radioDown = stink = false; airT = 30; airN = 0; bossCame = false; }
+
+// ---------- what each big target does when it falls, and the NUKULAR HORDE ----------
+const blasts = [];
+function poiEffect(k, s) { const c = s.P.center, ring = (n, fn) => { for (let i = 0; i < n; i++) { const a = rnd(0, 6.28), r = rnd(1.5, 4); fn(c.x + cos(a) * r, c.z + sin(a) * r, i); } };
+  if (k === 'police') { banner('🚓 JAILBREAK! FRESH MEAT!'); ring(12, (x, z) => { const p = addPerson(x, z, 'worker', { outfit: { shirt: 0xff7a1a, pants: 0xff7a1a, tie: null } }); collide(p.position, 0.15); }); copT = 45; }
+  else if (k === 'cemetery') { banner('🪦 THE DEAD RISE AND JOIN YOU!'); ring(8, (x, z, i) => after(i * 0.15, () => { if (horde.length < CAP) { const Z = addZombie(x, z, OUTFITS[i % 8], true); collide(Z.g.position, 0.14); fx.dust({ x, y: 0, z }, 0.6, 0, 0); say('groan'); } })); }
+  else if (k === 'fair') { banner("🎡 THE FAIR'S OVER! DINNER IS SERVED!"); spill(s, V3(s.cx, 0, s.cz), [14, 14]); }
+  else if (k === 'power') { banner("⚡ BLACKOUT! THEY CAN'T SEE YOU"); blindT = 22; hemi.intensity *= 0.6; sun.intensity *= 0.6; for (const p of people) if (p.userData.cop) p.userData.stunT = 8; }
+  else if (k === 'water') { banner('💧 FLOOD! EVERYONE IS SWEPT OFF THEIR FEET'); civsIn(c.x, c.z, 12, (p) => { p.userData.stunT = 6; }); }
+  else if (k === 'weather') { radarDown = true; banner('📡 RADAR DOWN! NO MORE AIRCRAFT'); }
+  else if (k === 'radio') { radioDown = true; copT = 1e9; banner('📻 OFF THE AIR! NO MORE POLICE'); }
+  else if (k === 'firestation') { banner('🚒 NO FIRE CREWS! THE TOWN BURNS'); blds.filter((x) => !x.done).map((x) => [hypot(x.pos.x - c.x, x.pos.z - c.z), x]).filter((e) => e[0] < 9).sort((a, b) => a[0] - b[0]).slice(0, 5).forEach(([, x], i) => { fx.ignite(V3(x.pos.x, min(x.h, 2.5), x.pos.z), 0.9 + min(1.2, x.h * 0.15), 7 + i); after(5 + i, () => crumble(x)); }); }
+  else if (k === 'sewage') { banner('💩 STINK BOMB! NOBODY CAN RUN'); stink = true; }
+  else if (k === 'nuclear') goNuke(c); }
+// the nuclear plant: a green mushroom cloud. The zombies are safe in it; the town is not. Everyone it reaches joins the horde, glowing
+function goNuke(c) { const at = V3(c.x, 0, c.z); let done = 0; banner('☢️ MELTDOWN!\nNUKULAR HORDE!'); flashT = 1.2; nukeT = 20; say('boom'); after(0.3, () => say('boom')); stats.nuke = 1;
+  blasts.push(nukeBlast(scene, at, 13, { kind: 'nuke', secs: 1.8, green: true, onRadius: (r) => { if (r - done < 1.2) return; done = r; for (const x of blds) if (!x.done && hypot(x.pos.x - at.x, x.pos.z - at.z) < r) crumble(x); civsIn(at.x, at.z, r, (p) => infect(p)); if (armyOn) army.hitArea(at, r, { quiet: true }); } })); }
+
+// ---------- mini bosses (one a town) and the last town's boss. Each is something the horde has to surround and pound ----------
+let boss = null, bossCame = false;
+const BOSS = [{ k: 'sheriff', name: 'SHERIFF BOOMSTICK', hint: 'Walk up to him and swarm!', hp: 70, at: 45 }, { k: 'disinfector', name: 'THE DISINFECTOR', hint: 'Foam stops bites. Swarm it!', hp: 130, at: 50 }, { k: 'burner', name: 'THE BRAIN BURNER', hint: 'Dodge the fire. Flank it!', hp: 170, at: 50 },
+  { k: 'hero', name: 'THE LAST ACTION HERO', hint: 'He dives away. Corner him!', hp: 190, at: 50 }, { k: 'cure', name: 'THE CURE', hint: 'It cures zombies. Swarm it!', hp: 230, at: 55 }, { k: 'apu', name: 'APOCALYPSE PREVENTION UNIT', hint: 'Surround it. Keep biting!', hp: 520, at: 70 }];
+const TAUNTS = ['EAT LEAD, DEADHEADS!', 'NOT TODAY, STINKY!', 'I DO MY OWN STUNTS!', 'COME GET SOME BRAINS!', 'TOO SLOW, ROTTERS!'];
+/* the era changes how a boss looks: hover pads and neon in the Future, horses and wagons in the Wild West */
+function bossModel(k) { const g = bossModel0(k), human = k === 'sheriff' || k === 'hero', s = k === 'hero' ? 0.52 : 0.44, add = (c, sx, sy, sz, x, y, z) => { const m = new THREE.Mesh(bxg, mm(c, 1)); m.scale.set(sx, sy, sz); m.position.set(x, y, z); g.add(m); };
+  if (isFuture()) { if (human) { add(0x3af0ff, 0.2, 0.05, 0.05, 0, 2.2 * s, 0.12); add(0xff4fd8, 0.06, 0.3, 0.06, 0.22, 1.5 * s, -0.1); } else { const sz = g.userData.size; hoverize(g, 0x3af0ff, 0.25); for (const sx of [-1, 1]) add(0x3af0ff, 0.05, 0.06, sz[1] * 0.85, sx * (sz[0] * 0.5 + 0.03), 0.8, 0); g.userData.size = sz; } }
+  else if (isPast() && k === 'hero') { add(0x5a3a1a, 0.5, 0.03, 0.5, 0, 2.5 * s, 0); add(0x5a3a1a, 0.26, 0.14, 0.26, 0, 2.57 * s, 0); }
+  return g; }
+function bossModel0(k) { const g = new THREE.Group(), box = (c, sx, sy, sz, x, y, z, glow, geo) => { const m = new THREE.Mesh(geo || bxg, mm(c, glow)); m.scale.set(sx, sy, sz); m.position.set(x, y, z); g.add(m); return m; };
+  if (k === 'sheriff' || k === 'hero') { const ch = makeCharacter('worker', { skin: { outfit: k === 'sheriff' ? { shirt: 0x8a6a3a, pants: 0x4a3a2a, tie: 0xffd24a, cap: 0x5a3a1a } : { shirt: 0x1e1e1e, pants: 0x3a4a2a, tie: null } } }), s = k === 'hero' ? 0.52 : 0.44; ch.scale.setScalar(s); g.add(ch); g.userData.ch = ch;
+    if (k === 'sheriff') { box(0x5a3a1a, 0.5, 0.03, 0.5, 0, 2.62 * s, 0); box(0xffd24a, 0.07, 0.07, 0.03, 0.08, 1.5 * s, 0.14, 1); box(0x222222, 0.05, 0.05, 0.55, 0.2, 1.4 * s, 0.3); }
+    else { box(0xe02a2a, 0.36, 0.05, 0.36, 0, 2.42 * s, 0); box(0xd9a878, 0.2, 0.2, 0.22, -0.33, 1.72 * s, 0); box(0xd9a878, 0.2, 0.2, 0.22, 0.33, 1.72 * s, 0); box(0x222222, 0.06, 0.06, 0.6, 0.3, 1.35 * s, 0.32); box(0x222222, 0.06, 0.06, 0.6, -0.3, 1.35 * s, 0.32); }
+    g.userData.size = [0.5, 0.5, 1.2]; return g; }
+  const sc = k === 'apu' ? 2.4 : 1.6, paint = k === 'disinfector' ? 0xf2f2f2 : k === 'burner' ? 0x4a5a2a : k === 'cure' ? 0xe8f4ff : 0x3a3f4a, past = isPast(), car = past ? buildWagon(new THREE.Group(), k === 'apu' ? 'truck' : 'van', paint) : makeCar(paint); if (!past) mergeParts(car); car.scale.setScalar(sc); g.add(car);
+  if (k === 'disinfector') { box(0x8ad8ff, 0.9, 0.7, 1.3, 0, 1.45, -0.3); box(0x2a6ad8, 0.16, 0.16, 0.7, -0.4, 1.2, 1.2); box(0x2a6ad8, 0.16, 0.16, 0.7, 0.4, 1.2, 1.2); box(0xffe24a, 0.95, 0.12, 0.2, 0, 1.85, 0.3, 1); }
+  else if (k === 'burner') { box(0xc22a2a, 0.5, 0.5, 1.1, -0.35, 1.4, -0.4, 0, cylG); box(0xc22a2a, 0.5, 0.5, 1.1, 0.35, 1.4, -0.4, 0, cylG); box(0x222222, 0.18, 0.18, 1.3, 0, 1.3, 1.1); box(0xff7a1a, 0.3, 0.3, 0.3, 0, 1.3, 1.85, 1, sph); }
+  else if (k === 'cure') { box(0xffffff, 1.0, 0.8, 1.4, 0, 1.5, -0.3); box(0x2ad84a, 0.6, 0.16, 0.05, 0, 1.6, 0.42, 1); box(0x2ad84a, 0.16, 0.6, 0.05, 0, 1.6, 0.42, 1); box(0xc8d8e8, 0.7, 0.1, 0.7, 0, 2.2, -0.4, 0, cylG); box(0x2ad84a, 0.18, 0.5, 0.18, 0, 2.5, -0.4, 1); }
+  else { /* the machine: armour plates, a turning gun turret, two arms, a red eye, an aerial */ box(0x2a2f3a, 2.3, 0.9, 3.6, 0, 1.6, 0); box(0x4a5262, 2.5, 0.3, 3.8, 0, 1.05, 0); const tur = new THREE.Group(); tur.position.set(0, 2.3, 0); g.add(tur); const add = (c, sx, sy, sz, x, y, z, glow, geo) => { const m = new THREE.Mesh(geo || bxg, mm(c, glow)); m.scale.set(sx, sy, sz); m.position.set(x, y, z); tur.add(m); };
+    add(0x5a6272, 1.3, 0.6, 1.3, 0, 0, 0, 0, cylG); add(0x1a1a1a, 0.2, 0.2, 1.6, -0.3, 0.05, 0.9); add(0x1a1a1a, 0.2, 0.2, 1.6, 0.3, 0.05, 0.9); add(0xff2a2a, 0.3, 0.3, 0.3, 0, 0.1, 0.66, 1, sph); g.userData.tur = tur;
+    g.userData.arms = [box(0x6a7282, 0.3, 0.3, 1.6, -1.5, 1.5, 0.9), box(0x6a7282, 0.3, 0.3, 1.6, 1.5, 1.5, 0.9)]; box(0xffe24a, 0.06, 1.2, 0.06, 0.8, 2.8, -1.2, 1); box(0x8ad8ff, 0.5, 0.5, 0.9, 0, 2.2, -1.2); }
+  g.userData.size = k === 'apu' ? [2.6, 4, 2.6] : [1.4, 2.6, 1.5]; return g; }
+const cylG = new THREE.CylinderGeometry(0.5, 0.5, 1, 12);
+function spawnBoss(lv = level) { if (boss) return; const def = BOSS[lv - 1], lp = leader.g.position; let at = null; for (let i = 0; i < 60 && !at; i++) { const w = roadW(T.roads[(Math.random() * T.roads.length) | 0]), d = hypot(w.x - lp.x, w.z - lp.z); if (d > 8 && d < 15) at = w; } if (!at) return;
+  const g = bossModel(def.k), [w, d, h] = g.userData.size; g.position.set(at.x, 0, at.z); scene.add(g); const hp = def.hp * (0.7 + 0.3 * RK.foe);
+  boss = { boss: true, kind: 'boss', def, g, cx: at.x, cz: at.z, w, d, h, need: 0, zhp: hp, maxHp: hp, att: 0, attN: 0, step: 99, done: false, t: 0, cd: 2, cd2: 6, cd3: 9, a: rnd(0, 6.28), dive: 0, tx: at.x, tz: at.z, smoke: 0 }; solids.push(boss); bossCame = true;
+  if (def.k === 'apu') { boss.parts = []; boss.armor = 0.3; for (const [ox, oz] of [[-1.35, 0.5], [1.35, 0.5], [0, -2.0]]) { const m = new THREE.Mesh(sph, mm(0xff2a2a, 1)); m.scale.setScalar(0.55); m.position.set(ox, 1.25, oz); g.add(m); boss.parts.push({ m, hp: 9 }); } }
+  banner('👹 ' + def.name + '!\n' + def.hint); say('alarm'); jolt(0.4); }
+function uncure(Z) { const i = horde.indexOf(Z); if (i < 0 || Z === leader || Z.mut) return false; horde.splice(i, 1); setPrey(Z, null); scene.remove(Z.g); const c = addPerson(Z.g.position.x, Z.g.position.z); c.userData.mode = 'flee'; c.userData.t = 0; popup(c.position, '💊 CURED!', '#ffffff'); stats.cured = (stats.cured || 0) + 1; return true; }
+function bossDown(b) { b.done = true; const p = b.g.position.clone(), big = b.def.k === 'apu'; if (siege === b) siege = null; bossBar(null); banner('💥 ' + b.def.name + ' IS DOWN!'); award(round(b.def.hp * 40), p, b.def.name); stats.boss = 1; flashT = 0.4;
+  for (let i = 0; i < (big ? 10 : 4); i++) after(i * 0.22, () => { fx.explode(V3(p.x + rnd(-1, 1) * (big ? 1.6 : 0.6), rnd(0.3, big ? 2.4 : 1), p.z + rnd(-1, 1) * (big ? 1.6 : 0.6)), big ? 1.6 : 1); say('boom'); jolt(big ? 0.8 : 0.4); });
+  after(big ? 2.2 : 0.9, () => { scene.remove(b.g); const i = solids.indexOf(b); if (i >= 0) solids.splice(i, 1); if (boss === b) boss = null; fx.puff('smoke', V3(p.x, 0.8, p.z), big ? 3 : 1.5); for (const Z of horde) Z.cheerT = rnd(0.8, 1.8); mutate(); }); }
+function bossTick(dt) { if (!bossCame && played > BOSS[level - 1].at && horde.length) spawnBoss(); const b = boss; if (!b || b.done) return; b.t += dt; b.cd -= dt; b.cd2 -= dt; b.cd3 -= dt; const g = b.g, p = g.position, k = b.def.k, n = horde.length, f = 1 - max(0, b.zhp) / b.maxHp;
+  if (b.parts && b.parts.length) { /* the red cores: zombies beside one break it; with all three gone the armour is off */
+    for (let i = b.parts.length - 1; i >= 0; i--) { const q = b.parts[i]; q.m.getWorldPosition(tmp); let c = 0; for (const Z of horde) if (hypot(Z.g.position.x - tmp.x, Z.g.position.z - tmp.z) < 1.0 && ++c >= 8) break; q.m.scale.setScalar(0.55 + sin(played * 8 + i) * 0.06 + (c ? 0.08 : 0)); if (c) { q.hp -= c * dt * 0.45; if (Math.random() < dt * 6) fx.sparks(V3(tmp.x, tmp.y, tmp.z), 3, { speed: 3, up: 2, life: 0.3 }); }
+      if (q.hp <= 0) { fx.explode(V3(tmp.x, tmp.y, tmp.z), 1.1); say('boom'); jolt(0.4); popup(V3(tmp.x, tmp.y + 0.4, tmp.z), b.parts.length > 1 ? '💥 CORE SMASHED! ' + (b.parts.length - 1) + ' LEFT' : '💥 ARMOUR OFF! SWARM IT!', '#ffd24a'); g.remove(q.m); b.parts.splice(i, 1); b.zhp -= b.maxHp * 0.08; stats.cores = (stats.cores || 0) + 1; if (!b.parts.length) b.armor = 1; } } }
+  bossBar(b.def.name, max(0, b.zhp / b.maxHp), -1, b.parts && b.parts.length ? 'Smash the red cores: ' + b.parts.length + ' left' : b.def.hint); const mx = hordeMid.x, mz = hordeMid.z, dx = mx - p.x, dz = mz - p.z, d = hypot(dx, dz) || 1, mobbed = b.att > 0;
+  let spd = 0, tx = mx, tz = mz, keep = 3; const pickZ = (r) => { for (let i = 0; i < 6; i++) { const Z = horde[(Math.random() * n) | 0]; if (Z && hypot(Z.g.position.x - p.x, Z.g.position.z - p.z) < r) return Z; } return null; };
+  if (k === 'sheriff') { const panic = n > 25; keep = panic ? 99 : 2.6; spd = panic ? 2.1 : 1.1; if (panic && b.cd2 <= 0) { b.cd2 = 2.5; popup(V3(p.x, 0.8, p.z), ['AAAAH!', 'TOO MANY!', 'MOMMY!'][(Math.random() * 3) | 0], '#ffffff'); }
+    if (b.cd <= 0) { const Z = nearestZombie(p, 3.6); if (Z) { b.cd = 2.3; const q = Z.g.position, ax = (q.x - p.x), az = (q.z - p.z), al = hypot(ax, az) || 1; face(g, ax, az, 1); let kills = 0; for (const O of horde.slice()) { const ox = O.g.position.x - p.x, oz = O.g.position.z - p.z, ol = hypot(ox, oz) || 1; if (ol < 3.4 && (ox * ax + oz * az) / (ol * al) > 0.8) { if (kills < 2) { hurtZombie(O, 2); kills++; } else { O.g.position.x += ox / ol * 1.2; O.g.position.z += oz / ol * 1.2; collide(O.g.position, 0.14); O.tripT = 0.9; } } }
+        fx.sparks(V3(p.x + ax / al * 0.5, 0.6, p.z + az / al * 0.5), 14, { speed: 6, up: 2, life: 0.3 }); say('gun'); say('boom'); popup(V3(p.x, 0.8, p.z), 'BOOM!', '#ffd24a'); jolt(0.25); } } }
+  else if (k === 'disinfector') { b.a += dt * 0.7; tx = mx + cos(b.a) * 2.2; tz = mz + sin(b.a) * 2.2; keep = 0; spd = mobbed ? 0.8 : 2.3; if (b.cd <= 0) { b.cd = 2.8; zone('goo', p.x, p.z, 2.1, 4, { color: 0xf4fbff, foam: true }); say('whoosh'); popup(V3(p.x, 0.8, p.z), '🧴 FOAM!', '#e8f8ff'); } }
+  else if (k === 'burner') { keep = 4; spd = mobbed ? 0.6 : 1.5; if (b.cd <= 0 && d < 7) { b.cd = 3.2; const fx2 = p.x + dx / d * 3, fz = p.z + dz / d * 3; zone('fire', fx2, fz, 1.5, 5, { hurt: 0.2 }); for (let i = 0; i < 5; i++) fx.puff('flame', V3(p.x + dx / d * (0.8 + i * 0.5), 0.5, p.z + dz / d * (0.8 + i * 0.5)), 0.6); say('whoosh'); } }
+  else if (k === 'hero') { keep = 4.5; spd = 1.4; if (b.cd2 <= 0) { b.cd2 = 4; const a = rnd(0, 6.28); b.tx = mx + cos(a) * 5; b.tz = mz + sin(a) * 5; b.dive = 0.45; popup(V3(p.x, 0.9, p.z), TAUNTS[(Math.random() * TAUNTS.length) | 0], '#ffe27a'); } if (b.dive > 0) { b.dive -= dt; tx = b.tx; tz = b.tz; keep = 0; spd = 7; g.userData.ch.rotation.x = 1.2; } else g.userData.ch.rotation.x = 0;
+    if (b.cd <= 0 && b.dive <= 0) { b.cd = 0.5; const Z = pickZ(5.5); if (Z) { tracer(p, Z.g.position); say('gun'); if (Math.random() < 0.6) hurtZombie(Z, 1); } } }
+  else if (k === 'cure') { keep = 5; spd = mobbed ? 0.7 : 1.7; if (b.cd <= 0 && d < 9) { b.cd = 5; lob(V3(p.x, 1.6, p.z), V3(mx, 0, mz), 0xffffff, 0.9, (q) => { fx.shock(V3(q.x, 0.1, q.z), 1.6, 0xffffff, 0.5); let c = 0; const cap = max(2, min(5, round(horde.length * 0.12))); for (const Z of horde.slice()) { if (c >= cap) break; if (hypot(Z.g.position.x - q.x, Z.g.position.z - q.z) < 1.5 && uncure(Z)) c++; } }, 2.4, 1.6); say('pop'); } }
+  else { keep = 3.4; spd = mobbed ? 0.3 : 1.0; if (g.userData.tur) g.userData.tur.rotation.y += dt * 2.2; for (const [i, a] of g.userData.arms.entries()) a.rotation.x = sin(b.t * 3 + i * PI) * 0.5;
+    if (b.cd <= 0 && f < 0.85) { b.cd = 0.45 + f * 0.4; const Z = pickZ(6); if (Z) { tracer(V3(p.x, 0, p.z), Z.g.position, 2.3); if (Math.random() < 0.55) hurtZombie(Z, 1); if (boomT <= 0) { boomT = 0.15; say('gun'); } } } else if (b.cd <= 0) { b.cd = 0.4; const Z = pickZ(6); if (Z) { tracer(V3(p.x, 0, p.z), Z.g.position, 2.3); if (Math.random() < 0.6) hurtZombie(Z, 1); } }
+    if (b.cd2 <= 0) { b.cd2 = 9; fx.shock(V3(p.x, 0.3, p.z), 5.5, 0x8ad8ff, 0.7); say('static'); jolt(0.4); popup(V3(p.x, 1.5, p.z), '📢 SONIC PULSE!', '#8ad8ff'); for (const Z of horde) { const ox = Z.g.position.x - p.x, oz = Z.g.position.z - p.z, ol = hypot(ox, oz) || 1; if (ol < 5.5) { Z.g.position.x += ox / ol * 1.4; Z.g.position.z += oz / ol * 1.4; collide(Z.g.position, 0.14); Z.slowT = 2; Z.tripT = 0.9; } } }
+    if (b.cd3 <= 0) { b.cd3 = 12; zone('goo', mx, mz, 2.3, 4.5, { color: 0xf4fbff, foam: true }); if (!radioDown && copsAlive() < 6) { addCop(p.x + 1.8, p.z); addCop(p.x - 1.8, p.z); } if (foesOn) { foes.spawn('drone', p.x, p.z + 2); foes.spawn('drone', p.x, p.z - 2); } popup(V3(p.x, 1.5, p.z), 'REINFORCEMENTS!', '#ff9a8a'); } }
+  { const gx = tx - p.x, gz = tz - p.z, gd = hypot(gx, gz) || 1; let vx = 0, vz = 0; if (d > keep + 0.4 || keep === 0) { vx = gx / gd * spd; vz = gz / gd * spd; } else if (d < keep - 0.4) { vx = -dx / d * spd; vz = -dz / d * spd; } p.x += vx * dt; p.z += vz * dt; collide(p, k === 'apu' ? 1.2 : 0.4); if (hypot(vx, vz) > 0.1 && b.dive <= 0) face(g, vx, vz, dt * 0.5); if (g.userData.ch) animateWalk(g.userData.ch, dt, hypot(vx, vz) / 1.6); }
+  b.cx = p.x; b.cz = p.z; if (mobbed) { g.rotation.z = sin(b.t * 20) * 0.03; } else g.rotation.z = 0;
+  if (f > 0.33 && (b.smoke -= dt) <= 0) { b.smoke = f > 0.66 ? 0.25 : 0.6; fx.puff(f > 0.66 ? 'flame' : 'smoke', V3(p.x + rnd(-0.5, 0.5), b.h * 0.7, p.z + rnd(-0.5, 0.5)), 0.6); } }
+
+// ---------- big targets: chips in the HUD, a badge over each, arrows at the screen edge ----------
+const mapEl = $('taMap'), mapCtx = mapEl.getContext('2d'), poiMarks = []; let mapBase = null, mapT = 0;
+const poiGoal = () => max(1, Math.ceil(poiOrder.length * 0.6)), poisDone = () => poiOrder.filter((k) => pois[k].done).length;
+function setupPoiHud() { poiOrder = Object.keys(pois).sort((a, b) => POI[a].pts - POI[b].pts);
+  $('taPois').style.setProperty('--n', poiOrder.length); $('taPois').innerHTML = poiOrder.map((k) => '<span class="poiChip" id="poi_' + k + '"><em>' + POI[k].icon + '</em><b>' + NEED.poi + '</b><i></i></span>').join('');
+  for (const el of document.querySelectorAll('.poiArrow')) el.remove(); for (const g of poiMarks) { scene.remove(g); disposeTree(g); } poiMarks.length = 0;
+  for (const k of poiOrder) { const P = pois[k], a = document.createElement('div'); a.className = 'poiArrow'; a.innerHTML = '<i>➤</i><em>' + POI[k].icon + '</em>'; document.body.appendChild(a); P.arrow = a; P.chip = $('poi_' + k); P.chip.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (state === 'play' && !P.done) { moveTo = V3(P.center.x, 0, P.center.z); banner('➤ ' + POI[k].icon + ' ' + POI[k].name + (horde.length < NEED.poi ? '\nNEEDS ' + NEED.poi + ' ZOMBIES' : '')); } });
+    const g = new THREE.Group(); g.position.set(P.center.x, 0, P.center.z); const c = document.createElement('canvas'); c.width = 128; c.height = 160; const x = c.getContext('2d'); x.fillStyle = '#12240f'; x.beginPath(); x.arc(64, 64, 55, 0, 6.2832); x.fill(); x.lineWidth = 10; x.strokeStyle = '#7dff3a'; x.stroke(); x.font = '62px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(POI[k].icon, 64, 70); x.font = 'bold 30px sans-serif'; x.fillStyle = '#ffd24a'; x.fillText(NEED.poi + ' 🧟', 64, 143);
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; const badge = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true })); badge.renderOrder = 9; g.add(badge); g.userData = { badge }; scene.add(g); P.mark = g; poiMarks.push(g); }
+  const c = document.createElement('canvas'); c.width = T.cols * 4; c.height = T.rows * 4; const g = c.getContext('2d'); g.fillStyle = '#1e3320'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#8fae8a'; for (let y = 0; y < T.rows; y++) for (let x = 0; x < T.cols; x++) if (!T.maze[y][x]) g.fillRect(x * 4, y * 4, 4, 4); mapBase = c; mapT = 0; }
+const right = V3(), upv = V3(); const mapScale = (px) => (px / 2) / (hypot(T.cols, T.rows) * CELL / 2);
+function drawMini() { const dpr = min(2, devicePixelRatio || 1), S = round(mapEl.clientWidth * dpr) || 1; if (mapEl.width !== S) mapEl.width = mapEl.height = S;
+  const g = mapCtx, k = mapScale(S), P2 = (x, z) => [S / 2 + k * (right.x * x + right.z * z), S / 2 - k * (upv.x * x + upv.z * z)];
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, S, S); g.save(); g.beginPath(); g.arc(S / 2, S / 2, S / 2 - 1, 0, 6.2832); g.clip();
+  g.setTransform(k * right.x, -k * upv.x, k * right.z, -k * upv.z, S / 2, S / 2); if (mapBase) g.drawImage(mapBase, -T.cols * CELL / 2, -T.rows * CELL / 2, T.cols * CELL, T.rows * CELL);
+  g.setTransform(1, 0, 0, 1, 0, 0); const ds = 1.6 * dpr; for (const p of people) { const [x, y] = P2(p.position.x, p.position.z); g.fillStyle = p.userData.cop ? '#ff4a3a' : '#f0e6c8'; g.fillRect(x - ds / 2, y - ds / 2, ds, ds); } g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (const kk of poiOrder) { const P = pois[kk], [x, y] = P2(P.center.x, P.center.z); if (P.done) { g.font = 'bold ' + (13 * dpr) + 'px sans-serif'; g.fillStyle = '#7dff3a'; g.fillText('✓', x, y); } else { g.fillStyle = '#7dff3a55'; g.beginPath(); g.arc(x, y, 9 * dpr, 0, 6.2832); g.fill(); g.font = (13 * dpr) + 'px sans-serif'; g.fillText(POI[kk].icon, x, y); } }
+  g.fillStyle = '#7dff3a'; for (const Z of horde) { const [x, y] = P2(Z.g.position.x, Z.g.position.z); g.fillRect(x - ds / 2, y - ds / 2, ds, ds); }
+  if (armyOn) { g.fillStyle = '#ff7a3a'; for (const q of army.soldiers) { const [x, y] = P2(q.position.x, q.position.z); g.fillRect(x - ds / 2, y - ds / 2, ds, ds); } army.eachDot((p, kind) => { const [x, y] = P2(p.x, p.z); g.fillStyle = kind === 'jet' || kind === 'gunship' ? '#9fe8ff' : '#ff4a3a'; const q = 3 * dpr; g.fillRect(x - q / 2, y - q / 2, q, q); }); }
+  for (const a of [air.bomber, air.heli]) if (a) { const [x, y] = P2(a.g.position.x, a.g.position.z); g.font = 'bold ' + (11 * dpr) + 'px sans-serif'; g.fillText(a === air.heli ? '🚁' : '✈', x, y); } if (boss && !boss.done) { const [x, y] = P2(boss.cx, boss.cz); g.font = (12 * dpr) + 'px sans-serif'; g.fillText('👹', x, y); }
+  g.fillStyle = '#ffe24a'; for (const k of picks) { const [x, y] = P2(k.x, k.z); g.beginPath(); g.arc(x, y, 2.6 * dpr, 0, 6.2832); g.fill(); } g.fillStyle = '#7dff3a';
+  if (leader) { const [x, y] = P2(leader.g.position.x, leader.g.position.z); g.strokeStyle = '#ffffff'; g.lineWidth = 2 * dpr; g.beginPath(); g.arc(x, y, 4 * dpr, 0, 6.2832); g.fill(); g.stroke(); } g.restore(); }
+mapEl.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); if (state !== 'play') return; const r = mapEl.getBoundingClientRect(), k = mapScale(r.width), a = (e.clientX - r.left - r.width / 2) / k, b = -(e.clientY - r.top - r.height / 2) / k; moveTo = V3(right.x * a + upv.x * b, 0, right.z * a + upv.z * b); });
+
+// ---------- touch, mouse and keys: drag to steer the leader, tap a spot to walk there ----------
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), ground = new THREE.Plane(V3(0, 1, 0), 0);
+const toGround = (x, y) => { ndc.set(x / innerWidth * 2 - 1, -y / innerHeight * 2 + 1); ray.setFromCamera(ndc, cam); const p = V3(); return ray.ray.intersectPlane(ground, p) ? p : null; };
+let press = null, move = null, moveTo = null, goStuck = 0; const stick = $('taStick'), knob = $('taKnob'), keys = new Set();
+let zoom = 1; try { zoom = +localStorage.getItem('hh_zoom') || 1; } catch { zoom = 1; } const setZoom = (z) => { zoom = max(0.7, min(1.9, z)); try { localStorage.setItem('hh_zoom', String(zoom)); } catch { /* ignore */ } };
+$('taZoomIn').addEventListener('click', () => setZoom(zoom * 0.85)); $('taZoomOut').addEventListener('click', () => setZoom(zoom * 1.18));
+canvas.addEventListener('pointerdown', (e) => { unlockAudio(); if (state !== 'play' || press) return; press = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false }; try { canvas.setPointerCapture(e.pointerId); } catch { /* ignore */ } });
+canvas.addEventListener('pointermove', (e) => { if (!press || e.pointerId !== press.id) return; const dx = e.clientX - press.x, dy = e.clientY - press.y, d = hypot(dx, dy); if (d > 12) press.moved = true;
+  if (press.moved) { const a = toGround(press.x, press.y), b = toGround(e.clientX, e.clientY); if (a && b) { const wx = b.x - a.x, wz = b.z - a.z, wd = hypot(wx, wz) || 1; move = { x: wx / wd, y: wz / wd }; moveTo = null; }
+    stick.style.display = 'block'; stick.style.left = press.x + 'px'; stick.style.top = press.y + 'px'; const k = min(1, d / 55); knob.style.transform = 'translate(-50%, -50%) translate(' + (dx / (d || 1) * 36 * k) + 'px,' + (dy / (d || 1) * 36 * k) + 'px)'; } });
+function endPress(e) { if (!press || e.pointerId !== press.id) return; if (state === 'play' && !press.moved) { const p = toGround(e.clientX, e.clientY); if (p) moveTo = V3(p.x, 0, p.z); } move = null; press = null; stick.style.display = 'none'; }
+canvas.addEventListener('pointerup', endPress); canvas.addEventListener('pointercancel', endPress);
+const KEYS = { KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
+addEventListener('keydown', (e) => { if (KEYS[e.code]) { keys.add(e.code); e.preventDefault(); } else if (e.key === 'Escape' || e.key === 'p') togglePause(); else if (e.key === '+' || e.key === '=') setZoom(zoom * 0.85); else if (e.key === '-' || e.key === '_') setZoom(zoom * 1.18); });
+addEventListener('keyup', (e) => keys.delete(e.code)); addEventListener('blur', () => { keys.clear(); press = null; move = null; stick.style.display = 'none'; });
+let keyWas = false;
+function steer(dt) { const c = leader.g.position;
+  if (keys.size) { let sx = 0, sy = 0; for (const k of keys) { sx += KEYS[k][0]; sy += KEYS[k][1]; } if (sx || sy) { const a = toGround(innerWidth / 2, innerHeight / 2), b = toGround(innerWidth / 2 + sx * 100, innerHeight / 2 + sy * 100); if (a && b) { const wx = b.x - a.x, wz = b.z - a.z, wd = hypot(wx, wz); move = { x: wx / wd, y: wz / wd }; keyWas = true; moveTo = null; } } return; }
+  if (keyWas) { move = null; keyWas = false; } if (press) return;
+  if (moveTo) { const dx = moveTo.x - c.x, dz = moveTo.z - c.z, d = hypot(dx, dz); goStuck = leader.sp < 0.2 ? goStuck + dt : 0; if (d < 0.3 || goStuck > 1.6) { moveTo = null; goStuck = 0; move = null; } else move = { x: dx / d, y: dz / d }; } }
+// the test robot (and the title screen): walk at the nearest person; with a big enough horde, at the nearest thing it can wreck
+let bot = false, botT = 0, botGo = null;
+function autoTick(dt) { const c = leader.g.position, n = horde.length; if ((botT -= dt) <= 0) { botT = 0.5; botGo = null; let bd = 1e9;
+    if (state === 'play' && n >= NEED.house && !(siege && !siege.done)) for (const s of solids) { if (s.done || n < s.need) continue; const d = boxDist(s, c.x, c.z) * (s.poi ? 0.5 : 1); if (d < bd && d < (s.poi ? 200 : 9)) { bd = d; botGo = V3(s.cx, 0, s.cz); } }
+    if (!botGo || (n < 30 && bd > 6)) { bd = 1e9; for (const p of people) { if (p.userData.mode === 'down') continue; const d = hypot(p.position.x - c.x, p.position.z - c.z); if (d < bd) { bd = d; botGo = p.position; } } } }
+  if (siege && !siege.done) { move = null; return; }
+  if (botGo) { const dx = botGo.x - c.x, dz = botGo.z - c.z, d = hypot(dx, dz) || 1; move = d > 0.2 ? { x: dx / d, y: dz / d } : null; /* a wall in the way: step sideways now and then */ if (leader.sp < 0.2 && d > 1) { const s = sin(played * 0.7) > 0 ? 1 : -1; move = { x: -dz / d * s, y: dx / d * s }; } } else move = null; }
+
+// ---------- the HUD ----------
+const hudCache = {}; const setT = (id, v) => { v = String(v); if (hudCache[id] !== v) { hudCache[id] = v; $(id).textContent = v; } };
+const setC = (id, cls, on) => { const k = id + '.' + cls; if (hudCache[k] !== on) { hudCache[k] = on; $(id).classList.toggle(cls, on); } };
+function hud() { const n = horde.length, zl = zLevel(n), lo = [1, 10, 20, 30, 40][zl - 1], hi = zl < 5 ? [10, 20, 30, 40][zl - 1] : 80, done = poisDone(), goal = poiGoal();
+  setT('buCount', '🧟 ' + n + (reserve ? ' +' + reserve : '')); setT('buE', 'Z' + zl); const w = round(max(0, min(1, (n - lo) / (hi - lo))) * 100) + '%'; if (hudCache.grow !== w) { hudCache.grow = w; $('buGrowFill').style.width = w; }
+  const m = max(0, tLeft), ts = floor(m / 60) + ':' + String(floor(m % 60)).padStart(2, '0'); setT('taTime', ts); setC('taTime', 'red', tLeft < 20); setT('taScore', score); setT('taTargets', ' ' + done + '/' + goal); setT('taPct', '🧠 ' + (stats.infected || 0) + ' BITTEN' + powerLine()); topZ = max(topZ, zl); { let m = ''; for (const Z of horde) if (Z.mut) m += MUT[Z.mut].icon; setT('taCombo', m); }
+  for (const k of poiOrder) { const P = pois[k]; if (P.done) continue; const ok = n >= NEED.poi; if (P.ok !== ok) { P.ok = ok; P.chip.classList.toggle('ready', ok); P.arrow.classList.toggle('ready', ok); } edgeArrow(P.arrow, P.center, true);
+    if (P.mark) { const u = P.mark.userData, vw = cam.top - cam.bottom; u.badge.scale.set(vw * 0.06, vw * 0.075, 1); u.badge.position.y = 3.6 + vw * 0.03 + sin(played * 3.2) * 0.2; u.badge.material.opacity = ok ? 1 : 0.45; } }
+  // growing or shrinking a level: say so
+  if (zl !== zWas) { if (zl > zWas) { banner('Z' + zl + ': ' + Z_NAMES[zl - 1] + '!' + (zl === 2 ? '\nHOUSES CAN FALL NOW' : zl === 3 ? '\nSHOPS CAN FALL NOW' : zl === 4 ? '\nBIG TARGETS CAN FALL NOW' : '')); say('power'); /* a short musical sting, quicker at each level */ if (performance.now() - (beat.at || -1e9) > 20000) { beat.at = performance.now(); beat(4, [3, 1, 0, 2][zl - 2]); } flashT = 0.2; jolt(0.3); } else status('THE HORDE IS SHRINKING: Z' + zl, 2); zWas = zl; }
+  if (n === NEED.car && topN < NEED.car) { banner('5 ZOMBIES!\nCARS CAN BE WRECKED NOW'); say('power'); } topN = max(topN, n); }
+
+// ---------- a round ----------
+const fsMode = initFullscreen(() => state === 'play' || state === 'outro');
+function start() { endClear(); bossBar(null); comboHud(1, 0); fsMode.play(); unlockAudio(); roundId++; timers.length = 0; bot = false;
+  buildWorld(); setupPoiHud(); clearBits(); topZ = 1; stampT = raveT = nukeT = hordeSlowT = 0; haltT = 0; revived = 0; mutsGot = 0; pickT = 10; for (const A of ABIL) A.t = 0; hemi.color.set(0xcfe8c8);
+  if (!noSave) saveLast('hh', level); reserve = 0; RK = roundK('hh'); score = 0; tLeft = round(L().time * RK.time); played = 0; stats = {}; recruits = 0; zWas = 1; topN = 1; siege = null; needT = -9; copT = 6; move = null; moveTo = null; press = null; outro = null; jobSeq = 0;
+  for (const s of ['taStart', 'taEnd', 'taPaused', 'taPrize']) $(s).classList.add('hidden'); $('ta').classList.remove('hidden');
+  state = 'play'; firstSong('hh', 'music/what-a-beautiful-disaster.mp3'); /* the first round ever opens on the horde's own song */ playSongs(); say('groan'); banner('LEVEL ' + level + ': ' + L().name.toUpperCase()); after(2.4, () => banner('BITE PEOPLE TO GROW THE HORDE\nOVERRUN ' + poiGoal() + ' BIG TARGETS'));
+  renderer.compile(scene, cam); $('taLevel').textContent = 'L' + level + ' · ' + L().name + (RK.tag ? ' · ' + RK.tag : ''); for (const k in hudCache) delete hudCache[k]; measureHud(); look.set(0, 0, 0); mark.visible = true; }
+function togglePause() { if (state === 'play') { state = 'paused'; press = null; move = null; stick.style.display = 'none'; stopMusic(); $('taPaused').classList.remove('hidden'); } else if (state === 'paused') { state = 'play'; $('taPaused').classList.add('hidden'); playSongs(); } }
+let timeBonus = 0;
+function finish(kind) { if (state !== 'play') return; state = 'outro'; outro = { kind, t: 0 }; move = null; moveTo = null; press = null; stick.style.display = 'none'; for (const k of poiOrder) if (pois[k].arrow) pois[k].arrow.style.display = 'none'; timeBonus = 0;
+  if (kind === 'win') { timeBonus = round(tLeft) * 60; score += timeBonus; banner('🏆 THE TOWN IS OVERRUN!'); say('power'); } else if (kind === 'dead') { banner('💀 THE HORDE IS GONE!'); mark.visible = false; jolt(0.6); } else banner("⏰ TIME'S UP!"); endCard(kind === 'win'); }
+function outroTick(dt) { outro.t += dt; runTimers(dt); played += dt; if (horde.length) { move = null; updateHorde(dt); } updatePeople(dt); updateFallen(dt); setT('taScore', score); if (outro.t >= 2.8) finishNow(); }
+function finishNow() { state = 'over'; stopMusic(); army.clear(); foes.clear(); airGone('bomber'); airGone('heli'); bossBar(null); for (const o of pops) { o.t = 0; o.el.style.display = 'none'; } const kind = outro ? outro.kind : 'time', won = kind === 'win', n = (k) => stats[k] || 0, done = poiOrder.filter((k) => pois[k].done);
+  $('taEndTitle').innerHTML = won ? 'LEVEL ' + level + '<br>OVERRUN!' : kind === 'dead' ? 'HORDE<br>WIPED OUT' : "TIME'S<br>UP"; $('taAgain').textContent = won && level < LEVELS.length ? 'NEXT LEVEL' : won ? 'PLAY AGAIN' : 'TRY AGAIN';
+  $('taGoalLine').textContent = won ? 'The town belongs to the horde.' : kind === 'dead' ? 'Every zombie fell. Keep the horde big: bite the police before they thin you out.' : 'Overrun ' + poiGoal() + ' big targets to win (you got ' + done.length + '). They need ' + NEED.poi + ' zombies.';
+  $('taStats').innerHTML = [...(won && timeBonus ? [['⏱ Time bonus', '+' + timeBonus]] : []), ['People bitten', n('infected')], ['Biggest horde', topN], ['Zombies lost', n('lost')], ['Leaders lost', n('leaders')], ['Cars flipped', n('cars')], ['Houses', n('house')], ['Shops', n('shop')], ['Big buildings', n('big')], ['Poured out of buildings', n('poured')], ['Police bitten', n('cops')], ['Soldiers bitten', n('soldiers')], ['Tanks and trucks torn open', n('tanks')], ['Aircraft shot down', n('air')], ['Mutations', n('muts')], ['Power-ups', n('pows')], ['Specials used', n('abil')], ['Big targets', done.length + ' / ' + poiOrder.length + ' ' + done.map((k) => POI[k].icon).join('')], ['Score', score]].map(([a, b]) => '<tr><td>' + a + '</td><td>' + b + '</td></tr>').join('');
+  const lv = level; let best = 0; const bk = bestKey('hh', lv); try { best = +localStorage.getItem(bk) || 0; if (score > best) { best = score; if (!noSave) localStorage.setItem(bk, String(score)); } } catch { /* ignore */ }
+  const scoreCoins = floor(score * RK.coins / 10000) / 100; if (scoreCoins > 0 && !noSave) addCoins(scoreCoins); if (won && !noSave) markWon('hh', lv);
+  if (won && lv < LEVELS.length && unlocked() <= lv) { if (noSave) memOpen = lv + 1; else try { localStorage.setItem(levelKey('hh'), String(lv + 1)); } catch { /* ignore */ } }
+  if (!noSave) awardStars('hh', lv, [['Overrun the town', won], ['Finish with 40 or more zombies', won && horde.length + reserve >= 40], ['Overrun every big target', won && done.length >= poiOrder.length]], $('taGoalLine'));
+  $('taStats').insertAdjacentHTML('beforeend', '<tr><td>Score coins</td><td>+' + scoreCoins + ' 🪙</td></tr><tr><td>Best</td><td>' + best + '</td></tr>');
+  if (won && level < LEVELS.length) level++; if (!noSave) saveLast('hh', level); drawLevels(); clearTips(); $('ta').classList.add('hidden');
+  if (testing) { $('taEnd').classList.remove('hidden'); return; }
+  const goes = min(3, 1 + (won ? 1 : 0) + floor(done.length / 2)), lost = roundLost(won, 1);
+  /* prize games after the round: the skins they pay are zombie skins, the ones this game wears */
+  showPrizes($('taChests'), goes, '1 go, +1 for overrunning the town, +1 for every 2 big targets (max 3)', () => { location.href = 'store.html?from=horde'; }, null, () => { $('taPrize').classList.add('hidden'); $('taEnd').classList.remove('hidden'); }, undefined, (x) => x.cat === 'horde', lost);
+  $('taPrize').classList.remove('hidden'); }
+function loadThen(fn) { if (window.__bootTip) window.__bootTip(); document.body.classList.add('booting'); requestAnimationFrame(() => requestAnimationFrame(() => { try { fn(); } finally { document.body.classList.remove('booting'); } })); }
+const playNow = () => { fsMode.play(); unlockAudio(); loadThen(start); };
+$('taPlay').addEventListener('click', playNow); $('taAgain').addEventListener('click', playNow);
+function drawLevels() { const box = $('taLevels'); box.innerHTML = ''; const un = unlocked(); LEVELS.forEach((lv, i) => { const b = document.createElement('button'), n = i + 1; let best = 0; try { best = +localStorage.getItem(bestKey('hh', n)) || 0; } catch { /* ignore */ } b.className = 'lvl' + (n === level ? ' on' : ''); b.disabled = n > un; b.innerHTML = '<b>' + (n > un ? '🔒' : n) + '</b><span>' + lv.name.replace('Small Town', 'Town').replace('The Sprawl', 'Sprawl') + '</span>' + (best ? '<i>' + best + '</i>' : '') + starTag('hh', n); b.addEventListener('click', () => { level = n; drawLevels(); }); box.appendChild(b); }); }
+const params = new URLSearchParams(location.search); let testing = false; level = unlocked(); { const lv = import.meta.env.DEV ? +params.get('level') : 0; if (lv >= 1 && lv <= LEVELS.length) { level = lv; noSave = true; testing = params.has('test'); } }
+drawLevels();
+// the same menus, pickers and sound controls as the other games
+soundToggle($('taStart'), $('taPaused')); playerButton($('taPaused'), $('taPaused').querySelector('.menuBtn')); diffPicker($('taLevels'), 'hh'); skipSongBtn($('ta')); eraPicker($('taLevels'), () => { level = unlocked(); drawLevels(); }); seasonPicker($('eraRow'));
+gameMusic($('taPaused'), SONGS_ALL); radioButton($('taPaused'), $('taPaused').querySelector('.menuBtn')); soundsMenu($('taPaused')); graphicsBtn($('taPaused'));
+const HOWTO = [['🧟', 'Patient Zero', 'You start as one slow zombie. Drag anywhere to shamble. Tap a far spot, or the minimap, and it walks there. On a computer: WASD or the arrow keys.'],
+  ['🧠', 'Bite to grow', 'Catch people and they get up as zombies and join you. Every zombie in the horde bites for itself, so stay near crowds. Your own zombie has the bright green ring.'],
+  ['🏚', 'Bigger horde, bigger targets', '5 zombies wreck cars. 10 pull down houses. 20 shops. 30 big buildings and the big targets. 40 tear open tanks. Walk the leader up to something and the horde swarms it. People inside pour out.'],
+  ['📈', 'Z1 to Z5', 'The horde levels up at 10, 20, 30 and 40 zombies: faster, wilder, and a new special button each time (bottom right). Lose zombies and it drops back.'],
+  ['☣️', 'Mutations', 'Every 10 people bitten, one zombie mutates: Spitter, Giant, Screamer, Exploder and more. They act by themselves. Spitters, Giants and Lobbers shoot at aircraft.'],
+  ['🎁', 'Power-ups', 'Yellow badges on the streets. Walk the leader over one and the whole horde goes silly for a few seconds: giants, dwarfs, conga, bowling...'],
+  ['🪖', 'They fight back', 'Police first, then the army. A red lane on the ground means a bomber is coming: get out of it! Bite soldiers to recruit them.'],
+  ['👑', 'If the leader falls', 'You take over the nearest zombie. You only lose when every zombie is gone, or the clock runs out.'],
+  ['🎯', 'Winning', 'Overrun the big targets marked at the top (most of them is enough). In the last town, bring down the machine too.']];
+$('taHow').addEventListener('click', () => showHowTo(HOWTO));
+// one skin for the whole horde, changed in the pause menu: the horde is re-dressed where it stands
+function redress(id) { wear = id; for (const Z of horde) { const old = Z.g, g = makeCharacter(Z.outfit, { zombie: true, horde: id && id !== 'classic' ? hordeBody(id) : null }); g.position.copy(old.position); g.rotation.copy(old.rotation); g.scale.copy(old.scale); g.userData.limp = old.userData.limp; for (const m of Z.mparts || []) g.userData.body.add(m); scene.remove(old); scene.add(g); Z.g = g; fx.shock(V3(g.position.x, 0.08, g.position.z), 0.5, 0x7dff3a, 0.3); } }
+{ const b = document.createElement('button'); b.className = 'ghost'; const opts = () => [null, 'classic', ...getOwned().filter((s) => String(s).startsWith('horde:')).map((s) => String(s).slice(6)).filter((k) => HORDE_SKINS[k])], label = () => '🧟 HORDE SKIN: ' + (wear == null ? 'SHOP MIX' : wear === 'classic' ? 'CLASSIC GREEN' : HORDE_SKINS[wear].name.toUpperCase());
+  b.textContent = label(); b.addEventListener('click', () => { const o = opts(), i = o.indexOf(wear); const nx = o[(i + 1) % o.length]; if (nx == null) { wear = null; b.textContent = label(); return; } redress(nx); b.textContent = label(); }); $('taPaused').insertBefore(b, $('taRestart')); }
+$('taPause').addEventListener('click', togglePause); $('taResume').addEventListener('click', togglePause);
+{ const rb = $('taRestart'); let armT = 0; const reset = () => { armT = 0; rb.textContent = '↺ RESTART LEVEL'; rb.classList.remove('armed'); };
+  rb.addEventListener('click', () => { if (!armT || performance.now() - armT > 3000) { armT = performance.now(); rb.textContent = '↺ SURE? TAP AGAIN TO RESTART'; rb.classList.add('armed'); setTimeout(() => { if (armT && performance.now() - armT >= 2900) reset(); }, 3000); return; } reset(); $('taPaused').classList.add('hidden'); playNow(); }); }
+
+function update(dt) { played += dt; runTimers(dt); tLeft -= dt; if (bot) autoTick(dt); else steer(dt);
+  mods(dt); if (heads.length) headsTick(dt); updateHorde(dt); globTick(dt); zoneTick(dt); abilHud(dt); if (!leader) return; updatePeople(dt); updateCars(dt); updateSiege(dt); police(dt); barrTick(dt); updateFallen(dt); armyTick(dt); bossTick(dt); for (let i = blasts.length - 1; i >= 0; i--) if (!blasts[i].update(dt)) blasts.splice(i, 1);
+  if ((moanT -= dt) <= 0) { moanT = rnd(4, 8) / (1 + horde.length / 30); say('groan'); if (ZLV >= 4 && Math.random() < 0.3) say('roar'); }
+  hud(); if ((mapT -= dt) <= 0) { mapT = 0.15; drawMini(); }
+  if (state !== 'play') return; if (poisDone() >= poiGoal() && (level < 6 || stats.boss)) finish('win'); else if (level === 6 && poisDone() >= poiGoal() && played - needT > 4) { needT = played; status('👹 NOW BRING DOWN THE MACHINE', 3); } else if (tLeft <= 0) finish('time'); }
+// the title screen: Patient Zero shambles round a quiet town by itself
+function idle(dt) { played += dt; runTimers(dt); if (!leader) return; autoTick(dt); updateHorde(dt); updatePeople(dt); updateCars(dt); updateFallen(dt); if (horde.length > 14) killZombie(horde[horde.length - 1]); }
+
+// ---------- the camera: the town at an angle from above, stepping back a little as the horde grows ----------
+const look = V3(); let view = 5;
+function placeCam(dt) { const n = horde.length, want = (4.4 + min(6.5, sqrt(n) * 0.7)) * zoom; view += (want - view) * min(1, dt * 1.2); const a = innerWidth / innerHeight;
+  if (leader) { const lp = leader.g.position; look.lerp(V3(lp.x + (leader.vx || 0) * 0.3, 0, lp.z + (leader.vz || 0) * 0.3), min(1, dt * 3.2)); mark.position.lerp(V3(lp.x, 0, lp.z), min(1, dt * 14)); const u = mark.userData; u.tip.position.y = 0.92 + sin(played * 5) * 0.06; u.tip.rotation.y += dt * 3; u.ring.scale.setScalar(1 + sin(played * 5) * 0.08); }
+  const hw = a >= 1 ? view * a : view * 0.85, hh = a >= 1 ? view : view * 0.85 / a;
+  cam.left = -hw; cam.right = hw; cam.top = hh; cam.bottom = -hh; cam.updateProjectionMatrix(); cam.position.copy(look).addScaledVector(isoDir, CAM_D); cam.lookAt(look.x, look.y, look.z);
+  if (shake > 0) { shake = max(0, shake - dt * 2.2); const k = shake * shake * 0.5 * min(2, hh / 12); cam.position.x += (Math.random() - 0.5) * k; cam.position.y += (Math.random() - 0.5) * k; cam.position.z += (Math.random() - 0.5) * k; }
+  cam.updateMatrixWorld(); right.setFromMatrixColumn(cam.matrixWorld, 0).setY(0).normalize(); upv.setFromMatrixColumn(cam.matrixWorld, 1).setY(0).normalize(); scene.fog.near = CAM_D - 20 + hh * 1.2; scene.fog.far = CAM_D + 45 + hh * 1.6; }
+function resize() { renderer.setSize(innerWidth, innerHeight, false); } addEventListener('resize', resize); resize();
+let last = performance.now(), pausedShown = false; const gate = frameGate(), crowdLists = [[null, 0], [null, 1]], zList = [];
+function frame(now) { requestAnimationFrame(frame); if (gate(now)) return; const dt = max(0, min(0.05, (now - last) / 1000)); last = now;
+  setSfxPaused(state === 'paused'); setMusicDuck(state === 'play' || state === 'outro' ? 1 : state === 'paused' ? 0 : 0.5);
+  { const pz = state === 'paused'; if (pz !== pausedShown) { pausedShown = pz; document.body.classList.toggle('paused', pz); } }
+  if (state === 'play') update(dt); else if (state === 'outro') outroTick(dt); else if (state === 'start' && T) idle(dt);
+  if (T && state !== 'paused') { twisters.update(dt); fx.update(dt); T.city.updateRain(dt); }
+  bannerT -= dt; if (bannerT <= 0) $('taBanner').style.opacity = 0; statusT -= dt; $('taFoe').style.opacity = statusT > 0 ? 1 : 0;
+  flashT = max(0, flashT - dt); flashEl.style.opacity = min(0.6, flashT * 3);
+  placeCam(dt); updatePops(dt); if (T) { T.cull(cam); crowdLists[0][0] = people; zList.length = 0; for (const Z of horde) if (!Z.mut && Z !== leader && Z.mode === 'go') zList.push(Z.g); crowdLists[1][0] = zList; crowd.sync(crowdLists, look.x, look.z, horde.length < 50 ? 9 : max(3, 9 - (horde.length - 50) * 0.08)); glowSync(); } perfTick(); renderer.render(scene, cam); }
+// the first town is built behind the loading screen; ?quick goes straight into a round
+loadThen(() => { if (params.has('quick')) { if (!noSave) level = quickLevel('hh'); drawLevels(); start(); } else buildWorld(); requestAnimationFrame(frame); });
+// test hooks: __hh.start(level), .bot(true), .add(n) more zombies, .kill() the leader, .info()
+window.__hh = { start: (lv) => { if (lv) level = lv; start(); }, bot: (on) => { bot = !!on; }, add: (n = 1) => { const lp = leader.g.position; for (let i = 0; i < n; i++) { const a = rnd(0, 6.28), r = rnd(0.4, 1.6), Z = addZombie(lp.x + cos(a) * r, lp.z + sin(a) * r, OUTFITS[(Math.random() * 8) | 0], true); collide(Z.g.position, 0.14); } },
+  kill: () => { if (leader) killZombie(leader); }, info: () => ({ state, n: horde.length, z: zLevel(horde.length), people: people.length, cops: copsAlive(), score, t: round(tLeft), played: round(played), pois: poisDone() + '/' + poiGoal(), siege: siege ? siege.kind + ' ' + round(siege.zhp) : null, stats, lead: leader ? [round(leader.g.position.x * 10) / 10, round(leader.g.position.z * 10) / 10] : null, heights: blds.reduce((a, b) => { a[b.kind] = (a[b.kind] || 0) + 1; return a; }, {}) }),
+  get horde() { return horde; }, redress, get reserve() { return reserve; }, get leader() { return leader; }, go: (x, z) => { moveTo = V3(x, 0, z); }, cops: () => { copT = 0; stats.copsCame = 1; }, mutate: (k) => { if (k) { const Z = horde.find((q) => !q.mut && q !== leader); if (Z) dress(Z, k); } else mutate(); }, pow: (k) => startPower(POW.find((q) => q[0] === k) || POW[0]), abil: (i) => { topZ = 5; ABIL[i].t = 0; haltT = 0; doAbility(i); }, pick: (k) => addPick(k), army: () => { topZ = max(topZ, 4); played = max(played, 31); }, boss: (lv) => spawnBoss(lv || level), air: (k) => (k === 'heli' ? startHeli() : startBomber()), poi: (k) => { const P = pois[k || poiOrder[0]]; if (P && !P.done) wreckPoi(P.solid); return Object.keys(pois); }, nuke: () => goNuke(leader.g.position), bossKill: () => { if (boss && !boss.done) bossDown(boss); }, muts: MUT_KEYS, pows: POW.map((q) => q[0]) };

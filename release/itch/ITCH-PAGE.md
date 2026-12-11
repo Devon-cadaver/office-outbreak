@@ -1,6 +1,6 @@
 # My Little Disaster — itch.io page kit
 
-Everything needed to set up https://devs66.itch.io/ for the game. Current version: **1.63.1**. Upload `release/tornado-time-web-v1.63.1.zip` as an **HTML** project. Each version gets its own zip (`-vX.Y.Z`), so older builds stay in `release/` to fall back to. The zip keeps its old `tornado-time-web` name so the list of builds stays in one run.
+Everything needed to set up https://devs66.itch.io/ for the game. Current version: **1.64.0**. Upload `release/tornado-time-web-v1.64.0.zip` as an **HTML** project. Each version gets its own zip (`-vX.Y.Z`), so older builds stay in `release/` to fall back to. The zip keeps its old `tornado-time-web` name so the list of builds stays in one run.
 
 The collection is called **My Little Disaster** from 1.56.0: five games in one. **Tornado Time!** is the main game; **Kaiju Madness**, **Zombie Air Raid**, **Beam 'Em Up!** and **Blob Unleashed!** are the bonus games. (Before that it was Tornado Time!, and before that Dead City: Tornado Alley. Older zips keep their old names.)
 
@@ -15,7 +15,7 @@ The collection is called **My Little Disaster** from 1.56.0: five games in one. 
 | Short description / tagline | Five disasters in one: be the tornado, the kaiju, the zombie-burning bomber, the UFO or the blob, and wreck the town. |
 | Classification | Game |
 | Kind of project | **HTML** |
-| Uploads | `tornado-time-web-v1.63.1.zip` (about 52 MB, mostly the thirteen songs). On an update, upload the new zip and delete or hide the old upload. Tick **This file will be played in the browser**. |
+| Uploads | `tornado-time-web-v1.64.0.zip` (about 59 MB, mostly the fourteen songs). On an update, upload the new zip and delete or hide the old upload. Tick **This file will be played in the browser**. |
 | Embed options | Viewport **Click to launch in fullscreen**, or embed 480 × 854 (phone portrait) / 960 × 640 (desktop). Tick **Mobile friendly** and **Fullscreen button**. Orientation: Portrait for phones. |
 | Frame options | Leave SharedArrayBuffer off. No special headers needed. |
 | Pricing | Free (or "No payments"). |
@@ -131,6 +131,7 @@ Small browser games built fast, tested on a phone, and tuned by playing. My Litt
 
 ## Version history
 
+- **1.64.0** (2026-12-11): New bonus game: Horde Havoc! You start as one zombie and bite your way up to a horde of 150 that tears down houses, shops and the big targets, with more people pouring out of every wrecked building. 12 mutations, 5 abilities, 18 power-ups, police and riot police, barricades, the army, the special units from Blob Unleashed!, the bomber and helicopter from Zombie Air Raid, and a boss in each of the six towns. It uses the zombie skins from the Skin Shop and its prize games can win you one. New song on the radio: What a Beautiful Disaster, the first song you hear the first time you play it.
 - **1.63.1** (2026-12-10): Blob Unleashed! skins work like the other games now: every round starts in the newest skin you won (in the prize games or the shop) or picked, and the pause menu has a CHOOSE SKIN button listing the skins you own. Picking one makes the blob burst out of its old goo in the new colour with a shockwave, and the round carries on.
 - **1.63.0** (2026-12-10): New song on the radio: The Whole Damn World, the Blob Unleashed! song. It is in the radio and the shuffle for every game, and it is the first song you hear the first time you play Blob Unleashed!.
 - **1.62.1** (2026-12-10): Blob Unleashed! has its own icon now instead of the black heart: a glossy lump of black bubble gum with a pink-purple rim, a gum bubble, angry cartoon eyes and a fanged grin. It shows on the Bonus Games and Quick Play cards, the player card, the help pages and the default BLOB skin. The win banner uses a trophy.

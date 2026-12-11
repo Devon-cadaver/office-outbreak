@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#16302f" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="My Little Disaster" />
+  <link rel="apple-touch-icon" href="./icon-180.png" />
+  <title>Horde Havoc! - My Little Disaster</title>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="/src/style.css" />
+  <style>
+    #ta { position: fixed; inset: 0; pointer-events: none; }
+    /* the top bar's first row: people beamed up against the goal, the ENERGY bar (shield and fuel in one), the clock */
+    #buBar { display: flex; align-items: center; gap: 8px; max-width: 680px; }
+    #buCount { flex: none; padding: 3px 9px; border-radius: 10px; background: #c9a6ff; color: #1a0f2e; font-size: 17px; font-weight: 900; line-height: 1.2; text-shadow: none; white-space: nowrap; box-shadow: 0 3px 0 #5a2f80, 0 0 10px #c9a6ff66; }
+    #buCount.ok { background: #7dff3a; box-shadow: 0 3px 0 #3f9a1f, 0 0 12px #7dff3a88; }
+    #buEnergy { position: relative; flex: 1; min-width: 0; height: 24px; border-radius: 12px; background: #0b1416d8; border: 2px solid #9affe8aa; overflow: hidden; box-shadow: 0 0 10px #5ae8ff44; }
+    #buEnergyFill { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; background: linear-gradient(90deg, #2ad0b0, #7dff3a); transition: width .15s; }
+    #buEnergyTxt { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 900; letter-spacing: .5px; color: #fff; text-shadow: 0 1px 2px #000, 0 0 4px #000; white-space: nowrap; }
+    #buEnergy.mid { border-color: #ffd24a; } #buEnergy.mid #buEnergyFill { background: linear-gradient(90deg, #ff9a2a, #ffd24a); }
+    #buEnergy.low { border-color: #ff4a3a; animation: eLow .45s ease-in-out infinite alternate; } #buEnergy.low #buEnergyFill { background: linear-gradient(90deg, #a8140e, #ff5a3a); } @keyframes eLow { to { box-shadow: 0 0 18px #ff3a2a; } }
+    #buEnergy.nuke { border-color: #ffe27a; box-shadow: 0 0 16px #ffd24a; } #buEnergy.nuke #buEnergyFill { background: linear-gradient(90deg, #ffd24a, #fff6a0); } #buEnergy.nuke #buEnergyTxt { color: #3a2a00; text-shadow: none; }
+    #buEnergy.hit { border-color: #ffffff; }
+    #taTime.red { color: #ff5a3a; }
+    /* BEAM: a big round button for the right thumb. Hold it down */
+    #buBeam { position: absolute; right: 12px; bottom: calc(70px + env(safe-area-inset-bottom, 0px)); width: 96px; height: 96px; padding: 0; margin: 0; border-radius: 50%; pointer-events: auto; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: #04302a !important; font-weight: 900; border: 3px solid #e8fff6 !important;
+      background: radial-gradient(circle at 50% 36%, #b8fff0, #2ad0b0 62%, #127a6a) !important; box-shadow: 0 0 18px #5ae8ffaa, 0 6px 0 #0a4a40 !important; transition: transform .06s; }
+    #buBeam b { font-size: 22px; letter-spacing: 1px; line-height: 1; pointer-events: none; } #buBeam i { font-style: normal; font-size: 10px; letter-spacing: 2px; opacity: .75; pointer-events: none; }
+    #buBeam.on { transform: translateY(4px) scale(.95); background: radial-gradient(circle at 50% 36%, #ffffff, #8affe4 55%, #1aa890) !important; box-shadow: 0 0 34px #b8fff0, 0 0 72px #5ae8ffaa, 0 2px 0 #0a4a40 !important; }
+    #buBeam.hint { animation: beamHint .7s ease-in-out infinite alternate; } @keyframes beamHint { to { box-shadow: 0 0 34px #b8fff0, 0 0 60px #5ae8ff, 0 6px 0 #0a4a40; transform: scale(1.06); } }
+    .poiArrow { position: fixed; left: 0; top: 0; width: 34px; height: 34px; pointer-events: none; display: none; z-index: 4; opacity: .42; }
+    .poiArrow em { filter: grayscale(1); position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 17px; border-radius: 50%; background: #0b1416c0; border: 2px solid #ffffff55; }
+    .poiArrow i { position: absolute; inset: -13px; display: flex; align-items: center; justify-content: flex-end; font-style: normal; font-size: 13px; color: #fff; text-shadow: 0 0 3px #000; }
+    .poiArrow.ready { opacity: 1; } .poiArrow.ready em { filter: none; border-color: #ff5ae0; box-shadow: 0 0 10px #ff5ae0; } .poiArrow.ready i { color: #ff8ae8; }
+    #taPct { position: absolute; left: 10px; bottom: calc(146px + env(safe-area-inset-bottom, 0)); width: 128px; box-sizing: border-box; text-align: center; padding: 3px 7px; border-radius: 9px; background: #0b1416c4; border: 2px solid #ffffff55; font-size: 12px; font-weight: 900; white-space: nowrap; color: #fff; } #taPct.ok { color: #7dff3a; border-color: #7dff3a; }
+    #taMap { position: absolute; left: 10px; bottom: calc(10px + env(safe-area-inset-bottom, 0)); width: 128px; height: 128px; border-radius: 50%; background: #0b1416c0; border: 2px solid #ffffff55; pointer-events: auto; touch-action: none; }
+    /* pause: big, bright green with purple bars, so nobody has to hunt for it */
+    #taPause { position: absolute; right: 10px; top: calc(48px + env(safe-area-inset-top, 0)); pointer-events: auto; width: 46px; height: 46px; box-sizing: border-box; padding: 0; margin: 0; border-radius: 12px; background: #7dff3a; border: 3px solid #5a2f80; color: #5a2f80; font-size: 20px; font-weight: 900; line-height: 1; box-shadow: 0 0 12px #7dff3a99, 0 4px 0 #3a1a5a; }
+    #taPause:active { transform: translateY(2px); box-shadow: 0 0 8px #7dff3a99, 0 2px 0 #3a1a5a; }
+    #taStick { position: absolute; width: 120px; height: 120px; border-radius: 50%; background: #ffffff1a; border: 2px solid #ffffff55; transform: translate(-50%, -50%); display: none; }
+    #taKnob { position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; border-radius: 50%; background: #9affe8cc; transform: translate(-50%, -50%); }
+    #taBanner { position: absolute; left: 50%; bottom: calc(138px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); width: max-content; max-width: min(66vw, 380px); padding: 4px 10px; border-radius: 10px; background: #1a0f2ecc; text-align: center; line-height: 1.2; font-size: 15px; font-weight: 900; color: #ffd24a; text-shadow: 0 1px 0 #5a2f80; white-space: pre-line; text-wrap: balance; opacity: 0; transition: opacity .2s; pointer-events: none; } /* the banner: small and low, a dark pill under the action (Dec 2026: it used to be big, a quarter of the way down, over the fight) */
+    @media (max-height: 520px) { #taBanner { bottom: calc(62px + env(safe-area-inset-bottom, 0px)); max-width: min(46vw, 400px); } }
+    .pop { position: fixed; left: 0; top: 0; font-weight: 900; font-size: 15px; color: #ffe27a; text-shadow: 0 2px 4px #000; pointer-events: none; white-space: nowrap; }
+    #taLevels { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; width: min(92vw, 420px); }
+    #taLevels .lvl { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 6px 1px; font-size: 9px; min-width: 0; min-height: 58px; border-radius: 10px; }
+    #taLevels .lvl b { font-size: 18px; } #taLevels .lvl i { font-style: normal; color: #1f4a12; font-weight: 800; font-size: 10px; }
+    #taLevels .lvl.on { outline: 3px solid #7dff3a; } #taLevels .lvl:disabled { opacity: .45; }
+    /* the button column on the right: pause, zoom in, zoom out, skip song. All one size, one edge, evenly spaced */
+    .zoomBtn, #ta .skipHud { position: absolute; right: 10px !important; width: 46px !important; height: 46px !important; box-sizing: border-box; padding: 0; margin: 0; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-weight: 900; line-height: 1; pointer-events: auto; border: 3px solid #5a2f80 !important; color: #5a2f80 !important; background-image: none !important; }
+    .zoomBtn { background-color: #ffd24a !important; font-size: 28px; font-family: Arial, sans-serif; box-shadow: 0 0 10px #ffd24a88, 0 4px 0 #3a1a5a !important; } .zoomBtn:active { transform: translateY(2px); }
+    #ta .skipHud { background-color: #7dff3a !important; font-size: 18px !important; box-shadow: 0 0 12px #7dff3a99, 0 4px 0 #3a1a5a !important; top: calc(210px + env(safe-area-inset-top, 0px)) !important; }
+    /* pause stays top right beside the targets bar. Zoom and skip-song: a column under it where there is room (a computer), a row
+       along the bottom beside the mini map on a small screen (a phone). BEAM: bottom right, above that row on a phone */
+    #taZoomIn { top: calc(102px + env(safe-area-inset-top, 0)); } #taZoomOut { top: calc(156px + env(safe-area-inset-top, 0)); }
+    @media (max-width: 760px), (max-height: 520px) { #taZoomIn { left: 148px; bottom: calc(10px + env(safe-area-inset-bottom, 0px)) !important; top: auto !important; right: auto !important; } #taZoomOut { left: 202px; bottom: calc(10px + env(safe-area-inset-bottom, 0px)) !important; top: auto !important; right: auto !important; } #ta .skipHud { left: 256px; bottom: calc(10px + env(safe-area-inset-bottom, 0px)) !important; top: auto !important; right: auto !important; } }
+    @media (min-width: 761px) and (min-height: 521px) { #buBeam { right: 24px; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); width: 108px; height: 108px; } #buBeam i::after { content: ' · SPACE'; } }
+    /* the death ray's levels: a column above BEAM, faint until each is unlocked */
+    /* the E level: a pill that fills toward the next level */
+    /* the E level: the tornado's F level look (a green pill and one bar with a tick at each level) */
+    #buE { flex: none; min-width: 30px; padding: 3px 9px; border-radius: 10px; background: #7dff3a; color: #12240a; font-size: 20px; font-weight: 900; line-height: 1.15; text-align: center; box-shadow: 0 3px 0 #3f9a1f, 0 0 10px #7dff3a66; }
+    #buE.bump { animation: rankBump .7s; }
+    #buGrow { position: relative; flex: 1; min-width: 0; height: 8px; margin-bottom: 10px; background: #ffffff26; border-radius: 4px; }
+    #buGrowFill { height: 100%; width: 0; border-radius: 4px; background: linear-gradient(90deg, #7dff3a, #ffd24a, #ff5a3a); transition: width .2s; }
+    #buGrow .tick { position: absolute; top: -2px; width: 2px; height: 12px; background: #ffffffcc; transform: translateX(-1px); } #buGrow .tick b { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); font-size: 9px; font-weight: 900; color: #fff; text-shadow: 0 1px 2px #000; } #buGrow .tick.got b { color: #7dff3a; }
+    /* health: a slim bar on its own line under the E level */
+    /* health: a small bar that floats over your machine */
+    #buEnergy { position: fixed !important; left: 0; top: 0; flex: none !important; width: 78px; height: 9px !important; border-width: 1.5px !important; border-radius: 5px !important; transform: translate(-50%, -100%); pointer-events: none; z-index: 2; } #buEnergyTxt { display: none !important; } #buEnergy.off { display: none; }
+    #buGrow.low { box-shadow: 0 0 10px #ff3a2a; animation: eLow .45s ease-in-out infinite alternate; } #buGrow.low #buGrowFill { background: #ff3a2a; } #buGrow.nuke #buGrowFill { background: linear-gradient(90deg, #ffd24a, #fff6a0); }
+    #buCrafts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: var(--w); }
+    .craftCard { display: grid; gap: 3px; align-content: start; padding: 6px 6px 8px; margin: 0; border-radius: 14px; background: #1a0f2e; border: 3px solid #5a2f80; color: #fff; text-align: center; box-shadow: none; background-image: none; }
+    .craftCard canvas { width: 100%; height: 104px; object-fit: cover; border-radius: 10px; background: radial-gradient(circle at 50% 40%, #2e3a50, #120a1f 75%); }
+    .craftCard b { font-size: 13px; color: #9affc8; letter-spacing: .3px; } .craftCard span { font-size: 11px; color: #e8dcff; line-height: 1.25; font-weight: 700; }
+    .craftCard i.skWear { font-style: normal; font-size: 10px; font-weight: 900; color: #7dff3a; letter-spacing: .4px; } .craftCard i.skHint { font-style: normal; font-size: 9.5px; font-weight: 900; color: #c9a6ff; letter-spacing: .5px; } .craftCard:not(.on) i.skHint { visibility: hidden; }
+    .craftCard.on { border-color: #7dff3a; box-shadow: 0 0 14px #7dff3a88; } .craftCard:active { transform: translateY(2px); }
+    #buCrafts canvas { object-fit: contain; } /* (the walker is tall: show the whole picture, not a slice of it) */
+    @media (max-height: 860px) { #buCrafts canvas { height: 78px; } #buCrafts span { display: none; } }
+    @media (max-width: 600px) and (orientation: portrait) { #buCrafts canvas { height: 64px; } #buCrafts span { display: none; } }
+    #buPick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: var(--w); } #buPick .eraBtn { padding: 8px 4px; font-size: 13px; margin: 0; }
+    #buWpns { position: absolute; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column-reverse; gap: 5px; pointer-events: none; z-index: 3; }
+    #buWpns button { position: relative; width: 44px; height: 44px; border-radius: 50%; padding: 0; margin: 0; pointer-events: auto; touch-action: none; background: #0a1a16e6 !important; border: 3px solid #3aa890; box-shadow: none !important; } #buWpns button b { font-size: 20px; line-height: 1; }
+    #buWpns button i { position: absolute; right: -6px; bottom: -4px; font-style: normal; font-size: 10px; font-weight: 900; color: #9affc8; text-shadow: 0 1px 2px #000; } #buWpns button.sel { border-color: #b8fff0; box-shadow: 0 0 14px #5ae8ff !important; transform: scale(1.12); } #buWpns button.lock { opacity: 0.22; pointer-events: none; filter: grayscale(1); }
+    
+    @media (max-height: 520px) { #buWpns { flex-direction: row-reverse; } }
+    /* POUNCE: a round button for the right thumb */
+    #blPounce { position: absolute; right: 12px; bottom: calc(96px + env(safe-area-inset-bottom, 0px)); width: 76px; height: 76px; padding: 0; margin: 0; border-radius: 50%; pointer-events: auto; touch-action: none; -webkit-user-select: none; user-select: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: #f2e8ff !important; font-weight: 900; border: 3px solid #c9a6ff !important; background: radial-gradient(circle at 50% 36%, #5a2f80, #1a0f2e 70%) !important; box-shadow: 0 0 16px #7a4dffaa, 0 5px 0 #0c0618 !important; }
+    /* ATTACK: the special attack for your size, left of POUNCE */
+    #blAtk { position: absolute; right: 19px; bottom: calc(182px + env(safe-area-inset-bottom, 0px)); width: 62px; height: 62px; padding: 0; margin: 0; border-radius: 50%; pointer-events: auto; touch-action: none; -webkit-user-select: none; user-select: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: #f6ffe8 !important; font-weight: 900; border: 3px solid #b6ff7a !important; background: radial-gradient(circle at 50% 36%, #3f7a2a, #10240c 70%) !important; box-shadow: 0 0 14px #7dff3aaa, 0 5px 0 #0c0618 !important; }
+    #blAtk b { font-size: 10px; letter-spacing: .3px; line-height: 1; pointer-events: none; } #blAtk i { font-style: normal; font-size: 8px; letter-spacing: 1px; opacity: .7; pointer-events: none; } #blAtk:active { transform: translateY(3px) scale(.96); } #blAtk.cd { opacity: .45; filter: grayscale(.7); }
+    @media (min-width: 761px) and (min-height: 521px) { #blAtk { right: 32px; bottom: calc(130px + env(safe-area-inset-bottom, 0px)); width: 72px; height: 72px; } #blAtk i::after { content: ' · E'; } }
+    @media (max-height: 520px) { #blAtk { right: 17px; bottom: calc(128px + env(safe-area-inset-bottom, 0px)); width: 58px; height: 58px; } }
+    #blPounce b { font-size: 13px; letter-spacing: .5px; line-height: 1; pointer-events: none; } #blPounce i { font-style: normal; font-size: 9px; letter-spacing: 2px; opacity: .7; pointer-events: none; } #blPounce:active { transform: translateY(3px) scale(.96); }
+    @media (min-width: 761px) and (min-height: 521px) { #blPounce { right: 24px; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); width: 88px; height: 88px; } #blPounce i::after { content: ' · SPACE'; } }
+    @media (max-height: 520px) { #blPounce { bottom: calc(52px + env(safe-area-inset-bottom, 0px)); width: 68px; height: 68px; } }
+    /* the skins: what the blob is made of */
+    .blSkins { display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; width: min(92vw, 440px); }
+    .blSkin { display: grid; justify-items: center; gap: 1px; min-width: 62px; padding: 5px 6px; margin: 0; border-radius: 12px; background: #1a0f2e; border: 2px solid #5a2f80; color: #fff; box-shadow: none; background-image: none; }
+    .blSkin i { font-style: normal; font-size: 19px; line-height: 1.1; } .blSkin b { font-size: 9.5px; letter-spacing: .3px; color: #e8dcff; } .blSkin small { font-size: 7.5px; font-weight: 800; color: #c9a6ff; }
+    .blSkin.on { border-color: #7dff3a; box-shadow: 0 0 12px #7dff3a88; } .blSkin.on b { color: #9dff5a; } .blSkin.lock { opacity: .5; }
+    @media (max-height: 760px) { .blSkin small { display: none; } .blSkin { padding: 3px 5px; min-width: 54px; } }
+    #buBeam { display: none !important; } /* (no BEAM button: the beam comes down by itself over people, or hold on the saucer) */
+    @media (max-height: 520px) { #buBeam { bottom: calc(14px + env(safe-area-inset-bottom, 0px)); width: 84px; height: 84px; } }
+    .planeArrow { position: fixed; left: 0; top: 0; font-size: 26px; color: #9fd6ff; text-shadow: 0 0 8px #000, 0 0 3px #2a6aa0; pointer-events: none; display: none; z-index: 4; }
+    .foeArrow { font-size: 24px; filter: drop-shadow(0 0 4px currentColor); }
+    body.paused .planeArrow, body.paused .poiArrow, body.paused .pop, body.paused #taFoe, body.paused #taBanner, body.paused #buHold { visibility: hidden; }
+    /* the beam, taught on the saucer itself: while people are under it, a ring round it says to hold it (main.js holdHint) */
+    #buHold { position: fixed; left: 0; top: 0; display: none; pointer-events: none; z-index: 3; box-sizing: border-box; border-radius: 50%; border: 3px solid #b8fff0; box-shadow: 0 0 14px #5ae8ff, inset 0 0 12px #5ae8ff88; animation: holdPulse .8s ease-in-out infinite alternate; }
+    #buHold b { position: absolute; left: 50%; bottom: 100%; transform: translate(-50%, -4px); padding: 2px 8px; border-radius: 8px; background: #04302ad8; color: #d8fff6; font-size: 13px; font-weight: 900; letter-spacing: 1px; white-space: nowrap; text-shadow: 0 1px 2px #000; }
+    @keyframes holdPulse { to { box-shadow: 0 0 26px #b8fff0, inset 0 0 18px #5ae8ffaa; border-color: #ffffff; } }
+    #taStart .buKeys { margin: -4px 0 0; font-size: 13px; font-weight: 800; color: #b8fff0; letter-spacing: .3px; } #taStart .buKeys i { display: none; font-style: normal; }
+    /* a computer's wide, short window (1280x720): the title and the controls on one line each and the rows a little closer, so the
+       start screen fits without scrolling (a phone keeps them stacked) */
+    @media (min-width: 800px) and (max-height: 860px) { #taStart h1 br, #taStart .buKeys br { display: none; } #taStart .buKeys i { display: inline; } #taStart .buKeys { max-width: none; } #taStart { gap: 8px; padding-bottom: 20px; } }
+    #taFoe { position: absolute; left: 50%; bottom: calc(186px + env(safe-area-inset-bottom, 0)); transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); padding: 6px 12px; border-radius: 8px; background: #2a0a1ccc; border: 2px solid #ff9a5a; color: #ffe6d0; font-weight: 900; font-size: 15px; opacity: 0; transition: opacity .15s; pointer-events: none; }
+    @media (min-width: 761px) and (min-height: 521px) { #taFoe { bottom: calc(40px + env(safe-area-inset-bottom, 0)); } }
+    @media (max-height: 520px) { #taFoe { bottom: calc(12px + env(safe-area-inset-bottom, 0px)); left: calc(50% + 105px); max-width: min(400px, calc(100vw - 420px)); } } /* sideways: down in the gap between the zoom buttons and BEAM, not under the saucer */
+    .howRow { display: flex; gap: 8px; justify-content: center; } .howRow button { margin: 0; }
+    #taStart .chosenCard canvas { background: radial-gradient(circle at 50% 40%, #1f4a52, #120a1f 75%); }
+    #taEnd .howRow { flex-wrap: wrap; } #taEnd { gap: 8px; padding: 12px 16px; } #taEnd h1 { font-size: clamp(32px, 9vw, 60px); } #taEnd p { font-size: 15px; margin: 0; } #taEnd .small { font-size: 13px; } #taEnd button { padding-top: 10px; padding-bottom: 10px; } #taEnd .howRow button { font-size: 14px; }
+    #taChests { width: min(100%, 420px); } /* the prize game fits inside the screen's own side padding (92vw did not on a phone: an 8px sideways scroll) */
+    #taEnd table { margin: 0 auto; font-size: 14px; border-collapse: collapse; } #taEnd td { padding: 1px 8px; text-align: left; } #taEnd td:last-child { text-align: right; font-weight: 800; }
+    /* ---------- the words in a round and the boss bar (Dec 2026) ----------
+       the status line, then the banner: two small lines just under the top bar, so nothing in the middle of the screen or
+       along the bottom covers the action. The boss bar (fun.js) sits small at the bottom, clear of this game's buttons */
+    #ta #taBanner { top: calc(var(--hudH, 110px) + 30px) !important; bottom: auto !important; font-size: 12.5px; padding: 3px 9px; max-width: min(calc(100vw - 160px), 420px) !important; } /* (clear of the combo counter on the left) */
+    #ta #taFoe { top: calc(var(--hudH, 110px) + 4px) !important; bottom: auto !important; left: 50% !important; transform: translateX(-50%) !important; font-size: 12px; padding: 3px 10px; border-width: 1.5px; max-width: min(70vw, 420px) !important; }
+    @media (max-width: 760px) and (orientation: portrait) { body { --bossB: 62px; --bossL: 112px; --bossX: none; --bossW: calc(100vw - 172px); } }
+    #buEnergy { display: none !important; } #hhLead { position: fixed; left: 0; top: 0; pointer-events: none; font: 900 11px sans-serif; color: #7dff3a; text-shadow: 0 1px 3px #000; letter-spacing: 1px; z-index: 4; }
+  </style>
+</head>
+<body class="booting">
+  <div id="boot"><p class="bootKick">MY LITTLE DISASTER BONUS GAME</p><h1>HORDE<br>HAVOC!</h1><div class="bootSpin"><i></i><i></i><i></i><i></i></div><div class="bootBar"><b></b></div><p class="bootLbl">BUILDING THE TOWN</p><p id="bootTip"></p></div>
+  <script>window.__bootTip = function () { var t = ["You start as one zombie. Catch people to grow the horde.","Every zombie in the horde bites for itself. Stay near crowds.","5 zombies can wreck cars. 10 can pull down houses. 20 small shops. 30 big buildings and targets.","Walk the leader up to a building and the horde swarms it.","When a building falls, the people inside pour out. Dinner!","If the leader falls, you take over the nearest zombie.","You only lose when every zombie is gone."]; document.getElementById('bootTip').textContent = 'TIP: ' + t[Math.floor(Math.random() * t.length)]; }; window.__bootTip();</script>
+  <canvas id="game"></canvas>
+  <div id="ta" class="hidden">
+    <div class="top">
+      <div id="buBar"><b id="buCount">🧟 1</b><b id="buE" title="Horde level: Z1 to Z5, by how many zombies are alive">Z1</b><div id="buGrow"><div id="buGrowFill"></div></div><div id="buEnergy"><div id="buEnergyFill"></div><span id="buEnergyTxt"></span></div><span id="taTime">2:30</span></div>
+      <div id="hudGoal"><span class="goalLbl">🎯 TARGETS<b id="taTargets"></b></span><div id="taPois"></div></div>
+      <div id="taSub"><span id="taLevel"></span><span id="taScore">0</span><span id="taCombo"></span></div>
+    </div>
+    <canvas id="taMap"></canvas><div id="taPct"></div><div id="taFoe"></div>
+    <button id="taZoomIn" class="ghost zoomBtn">+</button><button id="taZoomOut" class="ghost zoomBtn">−</button>
+    <button id="taPause" aria-label="Pause">❚❚</button>
+    <div id="taStick"><div id="taKnob"></div></div>
+    
+    
+    
+    
+    <div id="taBanner"></div>
+  </div>
+
+  <div id="taStart" class="screen">
+    <p class="small" style="letter-spacing:3px;color:#c9a6ff;margin-bottom:-8px">MY LITTLE DISASTER BONUS GAME</p>
+    <h1>HORDE <br>HAVOC!</h1>
+    <p>One zombie. One town. Bite everybody!</p>
+    <p class="buKeys">Drag to shamble · Tap a spot to walk there<br>The horde follows and bites for itself</p>
+    <div class="blSkins"></div>
+    
+    <div id="taLevels"></div>
+    <button id="taPlay">PLAY</button>
+    <div class="howRow"><button id="taHow" class="ghost">HOW TO PLAY</button><button class="ghost menuBtn" onclick="location.href='menu.html'">MAIN MENU</button></div>
+  </div>
+  <div id="taPaused" class="screen hidden"><h1>PAUSED</h1><button id="taResume">RESUME</button><button id="taRestart" class="ghost">↺ RESTART LEVEL</button><button class="ghost menuBtn" onclick="location.href='menu.html'">MAIN MENU</button><button class="exitBtn" onclick="exitGame()">✖ EXIT GAME</button></div>
+  <div id="taPrize" class="screen hidden"><h1>PRIZE TIME!</h1><div id="taChests" class="chests"></div></div>
+  <div id="taEnd" class="screen hidden">
+    <h1 id="taEndTitle">TIME'S UP</h1>
+    <p class="small" id="taGoalLine"></p>
+    <table id="taStats"></table>
+    <button id="taAgain">GO AGAIN</button>
+    <div class="howRow"><button class="ghost" onclick="location.href='horde.html'">MENU</button><button class="ghost menuBtn" onclick="location.href='menu.html'">MAIN MENU</button></div>
+  </div>
+  <script type="module" src="./src/horde/main.js"></script>
+<script>/* EXIT: leave full screen and go back to the title screen (a web page cannot close its own tab) */ window.exitGame = function () { var w = window; try { if (parent !== window && parent.document) w = parent; } catch (e) {} try { var d = w.document, x = d.exitFullscreen || d.webkitExitFullscreen; if ((d.fullscreenElement || d.webkitFullscreenElement) && x) x.call(d); if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {} w.location.href = "index.html"; };</script>
+</body>
+</html>
