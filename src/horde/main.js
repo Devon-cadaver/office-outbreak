@@ -27,6 +27,7 @@ import { frameGate, graphicsBtn, isLite } from '../lite.js';
 import { autoResolution, mergeParts } from '../perf.js';
 import { buildTown, POI } from '../ufo/town.js';
 import { endCard, endClear } from '../endFx.js';
+import { goalBtn } from '../goalBtn.js';
 import { createCrowd } from '../crowd.js';
 import { hordeLook, hordeBody } from '../hordeSkins.js';
 import { createArmy } from '../ufo/army.js';
@@ -715,7 +716,7 @@ function hud() { const n = horde.length, zl = zLevel(n), lo = [1, 10, 20, 30, 40
 
 // ---------- a round ----------
 const fsMode = initFullscreen(() => state === 'play' || state === 'outro');
-function start() { endClear(); bossBar(null); comboHud(1, 0); fsMode.play(); unlockAudio(); roundId++; timers.length = 0; bot = false;
+function start() { endClear(); goalBtn.hide(); bossBar(null); comboHud(1, 0); fsMode.play(); unlockAudio(); roundId++; timers.length = 0; bot = false;
   buildWorld(); setupPoiHud(); clearBits(); topZ = 1; stampT = raveT = nukeT = hordeSlowT = 0; haltT = 0; revived = 0; mutsGot = 0; pickT = 10; for (const A of ABIL) A.t = 0; hemi.color.set(0xcfe8c8);
   if (!noSave) saveLast('hh', level); reserve = 0; RK = roundK('hh'); score = 0; tLeft = round(L().time * RK.time); played = 0; stats = {}; recruits = 0; zWas = 1; topN = 1; siege = null; needT = -9; copT = 6; move = null; moveTo = null; press = null; outro = null; jobSeq = 0;
   for (const s of ['taStart', 'taEnd', 'taPaused', 'taPrize']) $(s).classList.add('hidden'); $('ta').classList.remove('hidden');
@@ -723,7 +724,7 @@ function start() { endClear(); bossBar(null); comboHud(1, 0); fsMode.play(); unl
   renderer.compile(scene, cam); $('taLevel').textContent = 'L' + level + ' · ' + L().name + (RK.tag ? ' · ' + RK.tag : ''); for (const k in hudCache) delete hudCache[k]; measureHud(); look.set(0, 0, 0); mark.visible = true; }
 function togglePause() { if (state === 'play') { state = 'paused'; press = null; move = null; stick.style.display = 'none'; stopMusic(); $('taPaused').classList.remove('hidden'); } else if (state === 'paused') { state = 'play'; $('taPaused').classList.add('hidden'); playSongs(); } }
 let timeBonus = 0;
-function finish(kind) { if (state !== 'play') return; state = 'outro'; outro = { kind, t: 0 }; move = null; moveTo = null; press = null; stick.style.display = 'none'; for (const k of poiOrder) if (pois[k].arrow) pois[k].arrow.style.display = 'none'; timeBonus = 0;
+function finish(kind) { if (state !== 'play') return; if (goalBtn.on) kind = 'win'; /* the goals were met before it stayed on */ goalBtn.hide(); state = 'outro'; outro = { kind, t: 0 }; move = null; moveTo = null; press = null; stick.style.display = 'none'; for (const k of poiOrder) if (pois[k].arrow) pois[k].arrow.style.display = 'none'; timeBonus = 0;
   if (kind === 'win') { timeBonus = round(tLeft) * 60; score += timeBonus; banner('🏆 THE TOWN IS OVERRUN!'); say('power'); } else if (kind === 'dead') { banner('💀 THE HORDE IS GONE!'); mark.visible = false; jolt(0.6); } else banner("⏰ TIME'S UP!"); endCard(kind === 'win'); }
 function outroTick(dt) { outro.t += dt; runTimers(dt); played += dt; if (horde.length) { move = null; updateHorde(dt); } updatePeople(dt); updateFallen(dt); setT('taScore', score); if (outro.t >= 2.8) finishNow(); }
 function finishNow() { state = 'over'; stopMusic(); army.clear(); foes.clear(); airGone('bomber'); airGone('heli'); bossBar(null); for (const o of pops) { o.t = 0; o.el.style.display = 'none'; } const kind = outro ? outro.kind : 'time', won = kind === 'win', n = (k) => stats[k] || 0, done = poiOrder.filter((k) => pois[k].done);
@@ -774,7 +775,7 @@ function update(dt) { played += dt; pf0(); runTimers(dt); tLeft -= dt; if (bot) 
   mods(dt); if (heads.length) headsTick(dt); updateHorde(dt); pf('horde'); globTick(dt); zoneTick(dt); abilHud(dt); if (!leader) return; pf('bits'); updatePeople(dt); pf('people'); updateCars(dt); updateSiege(dt); police(dt); barrTick(dt); updateFallen(dt); pf('cars+siege'); armyTick(dt); bossTick(dt); pf('army'); for (let i = blasts.length - 1; i >= 0; i--) if (!blasts[i].update(dt)) blasts.splice(i, 1);
   if ((moanT -= dt) <= 0) { moanT = rnd(4, 8) / (1 + horde.length / 30); say('groan'); if (ZLV >= 4 && Math.random() < 0.3) say('roar'); }
   hud(); if ((mapT -= dt) <= 0) { mapT = 0.15; drawMini(); } pf('hud');
-  if (state !== 'play') return; if (poisDone() >= poiGoal() && (level < 6 || stats.boss)) finish('win'); else if (level === 6 && poisDone() >= poiGoal() && played - needT > 4) { needT = played; status('👹 NOW BRING DOWN THE MACHINE', 3); } else if (tLeft <= 0) finish('time'); }
+  if (state !== 'play') return; if (tLeft <= 0) finish('time'); else if (poisDone() >= poiGoal() && (level < 6 || stats.boss)) { if (goalBtn.show(() => finish('win'), level < LEVELS.length ? 'NEXT LEVEL ▶' : 'FINISH ▶')) banner('✅ GOALS DONE!\nNEXT LEVEL, or stay for points'); } else if (level === 6 && poisDone() >= poiGoal() && played - needT > 4) { needT = played; status('👹 NOW BRING DOWN THE MACHINE', 3); } else if (tLeft <= 0) finish('time'); }
 // the title screen: Patient Zero shambles round a quiet town by itself
 function idle(dt) { played += dt; runTimers(dt); if (!leader) return; autoTick(dt); updateHorde(dt); updatePeople(dt); updateCars(dt); updateFallen(dt); if (horde.length > 14) killZombie(horde[horde.length - 1]); }
 

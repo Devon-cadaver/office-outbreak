@@ -29,6 +29,7 @@ import { createPoiFx } from '../ally/poiFx.js';
 import { buildTown, POI } from '../ufo/town.js';
 import { createArmy } from '../ufo/army.js';
 import { endCard, endClear } from '../endFx.js';
+import { goalBtn } from '../goalBtn.js';
 import { createBlob, STAGES, stageOf, rToMass } from './blob.js';
 import { BLOB_SKINS, BLOB_KEYS } from './skins.js';
 import { createFoes } from './foes.js';
@@ -562,7 +563,7 @@ for (const host of document.querySelectorAll('.blSkins')) host.addEventListener(
 soundToggle($('taStart'), $('taPaused')); playerButton($('taPaused'), $('taPaused').querySelector('.menuBtn')); diffPicker($('taLevels'), 'bl'); skipSongBtn($('ta')); eraPicker($('taLevels'), () => { level = unlocked(); drawLevels(); }); seasonPicker($('eraRow'));
 gameMusic($('taPaused'), SONGS_ALL); radioButton($('taPaused'), $('taPaused').querySelector('.menuBtn')); soundsMenu($('taPaused')); graphicsBtn($('taPaused'));
 const fsMode = initFullscreen(() => state === 'play' || state === 'outro');
-function start() { endClear(); wornSkin(); RK = roundK('bl'); bossBar(null); comboHud(1, 0); fsMode.play(); if (!noSave) saveLast('bl', level); unlockAudio(); firstSong('bl', 'music/the-whole-damn-world.mp3'); /* the first round ever opens on the blob's own song */ bUnlock(); roundId++; timers.length = 0; bot = false;
+function start() { endClear(); goalBtn.hide(); wornSkin(); RK = roundK('bl'); bossBar(null); comboHud(1, 0); fsMode.play(); if (!noSave) saveLast('bl', level); unlockAudio(); firstSong('bl', 'music/the-whole-damn-world.mp3'); /* the first round ever opens on the blob's own song */ bUnlock(); roundId++; timers.length = 0; bot = false;
   buildWorld(); setupPoiHud(); blob.setSkin(skin); blob.setLight(1); blob.setMass(START_M); blob.G.hp = 100; blob.G.move = null; stageWas = 0;
   score = 0; chain = 0; lastHit = -9; tLeft = round(L().time * RK.time); played = 0; abd = 0; stats = {}; blindT = nukeT = 0; radarDown = radioDown = stink = false; moveTo = null; press = null; outro = null; hurtK = 0; dmgPop = 0; dmgPopT = hurtSfx = -9; lashT = 2; smashT = 0;
   army.spawnTown(); foes.reset(level, T.lim); meltClear(); burnT = slowT = shakeT = frozeT = brittleT = 0; knX = knZ = 0; for (const s of ['taStart', 'taEnd', 'taPaused', 'taPrize']) $(s).classList.add('hidden'); $('ta').classList.remove('hidden');
@@ -570,7 +571,7 @@ function start() { endClear(); wornSkin(); RK = roundK('bl'); bossBar(null); com
   renderer.compile(scene, cam); $('taLevel').textContent = 'L' + level + ' · ' + L().name + (RK.tag ? ' · ' + RK.tag : ''); for (const k in hudCache) delete hudCache[k]; measureHud(); look.set(0, 0, 0); }
 function togglePause() { if (state === 'play') { state = 'paused'; press = null; blob.G.move = null; stick.style.display = 'none'; stopMusic(); drawSkins(); pauseSkins(); $('taPaused').classList.remove('hidden'); } else if (state === 'paused') { state = 'play'; $('taPaused').classList.add('hidden'); playSongs(); } }
 let timeBonus = 0;
-function finish(kind) { if (state !== 'play') return; state = 'outro'; outro = { kind, t: 0 }; bossBar(null); comboHud(1, 0); clearTips(); moveTo = null; press = null; blob.G.move = null; stick.style.display = 'none'; for (const k of poiOrder) if (pois[k].arrow) pois[k].arrow.style.display = 'none';
+function finish(kind) { if (state !== 'play') return; if (goalBtn.on) kind = 'win'; /* the goals were met before it stayed on */ goalBtn.hide(); state = 'outro'; outro = { kind, t: 0 }; bossBar(null); comboHud(1, 0); clearTips(); moveTo = null; press = null; blob.G.move = null; stick.style.display = 'none'; for (const k of poiOrder) if (pois[k].arrow) pois[k].arrow.style.display = 'none';
   if (kind === 'win') { timeBonus = round(tLeft) * 60; score += timeBonus; banner('🏆 THE TOWN IS YOURS!'); if (timeBonus) popup(V3(blob.G.c.x, blob.R, blob.G.c.z), '+' + timeBonus + ' TIME BONUS', '#ffd24a'); gs.power(); after(0.4, () => gs.wave()); }
   else if (kind === 'dead') { banner('💀 SPLATTERED!'); bs('hurt', { big: blob.R }); jolt(0.8); flashT = 0.25; fx.shock(V3(blob.G.c.x, 0.1, blob.G.c.z), 2 + blob.R * 2, 0x2a2440, 0.5); }
   else banner("⏰ TIME'S UP!"); endCard(kind === 'win'); }
@@ -632,7 +633,7 @@ function update(dt) { if (stopT > 0) { stopT -= dt; dt *= 0.12; } dt *= OD.slow;
   if (blindT > 0) blindT -= dt; if (nukeT > 0) { nukeT -= dt; if (nukeT <= 0) { blob.setSkin(skin); banner('THE GLOW FADES'); } }
   const bt = G.beat; if (bt > 0.8 && beatWas <= 0.8 && G.agit > 0.25) thump(0.5 + G.agit); beatWas = bt; if ((growlT -= dt) < 0) { growlT = rnd(6, 14); if (G.stage >= 1 && G.prey) growl(blob.R, 0.45); }
   hud(); if ((mapT -= dt) <= 0) { mapT = 0.15; drawMini(); }
-  if (state !== 'play') return; if (abd >= L().eat && pct() >= L().goal && poisDone() >= poiGoal()) finish('win'); else if (tLeft <= 0) finish('time'); }
+  if (state !== 'play') return; if (tLeft <= 0) finish('time'); else if (abd >= L().eat && pct() >= L().goal && poisDone() >= poiGoal()) { if (goalBtn.show(() => finish('win'), level < LEVELS.length ? 'NEXT LEVEL ▶' : 'FINISH ▶')) banner('✅ GOALS DONE!\nNEXT LEVEL, or stay for points'); } }
 // the title screen: it prowls a quiet town by itself
 function idle(dt) { played += dt; autoTick(dt); blob.update(dt, cam); eatTouching(); updatePeople(dt); updateCars(dt); if (blob.R > 1.9) blob.setMass(START_M); }
 

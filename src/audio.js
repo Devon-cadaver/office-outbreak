@@ -472,7 +472,7 @@ const FRAME = (() => { try { return window.parent !== window && window.parent.__
 export const SONGS_ALL = ['music/tornado-alley.mp3', 'music/twister-vs-army.mp3', 'music/clean-slate.mp3', 'music/feeding-ground.mp3', 'music/stomp-the-block.mp3', 'music/saving-you-the-trouble.mp3', 'music/tatsumaki-justice.mp3', 'music/my-little-disaster.mp3', 'music/my-little-disaster-2.mp3', 'music/napalm-requiem.mp3', 'music/beam-beam-baby.mp3', 'music/little-green-man-at-the-rodeo.mp3', 'music/the-whole-damn-world.mp3', 'music/what-a-beautiful-disaster.mp3'];
 export const SONGS_TORNADO = SONGS_ALL, SONGS_KAIJU = SONGS_ALL;
 const VOLS = [['LOW', 0.25], ['MED', 0.55], ['FULL BLAST', 0.95]];
-let SONGS = SONGS_ALL, volV = null, radioPaused = false, order = [], song = null, songGain = null, songI = -1, repeat = false, volI = 0, resumeAt = 0, shuffle = true; const hist = []; /* the songs start at LOW until you change it. shuffle: off = the songs play in list order. hist: the songs before this one (for ⏮) */
+let SONGS = SONGS_ALL, volV = null, radioPaused = false, order = [], song = null, songGain = null, songI = -1, repeat = false, volI = 1, resumeAt = 0, shuffle = true; const hist = []; /* the songs start at LOW until you change it. shuffle: off = the songs play in list order. hist: the songs before this one (for ⏮) */
 try { shuffle = localStorage.getItem('oo_radio_shuffle') !== '0'; } catch { /* ignore */ }
 try { const v = +localStorage.getItem('oo_music_vol'); if (v >= 0 && v < VOLS.length && localStorage.getItem('oo_music_vol') !== null) volI = v; } catch { /* ignore */ }
 try { const v = localStorage.getItem('oo_radio_vol'); if (v !== null && +v >= 0 && +v <= 1) volV = +v; } catch { /* ignore */ }

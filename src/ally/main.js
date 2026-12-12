@@ -23,6 +23,7 @@ import { initFullscreen } from '../fullscreen.js';
 import { showHowTo, tip, clearTips } from '../howto.js';
 import { coach, coachSeen, coachIdle, coachBusy, coachFrame, coachClear, tipsSetup } from '../coach.js';
 import { endCard, endClear } from '../endFx.js';
+import { goalBtn } from '../goalBtn.js';
 import { LOST } from '../chests.js';
 import { FUN, MODE, funInit, roundLost, diffPicker, roundK, starTag, awardStars, comboHud, bossBar, bossDue, miniDue, makeEvents, meteorShower, clearMeteors, funTick, buzz, dailyLevel, dailyWon, streakLevel, streakEnd, streakLine, makeWaves, endlessOver } from '../fun.js';
 import { makeRebuilder } from '../rebuild.js';
@@ -669,7 +670,7 @@ soundToggle($('taStart'), $('taPaused')); playerButton($('taPaused'), $('taPause
 // the soundtrack starts on the first tap and keeps rotating songs for as long as you're on Tornado Alley
 gameMusic($('taPaused'), SONGS_TORNADO); radioButton($('taPaused'), $('taPaused').querySelector('.menuBtn')); soundsMenu($('taPaused')); graphicsBtn($('taPaused')); readySfx(['wind', 'crowd', 'groan']);
 const fsMode = initFullscreen(() => state === 'play' || state === 'outro'); // full screen on play, back in after a browser drop-out, no page scrolling mid-round
-function start() { endClear();
+function start() { endClear(); goalBtn.hide();
   if (MODE === 'streak') level = streakLevel(LEVELS.length); if (MODE === 'endless') { level = LEVELS.length; waves.reset(); dyingT = 0; } rebuilder.clear(); RK = roundK('ta'); boss = null; bossBeat = bossCame = false; mb = null; mbBeat = mbMet = false; bossBar(null); comboHud(1, 0); clearMeteors(); events.reset(); fsMode.play();
   coachClear(); saveLast('ta', level); crowd.clear();
   if (state !== 'start' || roundN > 0) roundN++; ROUND = Math.round(L().time * RK.time); unlockAudio(); buildWorld(); makeStorm(); trip = 0; tripAt.copy(twObj.position); score = 0; totalD = 0; absorbed = false; chain = 0; lastHit = -9; tLeft = ROUND; played = 0; boostT = 0; lastRank = 0; moveTo = null; sinking.length = 0; peopleN = carsN = propsN = bDone = 0; clearPlanes();
@@ -696,7 +697,8 @@ let totalD = 0, absorbed = false; // absorbed: a bigger rogue twister swallowed 
 function totalWipe(at) { totalD = 5000 + Math.round(tLeft) * 250; score += totalD; banner('💥 TOTAL DESTRUCTION! 💥'); popup(at.clone().setY(4), '+' + totalD + ' TIME BONUS', '#ffd24a'); sfx.boom(); setTimeout(() => sfx.blast(), 300); flashT = 0.5; }
 // the round's over: the storm winds down and fades away in the town (about 3 s), then the prizes and the score
 let outroT = 0;
-function finish() { if (state !== 'play') return; restMark(false); state = 'outro'; outroT = 0; boss = null; mb = null; bossBar(null); comboHud(1, 0); foes.clear(); stopMusic(); setPlaneEngine(0); setWind(0); sUp(stick.id); clearTips(); moveTo = null;
+let goalT = 0;
+function finish() { if (state !== 'play') return; goalBtn.hide(); restMark(false); state = 'outro'; outroT = 0; boss = null; mb = null; bossBar(null); comboHud(1, 0); foes.clear(); stopMusic(); setPlaneEngine(0); setWind(0); sUp(stick.id); clearTips(); moveTo = null;
   banner('THE DESTRUCTION HAS ENDED!'); sfx.whoosh(); setTimeout(() => sfx.boom(), 350); setTimeout(() => sfx.whoosh(), 1200);
   { const won = !absorbed && Math.round((bDone / totalB) * 100) >= L().goal && poiOrder.filter((k) => pois[k].done).length >= Math.min(L().need, poiOrder.length); endCard(MODE === 'endless' ? null : won, won || absorbed ? null : 'NOT ENOUGH DESTROYED'); } /* LEVEL BEATEN! or LEVEL LOST! (the same test as the score screen's) */
   if (tw) tw.layers.forEach((Lr) => { Lr.userData.opOut = Lr.material.opacity; }); }
@@ -954,7 +956,7 @@ function clearHunters() { for (const h of hunters) scene.remove(h.c); hunters.le
 const right = new THREE.Vector3(), upv = new THREE.Vector3(), tmp = new THREE.Vector3(); let frameN = 0;
 const hudCache = {}; const setT = (id, v) => { v = String(v); if (hudCache[id] !== v) { hudCache[id] = v; $(id).textContent = v; } }; let rankShown = -1;
 function update(dt) {
-  played += dt; funTick(dt); if (boss) bossTick(dt); else if (mb) mbTick(dt); else if (MODE === 'endless') { endlessTick(dt); if (state !== 'play') return; } else tLeft -= dt; /* (a boss fight: the town's clock stops, the boss clock runs) */ events.tick(dt, !boss && !mb && tLeft > 12 && played > 20); comboHud(mult(), 1 - (played - lastHit) / 2.5); if (tLeft <= 0) { tLeft = 0; finish(); return; }
+  played += dt; funTick(dt); if (boss) bossTick(dt); else if (mb) mbTick(dt); else if (MODE === 'endless') { endlessTick(dt); if (state !== 'play') return; } else tLeft -= dt; /* (a boss fight: the town's clock stops, the boss clock runs) */ events.tick(dt, !boss && !mb && tLeft > 12 && played > 20); comboHud(mult(), 1 - (played - lastHit) / 2.5); if (tLeft <= 0) { tLeft = 0; finish(); return; } /* goals met: offer the next town, or stay for points */ if (MODE !== 'endless' && !goalBtn.on && (goalT -= dt) <= 0) { goalT = 0.5; if (!absorbed && Math.round((bDone / totalB) * 100) >= L().goal && poiOrder.filter((k) => pois[k].done).length >= Math.min(L().need, poiOrder.length)) { goalBtn.show(() => finish(), level < LEVELS.length ? 'NEXT LEVEL ▶' : 'FINISH ▶'); banner('✅ GOALS DONE!\nNEXT LEVEL, or stay for points'); } }
   coachTA(); if (played > 24) tip('ta_map', '🗺️ Tap the minimap to head across town.');
   // steering, in screen space mapped onto the ground
   let sx = stick.x + ((keys.d || keys.arrowright) ? 1 : 0) - ((keys.a || keys.arrowleft) ? 1 : 0), sy = stick.y + ((keys.s || keys.arrowdown) ? 1 : 0) - ((keys.w || keys.arrowup) ? 1 : 0);

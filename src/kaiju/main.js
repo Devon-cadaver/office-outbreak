@@ -40,6 +40,7 @@ import { createSpells } from './spells.js';
 import { anatomyOf, massOf, lungeR, bodyR, bodyH, collide, GRAB, VERB, pickGrab, grabThen, makeBrain, think, readStroke, strokeIcon } from './brawl.js';
 import { createFoes } from '../ally/foes.js';
 import { endCard, endClear } from '../endFx.js';
+import { goalBtn } from '../goalBtn.js';
 import { createPoiFx } from '../ally/poiFx.js';
 
 const $ = (id) => document.getElementById(id);
@@ -1352,7 +1353,7 @@ soundToggle($('taStart'), $('taPaused')); playerButton($('taPaused'), $('taPause
 // the soundtrack starts on the first tap and keeps rotating songs for as long as you're on Kaiju Madness
 gameMusic($('taPaused'), SONGS_KAIJU); radioButton($('taPaused'), $('taPaused').querySelector('.menuBtn')); soundsMenu($('taPaused')); graphicsBtn($('taPaused')); readySfx(['crowd']);
 const fsMode = initFullscreen(() => state === 'play' || state === 'outro'); // full screen on play, back in after a browser drop-out, no page scrolling mid-round
-function start() { endClear();
+function start() { endClear(); goalBtn.hide();
   if (MODE === 'streak') level = streakLevel(LEVELS.length); if (MODE === 'endless') { level = LEVELS.length; waves.reset(); } rebuilder.clear(); RK = roundK('kj'); boss = null; bossBeat = bossCame = false; mbClear(); mbBeat = mbMet = false; bossBar(null); comboHud(1, 0); clearMeteors(); events.reset(); fsMode.play();
   megaT = 0; megaUsed = false; megaDropT = 25 + Math.random() * 15; if (megaDrop) scene.remove(megaDrop.g); megaDrop = null; megaArrow.style.display = 'none'; megaEl.className = 'hidden'; megaBtn.classList.add('hidden'); for (const b of blasts) b.remove(); blasts.length = 0; camK = 1; roundId++;
   clearAnims();
@@ -1385,7 +1386,8 @@ function die() { if (died) return; died = true; me.act('ko'); banner('KAIJU DOWN
 // time's up: the monster burrows back into the ground (flyers take off into the sky) and the city goes quiet, then the
 // prizes and the score
 let outroT = 0, camHold = false, bike = null;
-function finish() { if (state !== 'play') return; boss = null; mbClear(); bossBar(null); comboHud(1, 0); foes.clear(); state = 'outro'; outroT = 0; camHold = false; bike = null; bout = null; meToss = null; finishing = false; rangedBtn.classList.add('hidden'); finishBtn.classList.add('hidden'); megaBtn.classList.add('hidden'); mini = null; miniEl.className = 'hidden'; stopMusic(); setPlaneEngine(0); sUp(stick.id); clearTips(); moveTo = null; megaT = 0; megaEl.className = 'hidden';
+let goalT = 0;
+function finish() { if (state !== 'play') return; goalBtn.hide(); boss = null; mbClear(); bossBar(null); comboHud(1, 0); foes.clear(); state = 'outro'; outroT = 0; camHold = false; bike = null; bout = null; meToss = null; finishing = false; rangedBtn.classList.add('hidden'); finishBtn.classList.add('hidden'); megaBtn.classList.add('hidden'); mini = null; miniEl.className = 'hidden'; stopMusic(); setPlaneEngine(0); sUp(stick.id); clearTips(); moveTo = null; megaT = 0; megaEl.className = 'hidden';
   banner(totalD ? 'THE TOWN WAS DESTROYED' : 'THE MADNESS HAS ENDED!'); me.act('cast'); sfx.boom(); setTimeout(() => sfx.whoosh(), 500); setTimeout(() => sfx.blast(), 1300);
   { const won = !died && Math.round((bDone / totalB) * 100) >= L().goal && poiOrder.filter((k) => pois[k].done).length >= Math.min(L().need, poiOrder.length); endCard(MODE === 'endless' ? null : won, won ? null : 'NOT ENOUGH DESTROYED'); } } /* LEVEL BEATEN! or LEVEL LOST! (the score screen's test) */
 // Mike leaves town on his chopper: it bursts up out of the street (0-0.9 s), he hops on (0.9-1.5), revs, and guns it
@@ -1514,7 +1516,7 @@ const hudCache = {}; const setT = (id, v) => { v = String(v); if (hudCache[id] !
 function update(dt) {
   if (tag) { tagTick(dt); if (tag && !tag.swapped) return; } /* (the round waits while the new monster comes in; once it has taken over you can go) */
   if (me) { brPrev.px = me.g.position.x; brPrev.pz = me.g.position.z; } if (rival) { brPrev.qx = rival.g.position.x; brPrev.qz = rival.g.position.z; }
-  played += dt; funTick(dt); if (boss) bossTick(dt); else if (mb) mbTick(dt); else if (MODE === 'endless') endlessTick(dt); else if (!(totalD && rival)) tLeft -= dt; /* town destroyed: the clock waits for a fight to finish (and a boss fight stops it: the boss clock runs) */ events.tick(dt, !boss && !mb && !rival && !bout && !mini && tLeft > 12 && played > 20); comboHud(mult(), 1 - (played - lastHit) / 2.5); if (tLeft <= 0) { tLeft = 0; finish(); return; }
+  played += dt; funTick(dt); if (boss) bossTick(dt); else if (mb) mbTick(dt); else if (MODE === 'endless') endlessTick(dt); else if (!(totalD && rival)) tLeft -= dt; /* town destroyed: the clock waits for a fight to finish (and a boss fight stops it: the boss clock runs) */ events.tick(dt, !boss && !mb && !rival && !bout && !mini && tLeft > 12 && played > 20); comboHud(mult(), 1 - (played - lastHit) / 2.5); if (tLeft <= 0) { tLeft = 0; finish(); return; } /* goals met: offer the next town, or stay for points */ if (MODE !== 'endless' && !goalBtn.on && (goalT -= dt) <= 0) { goalT = 0.5; if (!died && Math.round((bDone / totalB) * 100) >= L().goal && poiOrder.filter((k) => pois[k].done).length >= Math.min(L().need, poiOrder.length)) { goalBtn.show(() => finish(), level < LEVELS.length ? 'NEXT LEVEL ▶' : 'FINISH ▶'); banner('✅ GOALS DONE!\nNEXT LEVEL, or stay for points'); } }
   coachKJ();
   const g = me.g, K = KAIJU[me.id];
   // size = health: the bar, the stage, the scale

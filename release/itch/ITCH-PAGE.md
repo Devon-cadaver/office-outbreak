@@ -1,8 +1,8 @@
 # My Little Disaster — itch.io page kit
 
-Everything needed to set up https://devs66.itch.io/ for the game. Current version: **1.65.1**. Upload `release/tornado-time-web-v1.65.1.zip` as an **HTML** project. Each version gets its own zip (`-vX.Y.Z`), so older builds stay in `release/` to fall back to. The zip keeps its old `tornado-time-web` name so the list of builds stays in one run.
+Everything needed to set up https://devs66.itch.io/ for the game. Current version: **1.66.0**. Upload `release/tornado-time-web-v1.66.0.zip` as an **HTML** project. Each version gets its own zip (`-vX.Y.Z`), so older builds stay in `release/` to fall back to. The zip keeps its old `tornado-time-web` name so the list of builds stays in one run.
 
-The collection is called **My Little Disaster** from 1.56.0: five games in one. **Tornado Time!** is the main game; **Kaiju Madness**, **Zombie Air Raid**, **Beam 'Em Up!** and **Blob Unleashed!** are the bonus games. (Before that it was Tornado Time!, and before that Dead City: Tornado Alley. Older zips keep their old names.)
+The collection is called **My Little Disaster** from 1.56.0, and has six games in one from 1.64.0. **Tornado Time!** is the main game; **Kaiju Madness**, **Zombie Air Raid**, **Beam 'Em Up!**, **Blob Unleashed!** and **Horde Havoc!** are the bonus games. (Before that it was Tornado Time!, and before that Dead City: Tornado Alley. Older zips keep their old names.)
 
 > All monsters, robots and characters in My Little Disaster are original creations. Any resemblance to other characters is coincidental.
 
@@ -12,15 +12,15 @@ The collection is called **My Little Disaster** from 1.56.0: five games in one. 
 |---|---|
 | Title | My Little Disaster |
 | Project URL | `my-little-disaster` if you want the address to match. Changing it breaks links to the old address, so keep the old one if people already have it. |
-| Short description / tagline | Five disasters in one: be the tornado, the kaiju, the zombie-burning bomber, the UFO or the blob, and wreck the town. |
+| Short description / tagline | Six disasters in one: be the tornado, the kaiju, the zombie-burning bomber, the UFO, the blob or the zombie horde, and wreck the town. |
 | Classification | Game |
 | Kind of project | **HTML** |
-| Uploads | `tornado-time-web-v1.65.1.zip` (about 59 MB, mostly the fourteen songs). On an update, upload the new zip and delete or hide the old upload. Tick **This file will be played in the browser**. |
+| Uploads | `tornado-time-web-v1.66.0.zip` (about 59 MB, mostly the fourteen songs). On an update, upload the new zip and delete or hide the old upload. Tick **This file will be played in the browser**. |
 | Embed options | Viewport **Click to launch in fullscreen**, or embed 480 × 854 (phone portrait) / 960 × 640 (desktop). Tick **Mobile friendly** and **Fullscreen button**. Orientation: Portrait for phones. |
 | Frame options | Leave SharedArrayBuffer off. No special headers needed. |
 | Pricing | Free (or "No payments"). |
 | Genre | Action |
-| Tags | tornado, destruction, arcade, kaiju, zombies, ufo, blob, browser, mobile, low-poly |
+| Tags | tornado, destruction, arcade, kaiju, zombies, horde, ufo, blob, browser, mobile |
 | Made with | Three.js |
 | Average session | A few minutes |
 | Inputs | Touchscreen, Mouse, Keyboard |
@@ -46,9 +46,9 @@ itch shows screenshots in upload order: Tornado Time! first (the main game), the
 
 ## Description (paste into the page body; Markdown works)
 
-# MY LITTLE DISASTER: five disasters in one
+# MY LITTLE DISASTER: six disasters in one
 
-Be the tornado. Be the monster. Burn the horde from the air, beam the town up, or be the blob that eats it. Five games, one wrecked town.
+Be the tornado. Be the monster. Burn the horde from the air, beam the town up, be the blob that eats it, or be the horde itself. Six games, one wrecked town.
 
 ## Main game: TORNADO TIME!
 
@@ -83,7 +83,7 @@ Be the tornado. Be the monster. Burn the horde from the air, beam the town up, o
 
 ▶ **Straight in.** Hit QUICK PLAY and you are in a round. No tutorial: the first time something new turns up, the round pauses and shows you what to do.
 
-📻 **Thirteen original songs** on the in-game radio.
+📻 **Fourteen original songs** on the in-game radio, in every game.
 
 ## Bonus game: KAIJU MADNESS
 
@@ -101,15 +101,29 @@ Two are yours from the start. Win the rest in the prize games after each round.
 
 ## Bonus game: ZOMBIE AIR RAID
 
-The town is overrun. Fly a **napalm bomber** (fast, never stops, lays walls of fire) or a **rocket heli** (hovers, fires rockets) and bring the horde down to the goal before time runs out. Big buildings are solid, so mind the towers, and spare the living: burn too many and the mission fails.
+The town is overrun. Fly a **napalm bomber** (fast, never stops, lays walls of fire) or a **rocket heli** (hovers, fires rockets) and bring the horde down to the goal before time runs out. Big buildings are solid, so mind the towers, and spare the living: burn too many and the mission fails. **56 aircraft skins**, each with its own nose gun, its own bombs or rockets, and its own nuke.
 
 ## Bonus game: BEAM 'EM UP!
 
-**Be the UFO**, or the three-legged **Longshanks** walker. Hover over people and cars and the beam takes them up; the death ray zaps every building you pass. Power up from E1 to E5 for bigger guns, all the way to the big nuke, while the army throws everything it has at you.
+**Be the UFO**, or the three-legged **Longshanks** walker. Hover over people and cars and the beam takes them up; the death ray zaps every building you pass. Power up from E1 to E5 for bigger guns, all the way to the big nuke, while the army throws everything it has at you. **28 saucers and 17 walkers** to collect, each with its own death ray show.
 
 ## Bonus game: BLOB UNLEASHED!
 
 **You are the blob.** Crawl out of the sewer as a little Spawn and eat the town: people, cars, soldiers, then whole houses as your goo rolls over them like a wave, and towers as a fanged mouth climbs them and chomps them down. Grow through five sizes to the Apex, grab people with your tendrils, pounce, and unleash Spike Burst, Tendril Whip, Hammer Fist and Tendril Surge. Flamethrowers, foam teams, freeze cannons and five mini bosses try to stop you. With its own song, *The Whole Damn World*, and 13 blob skins in the Skin Shop.
+
+## Bonus game: HORDE HAVOC!
+
+**You are patient zero.** Start as one zombie, bite your first victim, and grow a horde of up to 150 that pulls down houses, shops and the big targets, with more people pouring out of every building you wreck.
+
+🧟 **Every zombie thinks for itself.** They peel off in ones, twos and threes after people they have spotted, squeeze down alleys, wander about when you stop, and hurry back when they stray.
+
+🧬 **12 mutations, 5 abilities, 18 power-ups.** Chargers, giants, spitters and stranger things join the crowd as it grows.
+
+🚓 **The town fights back harder each time.** Police, then riot police with shields and barricades, then the army with tanks, the flamethrowers and foam teams from Blob Unleashed!, and the bomber and helicopter from Zombie Air Raid, on the other side this time. A coloured glow under each enemy tells you who is who.
+
+👹 **A boss in each of the six towns**, from Sheriff Boomstick to the Apocalypse Prevention Unit.
+
+It uses the zombie skins from the Skin Shop, and has its own song, *What a Beautiful Disaster*.
 
 *Plays in your browser. Built for phones (hold it upright); works with mouse and keyboard too. All monsters, robots and characters are original creations.*
 
@@ -123,16 +137,19 @@ The town is overrun. Fly a **napalm bomber** (fast, never stops, lays walls of f
 
 **Blob Unleashed!:** drag to crawl; tap someone nearby to grab them with a tendril; flick or press POUNCE to leap; ATTACK fires your special move.
 
+**Horde Havoc!:** drag to lead the horde; the zombies bite whoever they reach. Stand the leader at a building and the horde tears it down. Tap the buttons at the bottom right to fire an ability.
+
 **Kaiju Madness:** drag to walk, tap to smash or strike. Near a rival, tap to swing and hit the glowing dots (gold: critical, red: counter its swing, purple: instant daze).
 
 ## Bio (for the devs66 profile)
 
-Small browser games built fast, tested on a phone, and tuned by playing. My Little Disaster is five of them in one: you are the tornado, the kaiju, the bomber, the UFO and the blob.
+Small browser games built fast, tested on a phone, and tuned by playing. My Little Disaster is six of them in one: you are the tornado, the kaiju, the bomber, the UFO, the blob and the zombie horde.
 
 ## Version history
 
 - **1.65.0** (2026-12-11): Horde Havoc! horde overhaul: every zombie now thinks for itself. Each has its own pace, eyesight and place in the crowd; they break off in ones, twos and threes after people they have claimed, find their own way round buildings on both sides, wander and stand about when you stop, and hurry back if they stray. Alleys between houses are open now, stuck zombies free themselves, and big hordes draw far fewer models at once so they run smoother. Cars never leave the road. Police and bosses are zombie-sized, with coloured glows: blue police, yellow soldiers, red flamethrowers, white foam team. Doors and windows no longer drift off buildings being pounded. Debug view with ?hhdebug.
 - **1.65.1** (2026-12-11): Horde Havoc! fixes. The Disinfector, the foam van boss of the second town, can be beaten now: it drives slower, parks while it sprays, its foam leaves gaps, any zombie touching it pounds it, and the horde goes for a boss as soon as the leader is near. Tanks, missile trucks, the special trucks and boss vehicles are solid to each other and queue up instead of driving through one another.
+- **1.66.0** (2026-12-12): NEXT LEVEL button. Once a round's goals are met a small green NEXT LEVEL button appears: tap it to go on to the next town, or ignore it and keep wrecking for points until the clock runs out (it still counts as a win). In Tornado Time! and Kaiju Madness you can now leave early; Beam 'Em Up!, Blob Unleashed! and Horde Havoc! no longer end the moment the goals are met. Music now starts at medium instead of low for anyone who has not picked a volume.
 - **1.64.0** (2026-12-11): New bonus game: Horde Havoc! You start as one zombie and bite your way up to a horde of 150 that tears down houses, shops and the big targets, with more people pouring out of every wrecked building. 12 mutations, 5 abilities, 18 power-ups, police and riot police, barricades, the army, the special units from Blob Unleashed!, the bomber and helicopter from Zombie Air Raid, and a boss in each of the six towns. It uses the zombie skins from the Skin Shop and its prize games can win you one. New song on the radio: What a Beautiful Disaster, the first song you hear the first time you play it.
 - **1.63.1** (2026-12-10): Blob Unleashed! skins work like the other games now: every round starts in the newest skin you won (in the prize games or the shop) or picked, and the pause menu has a CHOOSE SKIN button listing the skins you own. Picking one makes the blob burst out of its old goo in the new colour with a shockwave, and the round carries on.
 - **1.63.0** (2026-12-10): New song on the radio: The Whole Damn World, the Blob Unleashed! song. It is in the radio and the shuffle for every game, and it is the first song you hear the first time you play Blob Unleashed!.
