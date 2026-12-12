@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>My Little Disaster trailer</title>
+<title>My Little Disaster videos</title>
 <style>
   body { margin: 0; min-height: 100vh; background: #1a0b33; color: #fff; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 22px 16px 40px; box-sizing: border-box; text-align: center; }
   h1 { font-size: 22px; margin: 6px 0 0; }
@@ -16,16 +16,16 @@
   .pick a.on { background: #ffd02a; border-color: #ffd02a; color: #2a1500; }
   p { max-width: 460px; margin: 0; line-height: 1.45; color: #d9cff0; font-size: 15px; }
 </style>
-<h1>My Little Disaster trailer</h1>
-<div class="pick"><a id="pTall" href="?v=tall">Tall (phone)</a><a id="pWide" href="?v=wide">Wide (TV, PC)</a></div>
+<h1 id="ttl">My Little Disaster trailer</h1>
+<div class="pick"><a id="pTall" href="?v=tall">Trailer, tall</a><a id="pWide" href="?v=wide">Trailer, wide</a><a id="pHow" href="?v=how">How to Play</a></div>
 <video id="vid" controls playsinline preload="metadata"></video>
 <button id="save" disabled>Getting the video ready...</button>
 <a class="btn" id="dl">Download the file</a>
 <p id="tip">When the green button is ready, tap it and choose <b>Save Video</b>. If it does nothing, use the purple button: the file goes to your Downloads (on iPhone: the Files app, Downloads folder).</p>
 <script>
-  /* two versions: tall 1080x1920 (the default) and wide 1280x720. The green button hands the video to the phone's own share sheet, which has "Save Video" (to Photos) on iPhone */
-  const wide = new URLSearchParams(location.search).get('v') === 'wide', src = wide ? 'trailer.mp4' : 'trailer-vertical.mp4', name = 'my-little-disaster-trailer' + (wide ? '' : '-vertical') + '.mp4';
-  document.getElementById(wide ? 'pWide' : 'pTall').className = 'on'; document.getElementById('vid').src = src; const dl = document.getElementById('dl'); dl.href = src; dl.download = name;
+  /* three videos: the trailer tall 1080x1920 (the default) and wide 1280x720, and the How to Play video (tall 720x1280, ?v=how). The green button hands the video to the phone's own share sheet, which has "Save Video" (to Photos) on iPhone */
+  const v = new URLSearchParams(location.search).get('v'), wide = v === 'wide', how = v === 'how', src = how ? 'how-to-play.mp4' : wide ? 'trailer.mp4' : 'trailer-vertical.mp4', name = how ? 'my-little-disaster-how-to-play.mp4' : 'my-little-disaster-trailer' + (wide ? '' : '-vertical') + '.mp4';
+  document.getElementById(how ? 'pHow' : wide ? 'pWide' : 'pTall').className = 'on'; if (how) document.getElementById('ttl').textContent = 'My Little Disaster: How to Play'; document.getElementById('vid').src = src; const dl = document.getElementById('dl'); dl.href = src; dl.download = name;
   const b = document.getElementById('save'), tip = document.getElementById('tip'); let file = null;
   fetch(src).then((r) => { if (!r.ok) throw new Error(r.status); return r.blob(); }).then((blob) => {
     file = new File([blob], name, { type: 'video/mp4' });
