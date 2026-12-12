@@ -548,7 +548,7 @@ export function buildCity(scene, wall, level) {
       else if (R() < 0.5) addX(box, FUT ? (R() < 0.5 ? neonC : neonM) : awningMats[(R() * 3) | 0], 1.3, FUT ? 0.04 : 0.08, 0.5, fx + dx * 0.25, 1.05, fz + dz * 0.25, ry);
       // a shopfront: display windows either side of the door, a coloured sign band over them with a strip light under it
       if (!PAST && !FUT && floors <= 4 && R2() < 0.62) { const tx = Math.abs(dz) > 0.5 ? 1 : 0, tz = 1 - tx;
-        for (const k of [-1, 1]) { addX(box, frameMat, 0.86, 0.7, 0.05, fx + tx * k * 0.98, 0.5, fz + tz * k * 0.98, ry); addX(box, R2() < 0.75 ? litWin : darkWin, 0.76, 0.6, 0.07, fx + tx * k * 0.98, 0.5, fz + tz * k * 0.98, ry); }
+        const ww = footprint / 2 - 0.35 - 0.12, wc = 0.35 + 0.08 + ww / 2; /* each display window fits between the door frame and the corner of the wall (they used to be wider than the wall and hang off both corners) */ for (const k of [-1, 1]) { addX(box, frameMat, ww, 0.7, 0.05, fx + tx * k * wc, 0.5, fz + tz * k * wc, ry); addX(box, R2() < 0.75 ? litWin : darkWin, ww - 0.1, 0.6, 0.07, fx + tx * k * wc, 0.5, fz + tz * k * wc, ry); }
         addX(box, SIGNS[(R2() * SIGNS.length) | 0], footprint * 0.84, 0.26, 0.08, fx + dx * 0.02, 1.3, fz + dz * 0.02, ry); addX(box, litWin, footprint * 0.7, 0.035, 0.1, fx + dx * 0.02, 1.15, fz + dz * 0.02, ry); }
     }
     // up on the roof: a parapet round a darker deck, then whatever suits the building (a water tank on a brick walk-up,
