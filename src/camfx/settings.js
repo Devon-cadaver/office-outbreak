@@ -1,6 +1,6 @@
 /* Camera & Cinematic Effects: the player's settings, the presets, and keeping them saved (localStorage 'oo_camfx', shared by every
-   game). Miniature is the default preset for new players. (Dec 13 2026, Sean: "Miniature Mode — Enabled by default") */
-const KEY = 'oo_camfx';
+   game). CLASSIC (no effects) is the default since v1.75.2, when Miniature on by default made the game lag; Miniature is one tap away */
+const KEY = 'oo_camfx2'; /* (v1.75.2: a fresh key, so everyone starts back on CLASSIC; 'oo_camfx' held the 1.75.0 settings) */
 /* every switch has a strength beside it (0..1, the slider). Camera: zoomK multiplies the game's own zoom, height tilts the camera up or
    down (-1..1), smooth is extra follow smoothing (0 = the game's own), shake scales every shake (0..2) */
 const BASE = { mini: false, miniK: 0.7, focusW: 0.5, height: 0, zoomK: 1, proj: 'ortho', smooth: 0.35, shake: 1, dynZoom: false,
@@ -14,7 +14,7 @@ export const PRESETS = {
   horror: { label: 'HORROR', icon: '🧟', set: { mini: true, miniK: 0.5, focusW: 0.45, grade: 'horror', gradeK: 0.8, ao: true, aoK: 0.75, film: true, filmK: 0.6, vig: true, vigK: 0.75, bloom: true, bloomK: 0.35, heat: true, heatK: 0.4, smooth: 0.45, orbit: true } },
   arcade: { label: 'ARCADE CHAOS', icon: '💥', set: { grade: 'arcade', gradeK: 0.8, bloom: true, bloomK: 0.75, chroma: true, chromaK: 0.7, wave: true, waveK: 0.8, rblur: true, rblurK: 0.5, flare: true, flareK: 0.5, heat: true, heatK: 0.6, shake: 1.5, dynZoom: true, dutch: true, slowmo: true, orbit: true, director: true, smooth: 0.3 } },
 };
-export const DEFAULT_PRESET = 'miniature';
+export const DEFAULT_PRESET = 'classic'; /* (Dec 13 2026, Sean: "the game is laggy now": the effects are the player's choice, the game starts with its own plain look, which costs nothing) */
 const fromPreset = (k) => ({ ...BASE, ...PRESETS[k].set, preset: k });
 let S = fromPreset(DEFAULT_PRESET);
 try { const v = JSON.parse(localStorage.getItem(KEY) || 'null'); if (v && typeof v === 'object') { for (const k in BASE) if (k in v && typeof v[k] === typeof BASE[k]) S[k] = v[k]; if (typeof v.preset === 'string') S.preset = v.preset; } } catch { /* a damaged save: the defaults */ }

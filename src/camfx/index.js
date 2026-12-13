@@ -72,8 +72,8 @@ export function camFx(renderer) {
     pDelta = d - cam.position.distanceTo(tmp); pcam.position.copy(tmp).addScaledVector(fwd, -d); pcam.quaternion.copy(cam.quaternion); pcam.near = Math.max(0.5, d * 0.08); pcam.far = d + cam.far; pcam.updateProjectionMatrix(); pcam.updateMatrixWorld(); return pcam; }
   /* the effects compiled in, from the settings and how busy the screen is */
   function wants(s, viewCam) { const rm = reducedMotion(), lo = s.quality === 'low' || (s.quality === 'auto' && lite());
-    const on = { tilt: s.mini && s.miniK > 0.01, ao: s.ao && s.aoK > 0.01 && !lo, bloom: s.bloom && s.bloomK > 0.01, flare: s.flare && s.flareK > 0.01, chroma: s.chroma && s.chromaK > 0.01 && !rm, wave: s.wave && s.waveK > 0.01 && !rm, rblur: s.rblur && s.rblurK > 0.01 && !rm, film: s.film && s.filmK > 0.01, heat: s.heat && s.heatK > 0.01 && !rm, grade: s.grade !== 'none' && (s.gradeK > 0.01 || s.mini), vig: s.vig && s.vigK > 0.01, persp: !!viewCam.isPerspectiveCamera, low: lo };
-    if (on.ao) { on.aoN = s.quality === 'high' ? 6 : 4; on.aoS = s.quality === 'high' ? 3 : 2; }
+    const on = { tilt: s.mini && s.miniK > 0.01, ao: s.ao && s.aoK > 0.01 && !lo, bloom: s.bloom && s.bloomK > 0.01, flare: s.flare && s.flareK > 0.01, chroma: s.chroma && s.chromaK > 0.01 && !rm, wave: s.wave && s.waveK > 0.01 && !rm, rblur: s.rblur && s.rblurK > 0.01 && !rm, film: s.film && s.filmK > 0.01, heat: s.heat && s.heatK > 0.01 && !rm, grade: s.grade !== 'none' && (s.gradeK > 0.01 || s.mini), vig: s.vig && s.vigK > 0.01, persp: !!viewCam.isPerspectiveCamera, low: lo, hq: s.quality === 'high' };
+    if (on.ao) { on.aoN = on.hq ? 6 : 4; on.aoS = on.hq ? 3 : 1; } /* (HIGH: smoother edges and fuller shadows; AUTO stays light) */
     return on; }
   const anyOn = (on) => on.tilt || on.ao || on.bloom || on.flare || on.chroma || on.wave || on.rblur || on.film || on.heat || on.grade || on.vig;
   /* draw a frame */
@@ -81,6 +81,8 @@ export function camFx(renderer) {
   let rigged = null, rigCam = null, rigView = null, fdt = 0;
   function camOf(cam0) { if (rigged === cam0 && rigView) return rigView; const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now; t += dt; fdt = dt;
     slowCd -= dt; if (slowT > 0) { slowT -= dt; slowK += (0.35 - slowK) * Math.min(1, dt * 10); } else slowK += (1 - slowK) * Math.min(1, dt * 4);
+    const s0 = S(); /* nothing to add to the game's own camera (CLASSIC): leave it exactly as the game placed it */
+    if (s0.smooth <= 0.01 && !s0.height && s0.zoomK === 1 && !s0.orbit && !s0.dynZoom && !s0.director && !s0.dutch && s0.proj !== 'persp' && !s0.wave && !s0.chroma && !s0.flare && !s0.heat && !s0.slowmo && !waves.length && !flares.length) { BUS.ev.length = 0; rigCam = cam0; rigView = cam0; persp = false; rigged = cam0; smOk = false; return cam0; }
     rigCam = rig(cam0, dt); persp = S().proj === 'persp' && rigCam.isOrthographicCamera; rigView = persp ? perspOf(rigCam) : rigCam; rigged = cam0; return rigView; }
   function render(scene, cam0) { const view = camOf(cam0), cam = rigCam, dt = fdt; rigged = null; const s = S();
     const on = wants(s, view), info = renderer.info, keepReset = info.autoReset;

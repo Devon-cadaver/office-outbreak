@@ -102,8 +102,10 @@ export function createPost(renderer) {
   const comp = mk(COMP, U); let defKey = '';
   let rt = null, rA = null, rB = null, rC = null, rD = null, rtKey = '';
   const sz = new THREE.Vector2();
-  function targets(low) { renderer.getDrawingBufferSize(sz); const w = Math.max(2, sz.x | 0), h = Math.max(2, sz.y | 0), samples = !low && aa && renderer.capabilities.isWebGL2 ? 4 : 0, key = w + 'x' + h + 's' + samples;
-    if (key === rtKey) return; rtKey = key; for (const r of [rt, rA, rB, rC, rD]) if (r) r.dispose();
+  let rtW = 0, rtH = 0, rtS = -1;
+  function targets(low, hq) { renderer.getDrawingBufferSize(sz); const w = Math.max(2, sz.x | 0), h = Math.max(2, sz.y | 0), samples = hq && !low && aa && renderer.capabilities.isWebGL2 ? 4 : 0, key = w + 'x' + h + 's' + samples;
+    /* the games change their drawing size as the frame rate moves: the pictures are only made anew for a real change (a fifth or more), not every small step */
+    if (key === rtKey || (rt && samples === rtS && Math.abs(w / rtW - 1) < 0.2 && Math.abs(h / rtH - 1) < 0.2 && !low === (rt.texture.type === THREE.HalfFloatType))) return; rtW = w; rtH = h; rtS = samples; rtKey = key; for (const r of [rt, rA, rB, rC, rD]) if (r) r.dispose();
     const dt = new THREE.DepthTexture(w, h); if (stencil) { dt.format = THREE.DepthStencilFormat; dt.type = THREE.UnsignedInt248Type; } else dt.type = THREE.UnsignedIntType;
     rt = new THREE.WebGLRenderTarget(w, h, { type: low ? THREE.UnsignedByteType : THREE.HalfFloatType, samples, depthBuffer: true, stencilBuffer: stencil, depthTexture: dt });
     const o = { type: THREE.HalfFloatType, depthBuffer: false }, w4 = Math.max(1, w >> 2), h4 = Math.max(1, h >> 2), w8 = Math.max(1, w >> 3), h8 = Math.max(1, h >> 3);
@@ -112,7 +114,7 @@ export function createPost(renderer) {
   function pass(mat, target) { quad.material = mat; renderer.setRenderTarget(target); renderer.render(quad, quadCam); }
   function blurPair(a, b, w, h) { blur.uniforms.tSrc.value = a.texture; blur.uniforms.dir.value.set(1 / w, 0); pass(blur, b); blur.uniforms.tSrc.value = b.texture; blur.uniforms.dir.value.set(0, 1 / h); pass(blur, a); }
   /* on: which effects are compiled in ({ tilt, ao, bloom, flare, chroma, wave, rblur, film, heat, grade, vig, persp, aoN, aoS }). draw: draws the scene */
-  function render(on, draw, cam) { const low = !!on.low; targets(low);
+  function render(on, draw, cam) { const low = !!on.low; targets(low, !!on.hq);
     const key = Object.keys(on).filter((k) => on[k] && k !== 'low').map((k) => k + on[k]).join(',');
     if (key !== defKey) { defKey = key; const D = {}; if (on.tilt) D.TILT = 1; if (on.ao) { D.AO = 1; D.AO_N = on.aoN || 4; D.AO_S = on.aoS || 2; } if (on.bloom) D.BLOOM = 1; if (on.flare) D.FLARE = 1; if (on.chroma) D.CHROMA = 1; if (on.wave) D.WAVE = 1; if (on.rblur) D.RBLUR = 1; if (on.film) D.FILM = 1; if (on.heat) D.HEAT = 1; if (on.grade) D.GRADE = 1; if (on.vig) D.VIG = 1; if (on.persp) D.PERSP = 1; comp.defines = D; comp.needsUpdate = true; }
     const was = renderer.getRenderTarget(); renderer.setRenderTarget(rt); renderer.clear(); draw();
