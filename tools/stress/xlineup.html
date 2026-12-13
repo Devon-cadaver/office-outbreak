@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>zombie collections lineup (dev only)</title>
+<style>body{margin:0;background:#4a5a4a;font:11px sans-serif;color:#fff;overflow:hidden}#l{position:absolute;inset:0;pointer-events:none}#l div{position:absolute;transform:translateX(-50%);text-align:center;text-shadow:0 1px 2px #000;white-space:nowrap}</style></head>
+<body><div id="l"></div>
+<script type="module">
+/* Dev-only picture of Horde Havoc!'s zombie collections: one row per collection, one zombie per variant, at a close-up camera.
+   ?ids=doll,puppet (default: every built one)  &cols=8  &side=1 (turned three-quarters)  &back=1  &walk=0.4 (a walk phase)
+   Not part of the game build (vite builds only the game pages). Sets window.__ready when drawn. */
+import * as THREE from 'three';
+import { makeFigure, animateJoints, figureGeo, crowdGeo } from '/src/figure2.js';
+import { xBody, builtX, HX } from '/src/hordeX/index.js';
+import { HX_IDS } from '/src/hordeX/data.js';
+const q = new URLSearchParams(location.search), ids = (q.get('ids') || HX_IDS.join(',')).split(',').filter((k) => HX[k] && builtX(k));
+const W = innerWidth, H = innerHeight, r = new THREE.WebGLRenderer({ antialias: true }); r.setSize(W, H); r.setPixelRatio(1); document.body.prepend(r.domElement);
+const sc = new THREE.Scene(); sc.background = new THREE.Color(0x56664f); sc.add(new THREE.HemisphereLight(0xeef4ff, 0x4a4a3a, 1.6)); const sun = new THREE.DirectionalLight(0xffffff, 1.7); sun.position.set(3, 8, 6); sc.add(sun);
+const cols = +(q.get('cols') || 8), rows = ids.length, gx = 1.55, gy = 3.4, wide = (cols - 1) * gx, tall = (rows - 1) * gy;
+const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100), asp = W / H, need = Math.max((wide + 2) / asp, tall + 3.6) / 2; cam.left = -need * asp; cam.right = need * asp; cam.top = need; cam.bottom = -need;
+cam.position.set(0, 1.5 + 2.2, 30); cam.lookAt(0, 1.5, 0); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+const lab = document.getElementById('l'), spin = q.has('back') ? Math.PI : q.has('side') ? -0.6 : -0.25, ph = +(q.get('walk') || 0);
+ids.forEach((id, row) => { const n = HX[id].vars.length; for (let v = 0; v < n; v++) { const hb = xBody(id, v), o = hb.outfit;
+  const g = makeFigure('horde', { look: id, vari: v, shirt: o.shirt, pants: o.pants, skin: o.skin, hairC: o.hair, eye: hb.eye, gland: hb.gland, seed: 1 });
+  g.position.set(-wide / 2 + v * gx, tall / 2 - row * gy, 0); g.rotation.y = spin; g.userData.phase = ph; g.userData.idle = 0; g.userData.tilt = 0; g.userData.armOff = 0; animateJoints(g); sc.add(g);
+  const p = g.position.clone().setY(g.position.y - 0.25).project(cam), d = document.createElement('div'); d.style.left = ((p.x + 1) / 2 * W) + 'px'; d.style.top = ((1 - p.y) / 2 * H) + 'px';
+  d.textContent = (v === 0 ? HX[id].name + ': ' : '') + HX[id].vars[v][0] + ' (' + HX[id].vars[v][1] + ')'; lab.appendChild(d); } });
+r.render(sc, cam); window.__F = { figureGeo, crowdGeo, builtX, HX, HX_IDS }; window.__ready = ids.length;
+</script></body></html>

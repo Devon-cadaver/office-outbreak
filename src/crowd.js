@@ -34,7 +34,8 @@ export function createCrowd(scene, max = 420, opt = {}) {
   const cc = new Map(), tc = new THREE.Color(), lin = (hex) => { let c = cc.get(hex); if (!c) { tc.setHex(hex); c = [tc.r, tc.g, tc.b]; cc.set(hex, c); } return c; };
   const DEF = [0x4f8fd6, 0x3b3f55, 0xf0c9a6, 0x4a2f1c], SLOT = [A.iShirt.array, A.iPants.array, A.iSkin.array, A.iHair.array]; let stamp = 0; const hidden = [];
   // lists: [[people, armsOut], ...]. Everyone further than nearR from (cx, cz) is drawn here instead of as themselves
-  function sync(lists, cx, cz, nearR) { if (mesh.parent !== scene) scene.add(mesh); stamp++; let n = 0;
+  function sync(lists, cx, cz, nearR) { if (!mesh.count && !hidden.length) { let any = false; for (const l of lists) if (l[0].length) { any = true; break; } if (!any) return; } /* (empty and nothing to give back: no uploads; Havoc keeps a crowd per zombie look, most of them empty) */
+    if (mesh.parent !== scene) scene.add(mesh); stamp++; let n = 0;
     for (const [list, armsOut] of lists) for (const c of list) { const u = c.userData; u.crowdT = stamp;
       const dx = c.position.x - cx, dz = c.position.z - cz, lim = nearR + (u.far ? -0.8 : 0.8); let far = dx * dx + dz * dz > lim * lim && n < max && !u.clown && c.parent === scene;
       if (far !== !!u.far) { u.far = far; c.visible = !far; if (far) hidden.push(c); }

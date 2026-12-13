@@ -22,7 +22,7 @@ export const LOST = { main: 0.05, world: 0.05, free: 0.2 };
 // One you don't own yet, picked at random; null once you own them all. Zombies join the horde at once, a car goes
 // straight on, townsfolk are added to your outfits
 export const WORLD_CATS = ['horde', 'npc', 'car'];
-export function worldSkin() { const own = getOwned(), pool = SKINS.filter((x) => !x.bonus && WORLD_CATS.includes(x.cat) && !own.includes(x.id)); if (!pool.length) return null;
+export function worldSkin() { const own = getOwned(), pool = SKINS.filter((x) => !x.bonus && !x.havoc && WORLD_CATS.includes(x.cat) && !own.includes(x.id)); if (!pool.length) return null; /* (Havoc's own collections drop only in Havoc) */
   const s = pool[(Math.random() * pool.length) | 0]; grantSkin(s.id); equipWon(s.id);
   return { kind: 'skin', text: { horde: 'NEW ZOMBIES: ' + s.name.toUpperCase() + '! They join the horde.', npc: 'NEW TOWNSFOLK: ' + s.name.toUpperCase() + '! Added to your outfits.', car: 'NEW CAR: ' + s.name.toUpperCase() + '! It is on for your next round.' }[s.cat] }; }
 
@@ -30,7 +30,7 @@ export function worldSkin() { const own = getOwned(), pool = SKINS.filter((x) =>
 // craft just flown). With none given it is any skin in the shop (the chests of the older games). q: the go's grade (GRADE), if any.
 // o.lost: a lost round (LOST); o.noSkin: the prize game has already paid its one vehicle skin, so no free skin now (prizes.js)
 export function roll(only = null, q = null, o = {}) {
-  const G = GRADE[q] || NO_GRADE, sk = o.noSkin ? 0 : ODDS.skin * (o.lost ? LOST.free * Math.min(1, G.skin) : G.skin), co = ODDS.coin * G.coin, r = Math.random(), pool = r < sk ? SKINS.filter((x) => !x.bonus && (!only || only(x))) : [];
+  const G = GRADE[q] || NO_GRADE, sk = o.noSkin ? 0 : ODDS.skin * (o.lost ? LOST.free * Math.min(1, G.skin) : G.skin), co = ODDS.coin * G.coin, r = Math.random(), pool = r < sk ? SKINS.filter((x) => !x.bonus && (only ? only(x) : !x.havoc)) : [];
   if (pool.length) { const s = pool[(Math.random() * pool.length) | 0], list = s.cat === 'npc' || s.cat === 'horde'; return grantSkin(s.id) ? (equipWon(s.id), { kind: 'skin', id: s.id, text: 'FREE SKIN: ' + s.name + (s.cat === 'horde' ? '! (they join the horde next round)' : list ? '! (added to your skins)' : '! (now on)') }) : (addCoins(0.5), { kind: 'dupe', text: s.name + ' (owned): +0.5 coin' }); }
   // beginners: the first coins come quickly (very generous for the first two, generous until five), then normal odds
   const earned = getEarned(); if (earned < 5) { const first = earned < 2; if (r < (first ? 0.9 : 0.7) * Math.min(1, G.coin)) { const c = Math.round((first ? 0.3 + Math.random() * 0.25 : 0.12 + Math.random() * 0.2) * 100) / 100; addCoins(c); return { kind: 'coin', text: '+' + c + ' coin' }; } return { kind: 'empty', text: 'Empty' }; }

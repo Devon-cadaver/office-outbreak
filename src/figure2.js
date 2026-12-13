@@ -232,7 +232,10 @@ function firefighter(K, v) { const { add, sym } = K, coat = 0xc9a35a, RED = 0xc6
 }
 
 /* ---------- the zombie skins (hordeSkins.js LOOKS): v.look picks one; o carries that horde's colours, v.eye its eye glow ---------- */
-function zbody(K, o, v) { const { add, sym } = K, L = v.look || 'classic', Z = { ...v, zombie: true }, F = 0.33;
+/* more horde looks from outside (Horde Havoc!'s collections, src/hordeX): a table of builders, look id -> (K, o, v), set once by the game that uses them */
+let XL = null; export function setExtraLooks(t) { XL = t; }
+export { human, skeleton, sh, mix, rng, SL1, SL2, SL3, SL4, BONES };
+function zbody(K, o, v) { const { add, sym } = K, L = v.look || 'classic', Z = { ...v, zombie: true }, F = 0.33; if (XL && XL[L]) return XL[L](K, o, v);
   if (L === 'bones') return skeleton(K, { ...v, sinister: true, bone: o.skin });
   if (L === 'gourd') return gourd(K, o, { ...v, rind: o.hair });
   if (L === 'vamp') { /* pale, slicked back with a widow's peak, fangs, a tall collar and a cape lined red */

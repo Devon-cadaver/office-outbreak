@@ -6,6 +6,7 @@ import { getEra } from './era.js';
 import { CHAR_SKINS2, CAR_SKINS2, FX_SKINS } from './skins2.js';
 import { CRAFT_SKINS, CRAFT_STORMS } from './craftSkinData.js';
 import { HORDE_SKINS, HORDE_IDS } from './hordeSkinData.js';
+import { XN as HX, XN_IDS as HX_IDS } from './hordeX/names.js'; /* Horde Havoc!'s own 50 zombie collections (names, prices and hints only: their shapes load in Havoc and the shop) */
 import { TWISTER_SKINS } from './tornado.js';
 import { KAIJU, KAIJU_SKINS } from './kaiju/rigs.js';
 export { TWISTER_SKINS };
@@ -53,11 +54,11 @@ export const NPC_MAX = 10;
    evenly (the classic green while you have none); or, once you tap zombies in the Skin Shop, only the ones picked there (the worn list,
    e.horde), shared out evenly. A zombie skin won joins the worn list too (equipWon), so it is worn either way. The worn list holds up to
    HORDE_LIST_MAX (more zombie skins are coming); townsfolk and cars keep NPC_MAX */
-export const HORDE_LIST_MAX = 60;
+export const HORDE_LIST_MAX = 64; /* (62 zombie collections in all, Dec 13 2026) */
 export const listMax = (cat) => (cat === 'horde' ? HORDE_LIST_MAX : NPC_MAX);
 export function hhAll() { return get(K.equip, {}).hhAll !== 'pick'; } /* (kept as text: getEquipped clears any slot that is not) */
 export function setHhAll(v) { const e = getEquipped(); e.hhAll = v ? 'all' : 'pick'; set(K.equip, e); }
-export function hhSet(all = hhAll()) { const keys = (l) => [...new Set(l.map((x) => String(x)).filter((x) => x.startsWith('horde:')).map((x) => x.slice(6)).filter((k) => HORDE_SKINS[k]))];
+export function hhSet(all = hhAll()) { const keys = (l) => [...new Set(l.map((x) => String(x)).filter((x) => x.startsWith('horde:')).map((x) => x.slice(6)).filter((k) => HORDE_SKINS[k] || HX[k]))];
   const l = all ? keys(get(K.owned, []).filter((x) => typeof x === 'string')) : keys(getEquipped().horde); return l.length ? l : [null]; }
 export const LIST_CATS = ['npc', 'car', 'horde']; // the ones you can wear several of, each a share of the town (or the horde)
 export function equip(cat, id) { const e = getEquipped(); if (LIST_CATS.includes(cat)) { const list = e[cat]; if (id == null) e[cat] = []; else if (list.includes(id)) e[cat] = list.filter((x) => x !== id); else if (list.length < listMax(cat)) list.push(id); } else e[cat] = id; set(K.equip, e); }
@@ -128,7 +129,9 @@ export const SKINS = [
   ...Object.entries(KAIJU_SKINS).flatMap(([id, looks]) => Object.values(looks).map((s) => ({ id: 'kaiju:' + id + ':' + s.look, key: id, look: s.look, cat: 'kaiju', name: s.name, price: 1, desc: (id === 'mike' && s.look === 'halloween' ? 'His Halloween costume: a frilly pink tutu and a long blond wig.' : s.look === 'gear' ? 'Alternate ring gear in new colours.' : s.look === 'skeleton' ? 'Black with bone-white plates and red eyes.' : "Glowing orange bones and a flaming jack-o'-lantern head (or a witch's hat).") }))),
   ...Object.entries(TWISTER_SKINS).map(([id, s]) => ({ id: 'tornado:' + id, key: id, cat: 'tornado', name: s.name, price: s.price, desc: s.desc, bonus: s.bonus || null })),
   // Zombie Air Raid's horde (hordeSkinData.js): wear several, each a share of the horde, like townsfolk outfits
-  ...HORDE_IDS.map((k) => ({ id: 'horde:' + k, key: k, cat: 'horde', name: HORDE_SKINS[k].name, price: HORDE_SKINS[k].price, desc: HORDE_SKINS[k].desc + ' With the ' + HORDE_SKINS[k].giant + '.', bonus: null })),
+  ...HORDE_IDS.map((k) => ({ id: 'horde:' + k, key: k, cat: 'horde', name: HORDE_SKINS[k].name, price: HORDE_SKINS[k].price, desc: HORDE_SKINS[k].desc + ' With the ' + HORDE_SKINS[k].giant + '.', bonus: null, hcat: null })),
+  // Horde Havoc!'s own zombie collections (hordeX/data.js): worn in Havoc only (havoc: true keeps them out of the other games' prize pools); the secret ten are won by achievements, never sold
+  ...HX_IDS.map((k) => ({ id: 'horde:' + k, key: k, cat: 'horde', name: HX[k].name, price: HX[k].hint ? 0 : 2, desc: HX[k].desc, bonus: HX[k].hint, havoc: true, secret: !!HX[k].hint, hcat: HX[k].cat })),
   // the bonus games' craft: one skin per storm for each (craftSkinData.js). Slot cr_<craft>, so each craft wears its own
   ...Object.entries(CRAFT_SKINS).flatMap(([c, l]) => CRAFT_STORMS.filter((k) => l[k]).map((k) => ({ id: 'craft:' + c + ':' + k, key: k, craft: c, cat: 'craft', name: l[k].name, price: l[k].price, desc: l[k].desc, bonus: l[k].bonus || null, storm: TWISTER_SKINS[k] ? TWISTER_SKINS[k].name : '' }))),
 ];

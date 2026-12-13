@@ -97,8 +97,8 @@ export function animateWalk(g, dt, speed) { walk(g, dt, speed); const u = g.user
 
 /* the new sculpted people (figure2.js): one skinned mesh each; a townsfolk skin is its own sculpted design (TOWN_LOOKS), other skins' pieces go on top */
 const BAGS = [0x3a2a4a, 0x8a3a2a, 0x2a4a5a, 0x5a4a2a, 0x222228], FACES = ['surprise', 'panic', 'concern'];
-function sculpted(o, { zombie, skin, look, horde }) { const seed = (Math.random() * 3) | 0; let g;
-  if (zombie) g = makeFigure('horde', { look: horde && horde.id || 'classic', shirt: o.shirt, pants: o.pants, skin: o.skin, hairC: o.hair, bald: o.hair == null && !horde, eye: horde ? horde.eye : 0xb4ff5a, gland: horde ? horde.gland : 0x6aff2a, seed });
+function sculpted(o, { zombie, skin, look, horde }) { const seed = horde && horde.seed != null ? horde.seed : (Math.random() * 3) | 0; let g; /* (Havoc's collections bring their own cosmetic seed and variant) */
+  if (zombie) g = makeFigure('horde', { look: horde && horde.id || 'classic', shirt: o.shirt, pants: o.pants, skin: o.skin, hairC: o.hair, bald: o.hair == null && !horde, eye: horde ? horde.eye : 0xb4ff5a, gland: horde ? horde.gland : 0x6aff2a, seed, vari: horde && horde.vari != null ? horde.vari : undefined });
   else if (skin && skin.key && TOWN_LOOKS.has(skin.key)) g = makeFigure('townsfolk', { look: skin.key, shirt: o.shirt, pants: o.pants, skin: o.skin, hairC: o.hair, bald: o.hair == null, tie: o.tie ?? undefined, face: ['determined', 'surprise', 'concern'][seed], seed });
   else { const v = { shirt: o.shirt, pants: o.pants, skin: o.skin, hairC: o.hair, bald: o.hair == null, tie: o.tie ?? undefined, face: 'determined', hair: 'short', seed };
     if (look != null) { const r = (look * 97) % 1, r2 = (look * 389) % 1, r3 = (look * 1543) % 1; v.face = FACES[((look * 7919) % 1 * 3) | 0];

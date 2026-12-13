@@ -77,6 +77,8 @@ function noise(dur, vol = 0.1, freq = 1200, q = 1, when = 0, to = 0) {
   const g = ctx.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
   s.connect(f).connect(g).connect(master); s.start(t, dur < 0.2 ? Math.random() * 0.25 : 0); s.stop(t + dur); /* (a short burst starts somewhere else in the hiss each time) */
 }
+/* Horde Havoc!'s zombie collections build their own little sounds (src/hordeX/sound.js) from these two; quiet while paused, in a menu or muted */
+export const synth = { ok: () => !!ctx && !sfxPaused && !menuQuiet && !muted, tone: (...a) => { if (ctx && !sfxPaused && !menuQuiet && !muted) tone(...a); }, noise: (...a) => { if (ctx && !sfxPaused && !menuQuiet && !muted) noise(...a); } };
 let stepFlip = false, coinT = 0, crunchT = 0, thunderT = 0;
 // every button in the game clicks when pressed
 // any tap also wakes the radio, which lives in the outer frame, in case iOS paused it
@@ -482,7 +484,7 @@ const FRAME = (() => { try { return window.parent !== window && window.parent.__
 // ---------- the radio: one shuffled station of every song, on every page (the menu, both games, the shop). Each page is a
 // fresh load, so the station carries over in sessionStorage: same song, same spot, same shuffle. It tries to play straight
 // away (fine on a computer once you've been on the site); phones and tablets pick it up at the first tap ----------
-export const SONGS_ALL = ['music/tornado-alley.mp3', 'music/twister-vs-army.mp3', 'music/clean-slate.mp3', 'music/feeding-ground.mp3', 'music/stomp-the-block.mp3', 'music/saving-you-the-trouble.mp3', 'music/tatsumaki-justice.mp3', 'music/my-little-disaster.mp3', 'music/my-little-disaster-2.mp3', 'music/napalm-requiem.mp3', 'music/beam-beam-baby.mp3', 'music/little-green-man-at-the-rodeo.mp3', 'music/the-whole-damn-world.mp3', 'music/what-a-beautiful-disaster.mp3'];
+export const SONGS_ALL = ['music/tornado-alley.mp3', 'music/twister-vs-army.mp3', 'music/clean-slate.mp3', 'music/feeding-ground.mp3', 'music/stomp-the-block.mp3', 'music/saving-you-the-trouble.mp3', 'music/tatsumaki-justice.mp3', 'music/my-little-disaster.mp3', 'music/my-little-disaster-2.mp3', 'music/napalm-requiem.mp3', 'music/beam-beam-baby.mp3', 'music/little-green-man-at-the-rodeo.mp3', 'music/the-whole-damn-world.mp3', 'music/what-a-beautiful-disaster.mp3', 'music/everybodys-dead.mp3', 'music/what-fun-it-is-to-die.mp3'];
 export const SONGS_TORNADO = SONGS_ALL, SONGS_KAIJU = SONGS_ALL;
 const VOLS = [['LOW', 0.25], ['MED', 0.55], ['FULL BLAST', 0.95]];
 let SONGS = SONGS_ALL, volV = null, radioPaused = false, order = [], song = null, songGain = null, songI = -1, repeat = false, volI = 0, resumeAt = 0, shuffle = true; const hist = []; /* the songs start at LOW until you change it. shuffle: off = the songs play in list order. hist: the songs before this one (for ⏮) */
@@ -528,7 +530,7 @@ export function radio() { if (FRAME) return FRAME.menuMusic(); menuMusic(); cons
 // all have played it starts over, never with the song that just finished. Before, the song a visit opened with could come round
 // again before the others had all played
 // the radio station on the main menu can switch songs off; off songs are skipped (if all are off, everything plays)
-export const songName = (src) => src === 'music/my-little-disaster-2.mp3' ? 'MY LITTLE DISASTER (KAWAII)' : src.split('/').pop().replace('.mp3', '').replace(/-/g, ' ').toUpperCase();
+export const songName = (src) => src === 'music/my-little-disaster-2.mp3' ? 'MY LITTLE DISASTER (KAWAII)' : src === 'music/everybodys-dead.mp3' ? "EVERYBODY'S DEAD" : src.split('/').pop().replace('.mp3', '').replace(/-/g, ' ').toUpperCase();
 export function songsOff() { try { const v = JSON.parse(localStorage.getItem('oo_radio_off') || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } } /* (a damaged value: every song on) */
 const onAir = () => { const off = songsOff(), on = SONGS.map((_, i) => i).filter((i) => !off.includes(SONGS[i])); return on.length ? on : SONGS.map((_, i) => i); };
 function pickNext() { const on = onAir(); let left = on.filter((i) => !order.includes(i) && i !== songI); if (!left.length) { order = []; left = on.filter((i) => i !== songI); if (!left.length) left = on; } return left[(Math.random() * left.length) | 0]; }
