@@ -30,7 +30,7 @@ export function createFoes(E) {
   const { scene, fx, twisters } = E, statusEl = document.getElementById('taFoe');
   let rival = null, cannons = [], ships = [], ufo = null; const falling = [], rockets = [], waves = [], lifted = [];
   const T = { rival: 0, cannon: 0, ship: 0, ufo: 0 }; // seconds until the next of each may turn up
-  let slowT = 0, statusT = 0, frostT = 0, lx = 0, lz = 0; const kick = V(), sv = V();
+  let slowT = 0, statusT = 0, frostT = 0, lx = 0, lz = 0, wobP = 0, wobT = 0, wobOn = false; const kick = V(), sv = V();
   const lim = () => toWorld(E.cols - 1, E.cols - 1, E.cols, E.cols), on = (k) => E.level >= FOE_FIRST[k] && !(E.skip && E.skip.includes(k)); // E.skip: enemies a game leaves out (Kaiju Madness has its own rival)
   const mkArrow = (txt, col) => { const a = document.createElement('div'); a.className = 'planeArrow foeArrow'; a.textContent = txt; a.style.color = col; document.body.appendChild(a); return a; };
   const mkTag = () => { const t = document.createElement('div'); t.className = 'foeTag'; document.body.appendChild(t); return t; };
@@ -61,6 +61,15 @@ export function createFoes(E) {
   // UFO's ray): step aside and let them hit it. rivalAt: the rogue, if (x, z) is within its funnel plus `pad`
   function rivalAt(x, z, pad = 0, k = 1) { const r = rival; if (!r || r.out != null) return null; const p = r.g.position; return Math.hypot(p.x - x, p.z - z) < 1.6 * r.shown * k + pad ? r : null; }
   function hurtRival(r, amt, text, col = '#ffd24a') { r.cut += amt * (r.ice ? 1.6 : 1); /* (the Ice Twister: the army's shots are the only thing that cuts it, so they cut deeper) */ r.sayT = (r.sayT || 0); if (text && E.played - r.sayT > 0.45) { r.sayT = E.played; E.popup(r.g.position, text, col); } }
+  /* Two storms can't pass into each other: they meet like spinning tops. Each is pushed back out (the smaller one gives
+     way more), and when they come together with any speed they bounce apart, glancing off sideways with the spin, and
+     wobble for a moment. n: from the rival towards you; over: how far they overlap. */
+  function spinTops(r, nx, nz, over, R, rr, mid) { const P = E.twObj.position, p = r.g.position, b = lim(), mP = R * R, mR = rr * rr, kP = mR / (mP + mR); /* kP: your share of the shove */
+    P.x = Math.max(-b.x, Math.min(b.x, P.x + nx * over * kP)); P.z = Math.max(-b.z, Math.min(b.z, P.z + nz * over * kP)); p.x -= nx * over * (1 - kP); p.z -= nz * over * (1 - kP);
+    const closing = ((r.vx || 0) - sv.x) * nx + ((r.vz || 0) - sv.z) * nz; if (r.bumpT > 0 || closing < 0.5) return;
+    r.bumpT = 0.3; const j = Math.min(16, 4 + closing * 1.7), tx = -nz, tz = nx, side = 0.55; /* the spin throws them off sideways as well as apart, each the other way */
+    kick.x += (nx + tx * side) * j * 2 * kP; kick.z += (nz + tz * side) * j * 2 * kP; r.kv.x -= (nx + tx * side) * j * 2 * (1 - kP); r.kv.z -= (nz + tz * side) * j * 2 * (1 - kP);
+    r.wob = 1; wobP = Math.max(wobP, 0.4 + (1 - kP) * 0.6); fx.sparks(mid, 8 + Math.min(12, closing * 2) | 0, { c: [0xffffff, 0xbfd8ff], speed: 6, up: 2, life: 0.4 }); fx.shock(mid, 2.5, 0xffffff, 0.3); E.jolt(Math.min(0.5, 0.15 + closing * 0.05)); if (sfx.thud) sfx.thud(); else if (sfx.hit) sfx.hit(); }
   function updateRival(dt, px, pz, R) {
     const r = rival, g = r.g, p = g.position, P = E.twObj.position;
     if (r.out != null) { r.out += dt; const k = Math.min(1, r.out / 0.6); g.scale.setScalar(Math.max(0.001, E.S0 * r.shown * (1 - k))); if (r.eaten) p.lerp(P, Math.min(1, dt * 6)); else p.y = k * 2; if (k >= 1) removeRival(); return; } // drawn into your storm, or winding itself out
@@ -75,19 +84,22 @@ export function createFoes(E) {
     else if (small && d < 10 + R + rr) { tx = -dx / d; tz = -dz / d; sp = mySp * 0.72; const e = Math.max(Math.abs(p.x) / b.x, Math.abs(p.z) / b.z); if (e > 0.8) { const l = Math.hypot(p.x, p.z) || 1, w = (e - 0.8) * 5; tx -= p.x / l * w; tz -= p.z / l * w; const n = Math.hypot(tx, tz) || 1; tx /= n; tz /= n; } } // at the edge of town it has to double back
     else { r.pickT -= dt; if (!r.goal || r.goal.done || r.pickT <= 0) { r.pickT = 1.5; const mh = E.maxH(r.shown); let best = null, bd = 1e9; for (const x of E.buildings) { if (x.done || x.h > mh) continue; let q = Math.hypot(x.pos.x - p.x, x.pos.z - p.z); if (small && Math.hypot(x.pos.x - px, x.pos.z - pz) < 12) q += 30; if (q < bd) { bd = q; best = x; } } r.goal = best; }
       if (r.goal) { const gx = r.goal.pos.x - p.x, gz = r.goal.pos.z - p.z, gl = Math.hypot(gx, gz) || 0.01; tx = gx / gl; tz = gz / gl; } }
-    r.wa += dt * 1.3; p.x += (tx * sp + Math.sin(r.wa) * 0.5 + r.kv.x) * dt; p.z += (tz * sp + Math.cos(r.wa * 0.8) * 0.5 + r.kv.z) * dt; r.kv.multiplyScalar(Math.max(0, 1 - dt * 3));
+    r.wa += dt * 1.3; r.vx = tx * sp + Math.sin(r.wa) * 0.5 + r.kv.x; r.vz = tz * sp + Math.cos(r.wa * 0.8) * 0.5 + r.kv.z; p.x += r.vx * dt; p.z += r.vz * dt; r.kv.multiplyScalar(Math.max(0, 1 - dt * 3));
     p.x = Math.max(-b.x, Math.min(b.x, p.x)); p.z = Math.max(-b.z, Math.min(b.z, p.z));
     // it eats: a building every second or so (lost to you: no points, no growth), and anyone in its way
     if (r.eatT <= 0) { const mh = E.maxH(r.shown), q = rr + 1.1; for (const x of E.buildings) { if (x.done || x.h > mh || Math.abs(x.pos.x - p.x) > q || Math.hypot(x.pos.x - p.x, x.pos.z - p.z) > q) continue; E.rivalWreck(x, r.tw); r.mass += x.h; r.eatT = 1.2; if (seen(x.pos)) E.popup(x.pos, 'STOLEN!', '#ff5ae0'); break; } }
     { const ppl = E.people, q = rr + 0.3; for (let i = ppl.length - 1; i >= 0; i--) { const c = ppl[i]; if (Math.abs(c.position.x - p.x) > q || Math.hypot(c.position.x - p.x, c.position.z - p.z) > q) continue; ppl.splice(i, 1); delete c.updateMatrixWorld; twisters.suck(c, r.tw); } }
     // the two storms meet
-    if (d < (R + rr) * 0.8) { const mid = V((p.x + px) / 2, 1.5, (p.z + pz) / 2);
+    r.bumpT = (r.bumpT || 0) - dt; r.wob = Math.max(0, (r.wob || 0) - dt * 1.4); g.rotation.x = Math.sin(r.wa * 14) * 0.16 * r.wob; g.rotation.z = Math.cos(r.wa * 14) * 0.16 * r.wob; /* still wobbling from a bump */
+    const touch = (R + rr) * 0.8; /* a bigger one has you while it is right on top of you, banging into you again and again: its grip reaches a little past the touch */
+    if (d < touch * (big && r.stun <= 0 ? 1.35 : 1)) { const mid = V((p.x + px) / 2, 1.5, (p.z + pz) / 2);
       if (small) { swallow(); return; }
+      if (d < touch) spinTops(r, dx / d, dz / d, touch - d, R, rr, mid);
       if (r.stun > 0) { /* stunned: it can't hurt you */ }
-      else if (big) { E.grow(-E.massTarget * 0.03 * dt); kick.set(dx / d * 6, 0, dz / d * 6); r.holdT = (r.holdT || 0) + dt; status('🌪️ IT IS ABSORBING YOU! GET AWAY ' + Math.max(1, Math.ceil(3 - r.holdT)));
+      else if (big) { E.grow(-E.massTarget * 0.03 * dt); /* (the bump throws you off now: spinTops) */ r.holdT = (r.holdT || 0) + dt; status('🌪️ IT IS ABSORBING YOU! GET AWAY ' + Math.max(1, Math.ceil(3 - r.holdT)));
         if (r.holdT >= 3) { r.holdT = -99; fx.shock(mid, 8, 0xff5ae0, 0.6); for (let i = 0; i < 3; i++) fx.sparks(V(px, 1 + i * 1.5, pz), 14, { ...pink, speed: 8, up: 5, life: 0.7 }); E.jolt(0.9); E.flash(0.3); sfx.boom(); E.absorbed(p); return; } // three seconds in its grip: it swallows your storm and the round is lost // it strips your size and throws you off
         if (r.biteT <= 0) { r.biteT = 0.45; E.grow(-E.massTarget * 0.012); r.fed = Math.min(0.5, r.fed + 0.04); E.popup(P, '-SIZE', '#ff5ae0'); fx.sparks(mid, 8, pink); E.jolt(0.35); sfx.hurt(); } }
-      else if (r.clashT <= 0) { r.clashT = 0.9; kick.set(dx / d * 9, 0, dz / d * 9); r.kv.set(-dx / d * 9, 0, -dz / d * 9); E.grow(-E.massTarget * 0.008); r.cut += 0.05; fx.sparks(mid, 14, pink); fx.shock(mid, 4, 0xffd24a); E.popup(mid, 'CLASH!', '#ffd24a'); E.jolt(0.5); sfx.boom(); status('🌪️ EVEN MATCH! STRIKE IT'); } } // an even match: both are thrown back
+      else if (r.clashT <= 0 && d < touch) { r.clashT = 0.9; E.grow(-E.massTarget * 0.008); r.cut += 0.05; fx.sparks(mid, 14, pink); fx.shock(mid, 4, 0xffd24a); E.popup(mid, 'CLASH!', '#ffd24a'); E.jolt(0.5); sfx.boom(); status('🌪️ EVEN MATCH! STRIKE IT'); } } // an even match: both are thrown back
     const col = small ? '#7dff3a' : big ? '#ff5a4a' : '#ffd24a'; if (r.arrow._c !== col) { r.arrow._c = col; r.arrow.style.color = col; }
     tagAt(r.tag, p, 4.62 * r.shown + 0.5, (r.boss ? '👑 ' : '') + 'F' + Math.max(0, E.rankOf(r.shown)) + (small ? ' ▼ EAT IT' : big ? ' ▲ TOO BIG' : ' ⚡ STRIKE IT'), r.stun > 0 ? 'hit' : small ? 'eat' : big ? 'run' : 'even'); E.edgeArrow(r.arrow, p, true);
   }
@@ -231,6 +243,7 @@ export function createFoes(E) {
   function update(dt, px, pz, R) {
     if (dt > 0) sv.set((px - lx) / dt, 0, (pz - lz) / dt).clampLength(0, 8); lx = px; lz = pz;
     // thrown back (a cannon's blast, a bigger twister): the storm slides that way for a moment, whatever the player does
+    wobP = Math.max(0, wobP - dt * 1.4); wobT += dt; if (E.twObj && (wobP > 0 || wobOn)) { wobOn = wobP > 0; E.twObj.rotation.x = Math.sin(wobT * 14) * 0.13 * wobP; E.twObj.rotation.z = Math.cos(wobT * 14) * 0.13 * wobP; } /* (only ever after a bump, and only Tornado Time has the rival) */ /* your storm wobbles after a bump */
     if (kick.lengthSq() > 0.02) { const P = E.twObj.position, b = lim(); P.x = Math.max(-b.x, Math.min(b.x, P.x + kick.x * dt)); P.z = Math.max(-b.z, Math.min(b.z, P.z + kick.z * dt)); kick.multiplyScalar(Math.max(0, 1 - dt * 3.5)); px = P.x; pz = P.z; }
     slowT = Math.max(0, slowT - dt); if (slowT > 0) { status('❄ FROZEN! SLOWED'); frostT -= dt; if (frostT <= 0) { frostT = 0.12; const a = Math.random() * 6.28; fx.sparks(V(px + Math.cos(a) * R, rnd(0.5, 3), pz + Math.sin(a) * R), 2, { c: [0xffffff, 0x9fe8ff], speed: 1.5, up: 2, life: 0.6 }); fx.glow({ x: px, y: 0, z: pz }, R * 1.7, 0x9fe8ff, 0.25, 0.3); } }
     if (!(E.miniOn && E.miniOn())) schedule(dt * (E.foeK ? E.foeK() : 1)); /* (foeK: a harder round sends the enemies in faster) */
@@ -280,7 +293,7 @@ export function createFoes(E) {
   function dropRing() { for (const c of cannons.filter((o) => o.ring)) { cannons.splice(cannons.indexOf(c), 1); fx.puff('smoke', c.g.position.clone().setY(1), 2); scene.remove(c.line, c.g); c.arrow.remove(); } }
   // the mini bosses that are things of their own (minis.js)
   const minis = createMinis(E, { kick, slow: (t) => { slowT = Math.max(slowT, t); }, mkArrow, status });
-  return { update, clear, tap, targets, eachDot, coachTick, hitAt, rivalAt, hurtRival, get slow() { return slowT > 0 ? 0.5 : 1; },
+  return { update, clear, tap, targets, eachDot, coachTick, hitAt, rivalAt, hurtRival, get slow() { return slowT > 0 ? 0.5 : 1; }, get rival() { return rival; }, testRival(boss = false) { if (!rival) spawnRival(boss); return rival; }, /* (the tests: the rogue, and one now) */
     // the mini bosses: minis (the ones of minis.js), busy(): a rogue twister is about, ring() / ringLeft() / dropRing(): the Cannon Ring, ice() / iceUp() / iceFrac() / dropIce(): the Ice Twister, armyUp(): cannons and gunships to fire at you both
     minis, busy: () => !!rival, ring: spawnRing, ringLeft: () => cannons.filter((o) => o.ring).length, dropRing, ice() { if (rival) return false; spawnRival(false, true); return true; }, iceUp: () => !!(rival && rival.ice && rival.out == null), iceFrac() { const r = rival; return r && r.ice ? Math.max(0, Math.min(1, (r.shown / E.size - 0.92) / Math.max(0.05, r.r0 - 0.92))) : 0; }, dropIce() { if (rival && rival.ice && rival.out == null) endRival(false); }, armyUp() { if (cannons.length < 2) spawnCannon(); if (!ships.length) spawnShips(); },
     // the boss: spawnBoss() brings the Maelstrom in (false while another rogue is about); boss: it, while it is up; bossFrac(): how far it still is from small enough to swallow (1..0); dropBoss(): it winds itself out

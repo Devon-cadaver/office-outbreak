@@ -29,6 +29,7 @@ import { quickLevel, saveLast } from '../progress.js';
 import { createCrowd } from '../crowd.js';
 import { buildOutskirts } from '../outskirts.js';
 import { createPreviews } from '../livePreview.js';
+import { createTraffic, laneOff, wreck, wreckTick } from '../vehicleHits.js';
 import { frameGate, graphicsBtn } from '../lite.js';
 import { autoResolution, mergeStatic, bakeMovable, bakeUnits, setBakedGlow } from '../perf.js';
 import { rides, spinners } from '../landmarks.js';
@@ -99,8 +100,10 @@ function roadPathTo(cell, wx, wz, away) {
   if (maze[target.cy]?.[target.cx] !== false) { let best = null, bd = 1e9; for (const c of roadCells) { const d = Math.abs(c[0] - target.cx) + Math.abs(c[1] - target.cy); if (d < bd) { bd = d; best = c; } } target = { cx: best[0], cy: best[1] }; }
   return findPath(maze, { cx: cell[0], cy: cell[1] }, target).slice(0, 14);
 }
-function followPath(o, speed, dt) {
-  if (!o.path.length) return false; const [cx, cy] = o.path[0]; const w = toWorld(cx, cy, cols, rows); const g = o.g; const dx = w.x - g.position.x, dz = w.z - g.position.z, d = Math.hypot(dx, dz);
+const traffic = createTraffic(), LO = { x: 0, z: 0 }; /* cars, vans and tanks don't drive through each other (vehicleHits.js) */
+function followPath(o, speed, dt, lane = false) {
+  if (!o.path.length) return false; const [cx, cy] = o.path[0]; const w = toWorld(cx, cy, cols, rows); const g = o.g;
+  if (lane && o.cell) { const c = toWorld(o.cell[0], o.cell[1], cols, rows); laneOff(c.x, c.z, w.x, w.z, LO); w.x += LO.x; w.z += LO.z; } /* on the right-hand side of the street */ const dx = w.x - g.position.x, dz = w.z - g.position.z, d = Math.hypot(dx, dz);
   if (d < 0.25) { o.cell = o.path.shift(); return true; } const st = Math.min(d, speed * dt); g.position.x += dx / d * st; g.position.z += dz / d * st; const want = Math.atan2(dx, dz); let dr = want - g.rotation.y; dr = Math.atan2(Math.sin(dr), Math.cos(dr)); g.rotation.y += dr * Math.min(1, dt * 8); return true;
 }
 const tracerGeo = new THREE.BoxGeometry(0.05, 0.05, 0.5), tracerMat = new THREE.MeshBasicMaterial({ color: 0xffe27a }), shellGeo = new THREE.SphereGeometry(0.12, 8, 6), shellMat = new THREE.MeshBasicMaterial({ color: 0xffb04a });
@@ -142,7 +145,7 @@ function buildWorld() {
   for (let g = 0; g < groups; g++) { const [x, y] = roads[(rng() * roads.length) | 0]; const w = toWorld(x, y, cols, rows); if (Math.hypot(w.x, w.z) < 5) continue; const n = 2 + ((rng() * 3) | 0);
     for (let i = 0; i < n; i++) { const c = makeCharacter(['worker', 'pink', 'plaid', 'hivis', 'suit', 'hoodie', 'punk', 'vest'][(rng() * 8) | 0], { skin: townSkin(), look: Math.random() }); c.scale.setScalar(0.25); c.position.set(w.x + (rng() - 0.5) * 1.6, 0, w.z + (rng() - 0.5) * 1.6); c.rotation.y = rng() * 6.28; c.userData.home = c.position.clone(); c.userData.goal = null; c.userData.wait = rng() * 3; scene.add(c); people.push(c); } }
   cars = city.cars.slice();
-  roadCells = roads; for (const o of [...drivers, ...soldiers, ...tanks]) scene.remove(o.g || o); drivers = []; soldiers = []; tanks = []; for (const s of shots) scene.remove(s.m); shots = [];
+  roadCells = roads; for (const o of [...drivers, ...soldiers, ...tanks]) scene.remove(o.g || o); drivers = []; soldiers = []; tanks = []; traffic.clear(); for (const s of shots) scene.remove(s.m); shots = [];
   const farRoad = (min) => { for (let k = 0; k < 60; k++) { const [x, y] = roads[(rng() * roads.length) | 0]; const w = toWorld(x, y, cols, rows); if (Math.hypot(w.x, w.z) > min) return [x, y]; } return roads[0]; };
   for (let i = 0; i < 9 + 3 * (level - 1); i++) { const [x, y] = farRoad(5); const c = makeCar(...skinnedCarArgs([0xc23b3b, 0x4f8fd6, 0xe8d54a, 0xd8dde0, 0x3a8a5a][(rng() * 5) | 0])); c.scale.setScalar(0.8); const w = toWorld(x, y, cols, rows); c.position.set(w.x, 0, w.z); scene.add(c); drivers.push({ g: c, cell: [x, y], path: [], speed: 3 + rng() * 1.5 }); }
   for (let sq = 0; sq < 4 + 2 * (level - 1); sq++) { const [x, y] = farRoad(14); const w = toWorld(x, y, cols, rows); for (let i = 0; i < 3; i++) { const s = makeCharacter('vest', { skin: armySkin() }); s.scale.setScalar(0.25); s.position.set(w.x + (i - 1) * 0.5, 0, w.z + (rng() - 0.5) * 0.6); const gun = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 0.6), new THREE.MeshLambertMaterial({ color: 0x22262a })); gun.position.set(0, -0.72, 0.25); s.userData.armR.add(gun); s.userData.cd = 1 + rng() * 2; scene.add(s); soldiers.push(s); } }
@@ -1584,7 +1587,8 @@ function update(dt) {
       else if (target.kind === 'soldier') { const i = soldiers.indexOf(target.ref); if (i >= 0) { soldiers.splice(i, 1); delete target.ref.updateMatrixWorld; twisters.scatter([target.ref], g.position.clone(), 6); award(40, target.pos, 'SOLDIER'); grow(0.6); sfx.hit(); } }
       else { const i = drivers.indexOf(target.ref); if (i >= 0) { drivers.splice(i, 1); blowCar(target.ref.g, target.pos.clone()); } } } }
   // traffic flees
-  for (const o of drivers) { const p = o.g.position, d = Math.hypot(p.x - px, p.z - pz); if (!o.path.length) o.path = roadPathTo(o.cell, d < 14 ? px : p.x + (Math.random() - 0.5) * 30, d < 14 ? pz : p.z + (Math.random() - 0.5) * 30, d < 14); followPath(o, o.speed * (d < 14 ? 1.5 : 1), dt); }
+  for (const o of drivers) { const p = o.g.position, d = Math.hypot(p.x - px, p.z - pz); if (o.wrecked) { wreckTick(o, dt, fx); continue; } /* crashed: it stays where it is, smoking */ if (o.tq && o.tq.reroute) { o.tq.reroute = false; o.path = []; } /* stuck behind something: another way round */
+    if (!o.path.length) o.path = roadPathTo(o.cell, d < 14 ? px : p.x + (Math.random() - 0.5) * 30, d < 14 ? pz : p.z + (Math.random() - 0.5) * 30, d < 14); if (!traffic.hold(o, p, o.g.rotation.y, 0.75, 0.36, dt, d < 14)) followPath(o, o.speed * (d < 14 ? 1.5 : 1), dt, true); } /* (running from the storm: flat out, no slowing for anyone) */
   // soldiers and tanks shoot, and it hurts
   for (const s of soldiers) { const dx = s.position.x - px, dz = s.position.z - pz, d = Math.hypot(dx, dz) || 0.01;
     if (d > 30) { if (!s.userData.frz) { s.userData.frz = true; s.updateMatrixWorld(true); s.updateMatrixWorld = noop; } continue; } if (s.userData.frz) { s.userData.frz = false; delete s.updateMatrixWorld; }
@@ -1594,6 +1598,11 @@ function update(dt) {
     t.repath -= dt; if (t.repath <= 0) { t.repath = 2; t.path = d > 10 ? roadPathTo(t.cell, px, pz, false) : d < 6 ? roadPathTo(t.cell, px, pz, true) : []; } followPath(t, 1.8, dt);
     const tur = t.g.userData.turret; const want = Math.atan2(px - p.x, pz - p.z) - t.g.rotation.y; tur.rotation.y += (Math.atan2(Math.sin(want - tur.rotation.y), Math.cos(want - tur.rotation.y))) * Math.min(1, dt * 4);
     t.cd -= dt; if (d < 20 && t.cd <= 0) { t.cd = 2.6 + Math.random() * 1.5; fireAt(new THREE.Vector3(0, 0.64, 1.25).applyMatrix4(tur.matrixWorld), true); } }
+  /* nothing drives through anything else: traffic, tanks and the parked cars (a car running flat out into something crashes) */
+  { const L = []; for (const o of drivers) L.push({ o, p: o.g.position, yaw: o.g.rotation.y, hl: 0.75, hw: 0.36, m: 1, fast: Math.hypot(o.g.position.x - px, o.g.position.z - pz) < 14, wreck: !!o.wrecked });
+    for (const q of tanks) L.push({ o: q, p: q.g.position, yaw: q.g.rotation.y, hl: 1.0, hw: 0.6, m: 4 });
+    for (const c of cars) if (c.userData.worldPos) L.push({ o: c, p: c.userData.worldPos(), yaw: c.rotation.y, hl: 0.85, hw: 0.42, m: 0 });
+    traffic.step(L, dt, (o) => { if (drivers.includes(o)) { wreck(o, fx, sfx); o.path = []; } }); }
   for (let i = shots.length - 1; i >= 0; i--) { const s = shots[i]; s.life -= dt; if (s.big && !s.laser) s.vel.y -= 2 * dt; s.m.position.addScaledVector(s.vel, dt);
     if (s.life <= 0) { if (s.big) fx.explode(s.m.position.clone(), 0.5); else fx.puff('smoke', s.m.position.clone(), 0.25); scene.remove(s.m); shots.splice(i, 1);
       if (Math.hypot(s.m.position.x - px, s.m.position.z - pz) < R + 0.8) hurt((s.big ? 1.6 : 0.35) * ARMY_DMG[stage], s.big); } }

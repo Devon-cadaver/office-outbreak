@@ -46,6 +46,7 @@ import { endCard, endClear } from '../endFx.js';
 import { goalBtn } from '../goalBtn.js';
 import { ufoSkin, craftPreview, craftSkinKey, craftSkinName, pauseCraftSkins, craftSkinButton, unlockCraftBonus, craftPrize, walkerPal, dressWalker } from '../craftSkins.js';
 import { makeWalker, walkerTick, aimLight, WALK_Y } from './walker.js';
+import { createTraffic, laneOff, wreck, wreckTick } from '../vehicleHits.js';
 import { hordeLook, hordeBody, airTownSkin } from '../hordeSkins.js'; // (airTownSkin: townsfolk leave off an outfit the hordes worn borrow)
 
 const $ = (id) => document.getElementById(id);
@@ -127,7 +128,8 @@ function roadPathTo(cell, wx, wz, away) { let target = toCell(wx, wz, T.cols, T.
   if (away) { let best = null, bd = -1; for (let k = 0; k < 12; k++) { const c = T.roads[(Math.random() * T.roads.length) | 0]; const w = toWorld(c[0], c[1], T.cols, T.rows); const d = Math.hypot(w.x - wx, w.z - wz); if (d > bd) { bd = d; best = c; } } target = { cx: best[0], cy: best[1] }; }
   if (T.maze[target.cy]?.[target.cx] !== false) { let best = null, bd = 1e9; for (const c of T.roads) { const d = Math.abs(c[0] - target.cx) + Math.abs(c[1] - target.cy); if (d < bd) { bd = d; best = c; } } target = { cx: best[0], cy: best[1] }; }
   return findPath(T.maze, { cx: cell[0], cy: cell[1] }, target).slice(0, 14); }
-function followPath(o, speed, dt) { if (!o.path.length) return false; const [cx, cy] = o.path[0], w = toWorld(cx, cy, T.cols, T.rows), g = o.g, dx = w.x - g.position.x, dz = w.z - g.position.z, d = Math.hypot(dx, dz);
+const traffic = createTraffic(), LO = { x: 0, z: 0 }; /* cars and tanks don't drive through each other (vehicleHits.js) */
+function followPath(o, speed, dt, lane = false) { if (!o.path.length) return false; const [cx, cy] = o.path[0], w = toWorld(cx, cy, T.cols, T.rows); if (lane && o.cell) { const c = toWorld(o.cell[0], o.cell[1], T.cols, T.rows); laneOff(c.x, c.z, w.x, w.z, LO); w.x += LO.x; w.z += LO.z; } /* on the right-hand side of the street */ const g = o.g, dx = w.x - g.position.x, dz = w.z - g.position.z, d = Math.hypot(dx, dz);
   if (d < 0.25) { o.cell = o.path.shift(); return true; } const st = Math.min(d, speed * dt); g.position.x += dx / d * st; g.position.z += dz / d * st; const want = Math.atan2(dx, dz); let dr = want - g.rotation.y; dr = Math.atan2(Math.sin(dr), Math.cos(dr)); g.rotation.y += dr * Math.min(1, dt * 8); return true; }
 function buildWorld() {
   if (T) { scene.remove(T.city.group); twisters.clear(); fx.clear(); poiFx.clear(); rays.clear(); for (const p of people) scene.remove(p); for (const o of drivers) scene.remove(o.g);
@@ -147,7 +149,7 @@ function buildWorld() {
   people = []; poolP.length = 0; const rng = T.rng, big = T.cols / 21, groups = Math.min(150, Math.round(46 * Math.pow(big, 1.5)));
   for (let g = 0; g < groups; g++) { const [x, y] = T.roads[(rng() * T.roads.length) | 0]; const w = toWorld(x, y, T.cols, T.rows); if (Math.hypot(w.x, w.z) < 6) continue; const n = 2 + ((rng() * 3) | 0); for (let i = 0; i < n; i++) addPerson(w.x + (rng() - 0.5) * 1.6, w.z + (rng() - 0.5) * 1.6); }
   // traffic
-  drivers = []; for (let i = 0; i < 6 + 2 * (level - 1); i++) { const [x, y] = T.roads[(rng() * T.roads.length) | 0], w = toWorld(x, y, T.cols, T.rows); if (Math.hypot(w.x, w.z) < 5) continue; const c = makeCar(...skinnedCarArgs([0xc23b3b, 0x4f8fd6, 0xe8d54a, 0xd8dde0, 0x3a8a5a][(rng() * 5) | 0])); mergeParts(c); /* a dozen pieces become three draws */ c.scale.setScalar(0.8); c.position.set(w.x, 0, w.z); scene.add(c); drivers.push({ g: c, cell: [x, y], path: [], speed: 3 + rng() * 1.5 }); }
+  drivers = []; traffic.clear(); for (let i = 0; i < 6 + 2 * (level - 1); i++) { const [x, y] = T.roads[(rng() * T.roads.length) | 0], w = toWorld(x, y, T.cols, T.rows); if (Math.hypot(w.x, w.z) < 5) continue; const c = makeCar(...skinnedCarArgs([0xc23b3b, 0x4f8fd6, 0xe8d54a, 0xd8dde0, 0x3a8a5a][(rng() * 5) | 0])); mergeParts(c); /* a dozen pieces become three draws */ c.scale.setScalar(0.8); c.position.set(w.x, 0, w.z); scene.add(c); drivers.push({ g: c, cell: [x, y], path: [], speed: 3 + rng() * 1.5 }); }
 }
 // people bump into buildings (a grid of the obstacles, rebuilt when one is knocked down)
 let obsGrid = null, obsN = -1; const OG = 6;
@@ -878,7 +880,13 @@ function update(dt) {
   // traffic: cruises the streets, races away from the saucer, and can be beamed up (slowly: cars are heavy)
   for (let i = drivers.length - 1; i >= 0; i--) { const o = drivers[i], p = o.g.position, d = Math.hypot(p.x - sx, p.z - sz);
     if (beamOn && d < GRAB_R * 0.8 && lifted.length < LIFT_MAX) { drivers.splice(i, 1); lift(o.g, 'car'); continue; }
-    if (!o.path.length) o.path = roadPathTo(o.cell, d < 12 ? sx : p.x + (Math.random() - 0.5) * 30, d < 12 ? sz : p.z + (Math.random() - 0.5) * 30, d < 12); followPath(o, o.speed * (d < 12 ? 1.5 : 1), dt); }
+    if (o.wrecked) { wreckTick(o, dt, fx); continue; } /* crashed: it stays where it is, smoking */ if (o.tq && o.tq.reroute) { o.tq.reroute = false; o.path = []; } /* stuck behind something: another way round */
+    if (!o.path.length) o.path = roadPathTo(o.cell, d < 12 ? sx : p.x + (Math.random() - 0.5) * 30, d < 12 ? sz : p.z + (Math.random() - 0.5) * 30, d < 12); if (!traffic.hold(o, p, o.g.rotation.y, 0.75, 0.36, dt, d < 12)) followPath(o, o.speed * (d < 12 ? 1.5 : 1), dt, true); } /* (running from the saucer: flat out, no slowing for anyone) */
+  /* nothing drives through anything else: traffic, the army's tanks and the parked cars (a car running flat out into something crashes) */
+  { const L = []; for (const o of drivers) L.push({ o, p: o.g.position, yaw: o.g.rotation.y, hl: 0.75, hw: 0.36, m: 1, fast: Math.hypot(o.g.position.x - sx, o.g.position.z - sz) < 12, wreck: !!o.wrecked });
+    for (const q of army.tanks) if (q.g) L.push({ o: q, p: q.g.position, yaw: q.g.rotation.y, hl: q.boss ? 1.5 : 1.0, hw: q.boss ? 0.9 : 0.6, m: 4 });
+    for (const c of (T.city.cars || [])) if (c.userData.worldPos && c.parent) L.push({ o: c, p: c.userData.worldPos(), yaw: c.rotation.y, hl: 0.85, hw: 0.42, m: 0 });
+    traffic.step(L, dt, (o) => { if (drivers.includes(o)) { wreck(o, fx, sfx); o.path = []; } }); }
   updateLifted(dt); updateBurning(dt); for (let i = blasts.length - 1; i >= 0; i--) if (!blasts[i].update(dt)) blasts.splice(i, 1);
   // the death ray's own shots, and a tapped one still waiting (out of reach, or the ray cooling)
   autoRay(dt); if (pend) { pend.t -= dt; if (pend.t <= 0 || (pend.tgt.ok && !pend.tgt.ok())) pend = null; else if (fireAt(pend.tgt)) pend = null; }

@@ -181,6 +181,7 @@ export function createHorde(E) { // E: { scene, fx, popup, collide(o), craft(), 
   // zombies standing on one another look like one: nudge the ones sharing a spot apart (only within a square)
   function separate() { for (const i of usedZ) { const l = zAt[i]; if (l.length < 2) continue; for (let a = 0; a < l.length; a++) { const p = l[a].position; for (let b = a + 1; b < l.length; b++) { const q = l[b].position, dx = q.x - p.x, dz = q.z - p.z, d2 = dx * dx + dz * dz; if (d2 > 0.1 || d2 < 1e-6) continue; const d = Math.sqrt(d2), k = (0.32 - d) * 0.25 / d; p.x -= dx * k; p.z -= dz * k; q.x += dx * k; q.z += dz * k; } } } }
 
+  let unstuckN = 0; /* how many times a zombie has stepped round something (the stress tests read it) */
   function stepZombie(o, i, dt) { const u = o.userData, P = o.position;
     if (E.fireAt(P.x, P.z)) { Z.splice(i, 1); burn(o, 'z'); on.kill(o, 'fire', savedNear(P)); return; }
     if (u.st === 'rise') { u.t += dt; const k = Math.max(0, 1 - u.t / 0.55); o.rotation.x = -Math.PI / 2 * k; P.y = 0.08 * k; u.sp = 0; if (u.t >= 0.55) { u.st = 'walk'; o.rotation.x = 0; P.y = 0; } return; }
@@ -189,10 +190,20 @@ export function createHorde(E) { // E: { scene, fx, popup, collide(o), craft(), 
     if (u.spit && spitTick(o, u, dt)) return;
     u.think -= dt; if (u.think <= 0 || (u.prey && u.prey.userData.st !== 'idle' && u.prey.userData.st !== 'flee')) think(o, u);
     let tx = u.tx, tz = u.tz; if (u.prey) { const q = u.prey.position; tx = q.x; tz = q.z; if (Math.hypot(tx - P.x, tz - P.z) < 0.42) { bite(o, u.prey); return; } }
-    const dx = tx - P.x, dz = tz - P.z, d = Math.hypot(dx, dz);
-    if (d > 0.04) { const st = Math.min(d, u.v * (u.lazy && !u.prey ? (u.h >= 0 ? TUNE.roam : TUNE.wander) : 1) * dt); P.x += dx / d * st; P.z += dz / d * st; turnTo(o, Math.atan2(dx, dz), dt * 4); } else if (!u.prey) u.think = 0;
+    if (u.detT > 0) { u.detT -= dt; tx = u.dtx; tz = u.dtz; } /* stepping round something it walked into (below) */
+    const dx = tx - P.x, dz = tz - P.z, d = Math.hypot(dx, dz), x0 = P.x, z0 = P.z; let st = 0;
+    if (d > 0.04) { st = Math.min(d, u.v * (u.lazy && !u.prey ? (u.h >= 0 ? TUNE.roam : TUNE.wander) : 1) * dt); P.x += dx / d * st; P.z += dz / d * st; turnTo(o, Math.atan2(dx, dz), dt * 4); } else if (!u.prey) u.think = 0;
     if (d < 0.3 && !u.prey) u.think = 0;
     u.sp = 0.55 + u.v * 0.3; u.phase += dt * 5.5 * u.sp; E.collide(o);
+    /* walked straight into a lamp post, parked car or corner and pushed back out every frame: after half a second, step aside round it,
+       and if it walks back into the same thing soon after, keep going the same way and further each time (along the wall) until it is clear */
+    /* (judged over half a second, not frame by frame: in a crowd jammed behind something they jostle each other about without getting anywhere) */
+    if (st > 1e-4) { if (!(u.wT > 0)) { u.wT = 0; u.wS = 0; u.wx = x0; u.wz = z0; } u.wT += dt; u.wS += st; u.stuck = 0;
+      if (u.wT >= 0.5) { const blocked = Math.hypot(P.x - u.wx, P.z - u.wz) < u.wS * 0.3 && d > 0.8; u.wT = 0; u.bw = blocked ? (u.bw || 0) + 1 : 0; if (u.bw >= 2) { u.stuck = 1; u.bw = 0; } /* blocked a whole second, still well short of where it is going */ else { u.okT = (u.okT || 0) + 0.5; if (u.okT > 3) u.stuckN = 0; } if (blocked) u.okT = 0; }
+      if (u.stuck > 0.5 && u.stuckN >= 3 && u.ci >= 0 && !u.prey) { /* boxed in (a parked car against a wall): give up on that way for a couple of seconds and shamble off to another square */
+        const opts = []; for (let k = 0; k < 4; k++) { const j = nbr(u.ci, k); if (j >= 0 && walk[j]) opts.push(j); } u.stuck = 0; u.stuckN = 0; unstuckN++;
+        if (opts.length) { const j = opts[(Math.random() * opts.length) | 0]; u.tx = cx0(j) + rnd(-0.6, 0.6); u.tz = cz0(j) + rnd(-0.6, 0.6); u.think = 2; u.detT = 0; return; } }
+      if (u.stuck > 0.5) { const n = u.stuckN = Math.min(4, (u.stuckN || 0) + 1), s = n === 1 || !u.side ? (u.side = Math.random() < 0.5 ? 1 : -1) : u.side, k = 0.9 * n; u.stuck = 0; u.dtx = P.x + (dx / d * 0.2 - dz / d * s) * k; u.dtz = P.z + (dz / d * 0.2 + dx / d * s) * k; u.detT = 0.45 + 0.35 * n; u.ox = rnd(-0.85, 0.85); u.oz = rnd(-0.85, 0.85); u.think = 0; unstuckN++; } }
   }
   function think(o, u) { u.think = 0.25 + Math.random() * 0.2; const P = o.position, i = u.ci;
     // someone close by: straight for them
@@ -396,5 +407,5 @@ export function createHorde(E) { // E: { scene, fx, popup, collide(o), craft(), 
   function eachDot(fn) { for (const o of C) fn(o.position, o.userData.st === 'turn' ? 3 : 1); for (const o of Z) fn(o.position, o.userData.spit ? 2 : 0); }
 
   return { tune: TUNE, setTown, spawn, wave, update, sync, clear, blast, setStatus, endStatus, zap, densest, nearestZombie, count, eachDot, crowd, Z, C, B, D, blobs, giants: GI, addGiant, hurtGiant, giantGrab, handsOf,
-    get zombies() { return Z.length + turning; }, get civs() { return civLive; }, get turning() { return turning; }, get fields() { return { zF, cF }; }, get hordes() { return H; } };
+    get zombies() { return Z.length + turning; }, get unstuck() { return unstuckN; }, get civs() { return civLive; }, get turning() { return turning; }, get fields() { return { zF, cF }; }, get hordes() { return H; } };
 }

@@ -33,6 +33,7 @@ import { goalBtn } from '../goalBtn.js';
 import { createBlob, STAGES, stageOf, rToMass } from './blob.js';
 import { BLOB_SKINS, BLOB_KEYS } from './skins.js';
 import { createFoes } from './foes.js';
+import { createTraffic, laneOff, wreck, wreckTick } from '../vehicleHits.js';
 import { unlock as bUnlock, sfx as bs, soundOn as bSound, growl, thump } from './sound.js';
 
 const $ = (id) => document.getElementById(id), V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rnd = (a, b) => a + Math.random() * (b - a);
@@ -88,7 +89,7 @@ function buildWorld() {
   solids = blds.slice();
   for (const k in pois) { const P = pois[k], box = new THREE.Box3(); for (const hz of P.hz) for (const p of hz.parts || []) box.expandByObject(p); if (box.isEmpty() || box.getSize(V3()).length() > 40) box.setFromCenterAndSize(P.center.clone().setY(1.2), V3(3, 2.4, 3)); P.box = box; const s = box.getSize(V3());
     P.solid = { poi: k, P, box, h: s.y, w: s.x, d: s.z, cx: (box.min.x + box.max.x) / 2, cz: (box.min.z + box.max.z) / 2, done: false }; solids.push(P.solid); }
-  people = []; cars = []; const rng = T.rng, big = T.cols / 21, groups = min(64, round(26 * Math.pow(big, 1.15)));
+  people = []; cars = []; traffic.clear(); const rng = T.rng, big = T.cols / 21, groups = min(64, round(26 * Math.pow(big, 1.15)));
   for (let g = 0; g < groups; g++) { const w = roadW(T.roads[(rng() * T.roads.length) | 0]); if (hypot(w.x, w.z) < 4) continue; for (let i = 0, n = 2 + ((rng() * 3) | 0); i < n; i++) addPerson(w.x + (rng() - 0.5) * 1.6, w.z + (rng() - 0.5) * 1.6); }
   basePeople = people.length; blob.teleport(0, 0); for (let i = 0; i < 6 + 2 * (level - 1); i++) addCar(5);
 }
@@ -102,11 +103,20 @@ function updatePeople(dt) { const c = blob.G.c, R = blob.R, scare = 3.2 + 1.8 * 
     else if (u.wait > 0) u.wait -= dt; else { if (!u.goal) { const w = roadW(T.roads[(Math.random() * T.roads.length) | 0]); if (hypot(w.x - p.position.x, w.z - p.position.z) < 12) u.goal = V3(w.x + rnd(-1, 1), 0, w.z + rnd(-1, 1)); }
       if (u.goal) { const gx = u.goal.x - p.position.x, gz = u.goal.z - p.position.z, gd = hypot(gx, gz); if (gd < 0.4) { u.goal = null; u.wait = rnd(1, 4); } else { vx = gx / gd * 0.8; vz = gz / gd * 0.8; } } }
     p.position.x += vx * dt; p.position.z += vz * dt; collide(p.position, 0.15); const sp = hypot(vx, vz); if (sp > 0.05) { let dr = atan2(vx, vz) - p.rotation.y; dr = atan2(sin(dr), cos(dr)); p.rotation.y += dr * min(1, dt * 10); } animateWalk(p, dt, sp / 1.6); } }
+const traffic = createTraffic(), LO = { x: 0, z: 0 }; /* cars and tanks don't drive through each other (vehicleHits.js) */
 function updateCars(dt) { const c = blob.G.c, R = blob.R;
-  for (const o of cars) { if (o.caught) continue; const d = hypot(o.g.position.x - c.x, o.g.position.z - c.z), fast = d < 5 + 2 * R;
+  for (const o of cars) { if (o.caught) continue; if (o.wrecked) { wreckTick(o, dt, fx); continue; } /* crashed: it stays where it is, smoking */ const d = hypot(o.g.position.x - c.x, o.g.position.z - c.z), fast = d < 5 + 2 * R;
+    if (o.tq && o.tq.reroute && o.k < 1) { o.tq.reroute = false; const s = o.at; o.at = o.to; o.to = s; o.k = 1 - o.k; o.prev = null; } /* stuck behind something: turn round */
+    if (traffic.hold(o, o.g.position, o.g.rotation.y, 0.75, 0.36, dt, fast)) continue; /* waits behind whatever is in front; running from the blob, it doesn't */
     o.k += dt * (fast ? 4.2 : 2.4) / CELL; if (o.k >= 1) { o.prev = o.at; o.at = o.to; const opts = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([x, y]) => [o.at[0] + x, o.at[1] + y]).filter(([x, y]) => isRoad(x, y) && !(o.prev && x === o.prev[0] && y === o.prev[1]));
       let nx = opts.length ? opts[(Math.random() * opts.length) | 0] : o.prev || o.at; if (fast && opts.length > 1) { let bd = -1; for (const q of opts) { const w = roadW(q), dd = hypot(w.x - c.x, w.z - c.z); if (dd > bd) { bd = dd; nx = q; } } } o.to = nx.slice(); o.k = 0; }
-    const a = roadW(o.at), b = roadW(o.to); o.g.position.set(a.x + (b.x - a.x) * o.k, 0, a.z + (b.z - a.z) * o.k); if (a.x !== b.x || a.z !== b.z) { let dr = atan2(b.x - a.x, b.z - a.z) - o.g.rotation.y; dr = atan2(sin(dr), cos(dr)); o.g.rotation.y += dr * min(1, dt * 8); } } }
+    const a = roadW(o.at), b = roadW(o.to); laneOff(a.x, a.z, b.x, b.z, LO); const e = min(1, dt * 6); o.lx = (o.lx || 0) + (LO.x - (o.lx || 0)) * e; o.lz = (o.lz || 0) + (LO.z - (o.lz || 0)) * e; /* on the right-hand side of the street, easing across at the corners */
+    o.g.position.set(a.x + (b.x - a.x) * o.k + o.lx, 0, a.z + (b.z - a.z) * o.k + o.lz); if (a.x !== b.x || a.z !== b.z) { let dr = atan2(b.x - a.x, b.z - a.z) - o.g.rotation.y; dr = atan2(sin(dr), cos(dr)); o.g.rotation.y += dr * min(1, dt * 8); } }
+  /* nothing drives through anything else: traffic, the army's tanks and the parked cars (a car running flat out into something crashes) */
+  const L = []; for (const o of cars) if (!o.caught) L.push({ o, p: o.g.position, yaw: o.g.rotation.y, hl: 0.75, hw: 0.36, m: 1, fast: hypot(o.g.position.x - c.x, o.g.position.z - c.z) < 5 + 2 * R, wreck: !!o.wrecked });
+  for (const q of army.tanks) if (q.g) L.push({ o: q, p: q.g.position, yaw: q.g.rotation.y, hl: q.boss ? 1.5 : 1.0, hw: q.boss ? 0.9 : 0.6, m: 4 });
+  for (const k of (T.city.cars || [])) if (k.userData.worldPos && k.parent) L.push({ o: k, p: k.userData.worldPos(), yaw: k.rotation.y, hl: 0.85, hw: 0.42, m: 0 });
+  traffic.step(L, dt, (o) => { if (cars.includes(o)) wreck(o, fx, gs); }); }
 
 // ---------- screen helpers, score, popups, banners, timers ----------
 const toScreen = (p, y = 0) => { const v = V3(p.x, y, p.z).project(cam); return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight, on: abs(v.x) < 0.86 && v.y > -0.8 && v.y < 0.62 && v.z < 1 }; };
