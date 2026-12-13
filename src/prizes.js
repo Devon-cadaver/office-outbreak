@@ -14,8 +14,11 @@
 // the first before it was ever seen. Once a go pays the game's own prize (a craft, storm or monster) or the rare free skin, no
 // later go pays either; the world skin (zombies, townsfolk, cars) is not on the vehicle and still comes.
 // lost: the round was lost (fun.js roundLost): skins only very rarely (chests.js LOST), and the note under the goes says so
+// SKIP (Sean, Dec 13 2026): a player who doesn't want to play the prize game can skip it and take a few coins instead:
+// SKIP_COINS for the whole game, or the share of it for the goes still left (no skins, no monster, storm or craft)
 import { roll, worldSkin, goChance, LOST } from './chests.js';
-import { fmtCoins } from './skins.js';
+import { fmtCoins, addCoins } from './skins.js';
+export const SKIP_COINS = 1;
 
 const GAMES = ['claw', 'wheel', 'egg'], WORLD_ODDS = 1 / 3;
 // which go of a prize game drops the world skin: one of them 1 time in 3, none (-1) otherwise
@@ -49,9 +52,13 @@ export function showPrizes(el, goes, why = '', onShop = null, extra = null, onDo
   const line = (res) => { const d = document.createElement('div'); d.className = 'prizeWin ' + res.kind; d.textContent = ICON[res.kind] + ' ' + res.text; log.appendChild(d); };
   const offer = (res) => { const t = tryIt && res && tryIt(res); if (!t) return; for (const o of log.querySelectorAll('.tryBtn')) o.remove(); /* (only the latest win gets the button) */
     const b = document.createElement('button'); b.className = 'ghost tryBtn'; b.textContent = t.label; b.addEventListener('click', (ev) => { ev.stopPropagation(); b.textContent = t.go(); b.disabled = true; }); log.appendChild(b); };
-  const won = (res) => { line(res); const b = take.bonus(); if (b) line(b); offer(res); draw();
+  const skipFor = () => Math.round(SKIP_COINS * left / Math.max(1, goes) * 100) / 100;
+  const finish = () => { const k = el.querySelector('.skipBtn'); if (k) k.remove();
     if (left <= 0 && onDone && !el.querySelector('.doneBtn')) { const d = document.createElement('button'); d.className = 'doneBtn'; d.textContent = 'SEE YOUR SCORE ▶'; d.addEventListener('click', (ev) => { ev.stopPropagation(); onDone(); }); el.appendChild(d); }
     if (left <= 0 && onShop && !el.querySelector('.shopBtn')) { const s = document.createElement('button'); s.className = 'ghost shopBtn'; s.textContent = '🪙 SPEND COINS IN THE SKIN SHOP'; s.addEventListener('click', (ev) => { ev.stopPropagation(); onShop(); }); el.appendChild(s); } };
+  const won = (res) => { line(res); const b = take.bonus(); if (b) line(b); offer(res); draw(); if (left <= 0) finish(); else { const k = el.querySelector('.skipBtn'); if (k) k.textContent = skipLabel(); } };
+  const skipLabel = () => '⏭ SKIP' + (left < goes ? ' THE REST' : ' THE PRIZE GAME') + ': TAKE +' + skipFor() + ' 🪙';
+  if (goes > 0) { const k = document.createElement('button'); k.className = 'ghost skipBtn'; k.textContent = skipLabel(); k.addEventListener('click', (ev) => { ev.stopPropagation(); if (left <= 0) return; const c = skipFor(); left = 0; addCoins(c); box.classList.add('skipped'); line({ kind: 'coin', text: '+' + c + (c === 1 ? ' coin' : ' coins') + ': prize game skipped' }); draw(); finish(); }); el.appendChild(k); }
   draw(); ({ claw, wheel, egg, ...MINI })[game](box, () => left > 0, (q) => { left--; draw(); return take(q); }, won, extra ? special : null);
 }
 

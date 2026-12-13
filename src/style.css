@@ -155,6 +155,8 @@ body.look #game { cursor: grab; }
 #eraRow, #seasonRow { display: flex; gap: 6px; align-items: center; justify-content: center; flex-wrap: wrap; margin: 2px 0 4px; } .eraLbl { font-size: 11px; font-weight: 900; letter-spacing: 2px; color: #c9a6ff; } .eraBtn { font-size: 12px; padding: 5px 12px; } .eraBtn.on { background: #3af0ff; color: #0c1020; border-color: #3af0ff; } .eraBtn.locked { opacity: 0.6; } .eraHint { flex-basis: 100%; text-align: center; font-size: 12px; color: #ffd24a; }
 .soundRow { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
 .doneBtn { display: block; margin: 10px auto 0; }
+.skipBtn { display: block; margin: 8px auto 0; font-size: 12px; padding: 6px 12px; opacity: 0.85; } /* the prize game's SKIP: take a few coins instead (prizes.js) */
+.prizeBox.skipped { opacity: 0.35; pointer-events: none; filter: grayscale(0.6); }
 #taRestart.armed { color: #ff7a5a; border-color: #ff5a3a; box-shadow: 0 0 12px #ff5a3a88; }
 /* trailer camera (?cine=side): no HUD */
 body.cine #ta, body.cine #taBanner, body.cine .fsBtn, body.cine #kjRival, body.cine #kjMega, body.cine .planeArrow, body.cine .foeTag, body.cine #taFoe, body.cine #kjMini .panel, body.cine .pop, body.cine .fsTip, body.cine .gameTip { visibility: hidden !important; }

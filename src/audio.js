@@ -504,20 +504,23 @@ export function playSongs() {
   if (FRAME) return FRAME.playSongs();
   if (!song) { if (!SONGS[songI]) songI = onAir()[0]; /* the game opens on the first track that's on the air */ song = new Audio(); song.preload = 'auto'; song.loop = repeat || SONGS.length === 1; song.src = SONGS[songI];
     if (resumeAt > 1) { const t = resumeAt; song.addEventListener('loadedmetadata', () => { if (t < song.duration - 2) song.currentTime = t; }, { once: true }); }
-    song.addEventListener('ended', () => nextSong()); applyVol(); }
+    song.addEventListener('ended', () => nextSong()); applyVol(); if (!order.includes(songI)) order.push(songI); /* (the song a visit opens with counts as played) */ }
   routeSong(); song.muted = musicMuted; if (song.paused && !musicMuted && !radioPaused && duck > 0) song.play().catch(() => {});
 }
 // every page: try now, and again at the first tap or key (browsers block sound until then)
 export function menuMusic() { if (FRAME) return FRAME.menuMusic(); unlockAudio(); playSongs(); }
 export function radio() { if (FRAME) return FRAME.menuMusic(); menuMusic(); const go = () => { unlockAudio(); menuMusic(); }; /* phones only let sound start when a finger lifts (pointerup, touchend, click), not when it goes down, so listen for those too: before, the first tap was wasted and the music waited for a second */ for (const ev of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) addEventListener(ev, go, true); }
-// a shuffled bag: deal songs out in random order, reshuffle when it runs dry (never the same song twice in a row)
+// shuffle: every song on the air plays once, in random order, before any song plays again (Dec 13 2026, Sean). `order` holds
+// the songs already played in this round of the list (it rides along in sessionStorage, so it carries from page to page); when
+// all have played it starts over, never with the song that just finished. Before, the song a visit opened with could come round
+// again before the others had all played
 // the radio station on the main menu can switch songs off; off songs are skipped (if all are off, everything plays)
 export const songName = (src) => src === 'music/my-little-disaster-2.mp3' ? 'MY LITTLE DISASTER (KAWAII)' : src.split('/').pop().replace('.mp3', '').replace(/-/g, ' ').toUpperCase();
-export function songsOff() { try { return JSON.parse(localStorage.getItem('oo_radio_off') || '[]'); } catch { return []; } }
+export function songsOff() { try { const v = JSON.parse(localStorage.getItem('oo_radio_off') || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } } /* (a damaged value: every song on) */
 const onAir = () => { const off = songsOff(), on = SONGS.map((_, i) => i).filter((i) => !off.includes(SONGS[i])); return on.length ? on : SONGS.map((_, i) => i); };
-function pickNext() { if (order.length && !order.every((i) => onAir().includes(i))) order = order.filter((i) => onAir().includes(i)); if (!order.length) { order = onAir(); for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; } if (song && order.length > 1 && order[0] === songI) order.push(order.shift()); } return order.shift(); }
+function pickNext() { const on = onAir(); let left = on.filter((i) => !order.includes(i) && i !== songI); if (!left.length) { order = []; left = on.filter((i) => i !== songI); if (!left.length) left = on; } return left[(Math.random() * left.length) | 0]; }
 // put song i on now (back: it came off the history, so it is not added to it)
-function goSong(i, back) { if (!back && songI >= 0 && songI !== i) { hist.push(songI); if (hist.length > 40) hist.shift(); } songI = i; resumeAt = 0; startSong(); saveRadio(); }
+function goSong(i, back) { if (!back && songI >= 0 && songI !== i) { hist.push(songI); if (hist.length > 40) hist.shift(); } songI = i; if (!order.includes(i)) order.push(i); resumeAt = 0; startSong(); saveRadio(); }
 const inOrder = () => { const on = onAir(); return on.find((i) => i > songI) ?? on[0]; };
 export function nextSong() { if (FRAME) return FRAME.nextSong(); if (!song) return playSongs(); goSong(shuffle ? pickNext() : inOrder()); }
 // ⏮: back to the start of this song, or (in its first three seconds) to the song before it
@@ -532,7 +535,7 @@ export function skipDown() { if (FRAME) return FRAME.skipDown(); if (!song) retu
 // play one song now (the radio station's ▶): the shuffle carries on from it afterwards
 // the first time a game is opened, its own song comes on (after that, the usual shuffle). Returns true when it did
 export function firstSong(game, src) { try { const k = 'oo_first_song_' + game; if (localStorage.getItem(k)) return false; localStorage.setItem(k, '1'); } catch { return false; } playSong(src); return true; }
-export function playSong(src) { if (FRAME) return FRAME.playSong(src); const i = SONGS.indexOf(src); if (i < 0) return; if (!song) { playSongs(); if (!song) return; } order = order.filter((k) => k !== i); goSong(i); }
+export function playSong(src) { if (FRAME) return FRAME.playSong(src); const i = SONGS.indexOf(src); if (i < 0) return; if (!song) { playSongs(); if (!song) return; } goSong(i); }
 export function songState() { if (FRAME) return FRAME.songState(); return song ? { t: song.currentTime, dur: isFinite(song.duration) ? song.duration : 0, paused: song.paused, muted: song.muted, src: SONGS[songI], loop: song.loop, vol: VOLS[volI][0], list: SONGS.length } : null; }
 function toggleRepeat() { repeat = !repeat; if (song) song.loop = repeat || SONGS.length === 1; saveRadio(); return repeat; }
 function cycleVol() { volI = (volI + 1) % VOLS.length; volV = null; applyVol(); try { localStorage.setItem('oo_music_vol', volI); localStorage.removeItem('oo_radio_vol'); } catch { /* ignore */ } return VOLS[volI][0]; }

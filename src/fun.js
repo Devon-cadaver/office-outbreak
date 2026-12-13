@@ -94,7 +94,7 @@ export function funTick(dt) { for (let i = rocks.length - 1; i >= 0; i--) { cons
 // ---------- the phone's buzz on a big hit. In the browser only some phones do it (not iPhones); in the app it uses the app's own haptics ----------
 let buzzT = 0;
 export function buzz(v) { if (!FUN.buzz || !(v >= 0.25)) return; const now = performance.now(); if (now - buzzT < 140) return; buzzT = now;
-  try { const H = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Haptics; if (H) H.impact({ style: v > 0.7 ? 'HEAVY' : v > 0.4 ? 'MEDIUM' : 'LIGHT' }); else if (navigator.vibrate) navigator.vibrate(Math.round(12 + Math.min(1, v) * 40)); } catch { /* ignore */ } }
+  try { const H = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Haptics; if (H) H.impact({ style: v > 0.7 ? 'HEAVY' : v > 0.4 ? 'MEDIUM' : 'LIGHT' }); else if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) /* (the browser refuses, with a console warning, until the first tap) */ navigator.vibrate(Math.round(12 + Math.min(1, v) * 40)); } catch { /* ignore */ } }
 
 // ---------- the daily challenge: one game a day (they take turns), one twist, a town you have open. Winning it once pays
 // coins, more as the days in a row add up ----------

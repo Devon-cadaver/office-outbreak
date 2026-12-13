@@ -7,9 +7,9 @@
 //                                    Strike it then and it blows itself up (they are cannons of foes.js, with ring: true)
 //   THE SEEDER (Downtown)            a huge tanker plane that shrinks you with its spray. Its spray shorts out your
 //                                    lightning: strike it after it has passed over, three times
-//   THE ICE TWISTER (Metro)          a freezing rogue twister, bigger than you, that lightning cannot hurt. Whatever the
-//                                    army fires at you shrinks it too: get it between you and them, then swallow it
-//                                    (a rogue twister of foes.js, with ice: true)
+//   THE ICE TWISTER (Metro)          a freezing rogue twister, bigger than you, that charges along a frost line. Dodge the
+//                                    charge and it is dizzy: strike it then to shatter it down, then swallow it. The army's
+//                                    shots shrink it too (a rogue twister of foes.js, with ice: true; foes.js iceMove)
 //   THE WEATHER MACHINE (Megacity)   a tower that shrinks storms, behind a shield fed by four pylons: wreck the pylons
 //                                    (two bolts each, or run them over), then the tower
 // Here: the list, the models (our own designs) and the three that are things of their own. foes.js makes this (createMinis)
@@ -21,7 +21,7 @@ export const MINIS = [
   { key: 'convoy', name: '🚙 THE CHASER CONVOY', short: 'THE CHASER CONVOY', hint: '🎯 CATCH AND SWALLOW ALL FOUR TRUCKS', intro: 'THEIR HARPOON SLOWS YOU DOWN.\nCATCH AND SWALLOW ALL FOUR TRUCKS!', time: 80, score: 8000 },
   { key: 'ring', name: '📢 THE CANNON RING', short: 'THE CANNON RING', hint: '🎯 STRIKE EACH ONE WHILE IT CHARGES', intro: 'THREE ARMORED CANNONS, FIRING IN TURN.\nSTRIKE EACH ONE WHILE IT CHARGES!', time: 80, score: 9000 },
   { key: 'seeder', name: '✈ THE SEEDER', short: 'THE SEEDER', hint: '🎯 STRIKE IT AFTER IT PASSES OVER YOU', intro: 'ITS SPRAY SHRINKS YOU, AND STOPS YOUR LIGHTNING.\nSTRIKE IT RIGHT AFTER IT PASSES!', time: 85, hp: 3, score: 10000 },
-  { key: 'ice', name: '❄ THE ICE TWISTER', short: 'THE ICE TWISTER', hint: '🎯 LET THE ARMY HIT IT, THEN SWALLOW IT', intro: 'LIGHTNING CANNOT HURT IT.\nLET THE ARMY\'S SHOTS HIT IT, THEN SWALLOW IT!', time: 100, score: 11000 },
+  { key: 'ice', name: '❄ THE ICE TWISTER', short: 'THE ICE TWISTER', hint: '🎯 DODGE ITS CHARGE, STRIKE IT WHILE DIZZY', intro: 'IT CHARGES ALONG A FROST LINE.\nDODGE IT, THEN STRIKE IT WHILE IT IS DIZZY!', time: 100, score: 11000 },
   { key: 'weather', name: '🗼 THE WEATHER MACHINE', short: 'THE WEATHER MACHINE', hint: '🎯 WRECK THE FOUR PYLONS, THEN THE TOWER', intro: 'IT IS SHRINKING YOUR STORM.\nWRECK ITS FOUR PYLONS, THEN THE TOWER!', time: 100, hp: 3, score: 12000 },
 ];
 // the Ice Twister's look: white and pale blue, with blue lightning

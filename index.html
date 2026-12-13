@@ -1,6 +1,8 @@
 <!doctype html>
 <html lang="en">
 <head>
+<script>/* saving blocked (private browsing, an embed with cookies off): this visit's saves are kept in memory instead, so the game still plays */
+(function () { for (const n of ['localStorage', 'sessionStorage']) { try { window[n].getItem('x'); } catch (e) { let m = {}; const S = { getItem: (k) => (Object.prototype.hasOwnProperty.call(m, k) ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, removeItem: (k) => { delete m[k]; }, clear: () => { m = {}; }, key: (i) => Object.keys(m)[i] ?? null, get length() { return Object.keys(m).length; } }; try { Object.defineProperty(window, n, { configurable: true, value: S }); } catch (e2) { /* ignore */ } } } })();</script>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
   <link rel="manifest" href="./manifest.webmanifest" />

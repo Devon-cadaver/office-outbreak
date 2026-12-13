@@ -82,7 +82,7 @@ const LEVELS = [
 ];
 let level = 1; const L = () => LEVELS[level - 1];
 const SEASON_CYCLE = ['none', 'halloween', 'christmas', 'july4'], SEASON_NAME = { none: 'Clear skies', halloween: 'Halloween', christmas: 'Christmas', july4: '4th of July' };
-let seasonI = 0; { let last = -1; try { last = +(localStorage.getItem('ta_season_start') ?? -1); } catch { /* ignore */ } seasonI = (Math.max(0, last) + 1 + ((Math.random() * (SEASON_CYCLE.length - 1)) | 0)) % SEASON_CYCLE.length; if (seasonI === last) seasonI = (seasonI + 1) % SEASON_CYCLE.length; try { localStorage.setItem('ta_season_start', String(seasonI)); } catch { /* ignore */ } }
+let seasonI = 0; { let last = -1; try { last = +(localStorage.getItem('ta_season_start') ?? -1); } catch { /* ignore */ } if (!Number.isInteger(last)) last = -1; /* (a damaged value) */ seasonI = (Math.max(0, last) + 1 + ((Math.random() * (SEASON_CYCLE.length - 1)) | 0)) % SEASON_CYCLE.length; if (seasonI === last) seasonI = (seasonI + 1) % SEASON_CYCLE.length; try { localStorage.setItem('ta_season_start', String(seasonI)); } catch { /* ignore */ } }
 let roundN = 0; const seasonNow = () => SEASON_CYCLE[(seasonI + roundN) % SEASON_CYCLE.length];
 const seasonFor = () => (seasonChoice() !== 'random' ? seasonChoice() : level >= 5 ? 'none' : seasonNow()); // Megacity and The Sprawl: no decorations, they're big enough already
 const unlocked = () => { try { return Math.max(1, Math.min(LEVELS.length, +localStorage.getItem(levelKey('ta')) || 1)); } catch { return 1; } };
@@ -783,12 +783,12 @@ let RK = { time: 1, foe: 1, hurt: 1, coins: 1, tag: '' }, boss = null, bossBeat 
 // mb: { M: its line in MINIS, k: its key, t: its clock, dead } ----------
 let mb = null, mbBeat = false, mbMet = false;
 const mbHalf = () => { let n = 0; for (const k of poiOrder) if (pois[k].done) n++; const need = Math.max(1, Math.min(L().need, poiOrder.length)); return (Math.min(1, n / need) + Math.min(1, (bDone / totalB * 100) / L().goal)) / 2; };
-function startMB() { const M = MINIS[level - 1]; if (!M || mb || boss || absorbed || foes.busy()) return; let ok; if (M.key === 'ring') ok = foes.ring() > 0; else if (M.key === 'ice') { ok = foes.ice(); if (ok) foes.armyUp(); } else ok = !!foes.minis.start(M.key, M.hp || 1); if (!ok) return;
-  mbMet = true; mb = { M, k: M.key, t: M.time, dead: false, armyT: 12 }; banner('⚠️ MINI BOSS: ' + M.short + '!\n' + M.intro); bannerT = 4.2; sfx.wave(); jolt(0.6); flashT = Math.max(flashT, 0.3); }
+function startMB() { const M = MINIS[level - 1]; if (!M || mb || boss || absorbed || foes.busy()) return; let ok; if (M.key === 'ring') ok = foes.ring() > 0; else if (M.key === 'ice') ok = foes.ice(); /* (the army turns up a little later: armyT) */ else ok = !!foes.minis.start(M.key, M.hp || 1); if (!ok) return;
+  mbMet = true; mb = { M, k: M.key, t: M.time, dead: false, armyT: M.key === 'ice' ? 18 : 12 }; banner('⚠️ MINI BOSS: ' + M.short + '!\n' + M.intro); bannerT = 4.2; sfx.wave(); jolt(0.6); flashT = Math.max(flashT, 0.3); }
 function mbDown() { if (!mb || mb.dead) return; const M = mb.M, rid = roundId; mb.dead = true; mb.t = 3.5; mbBeat = true; score += M.score; jolt(0.9); flashT = Math.max(flashT, 0.5); setTimeout(() => { if (state === 'play' && rid === roundId) { banner('🏆 ' + M.short + ' DEFEATED!\n+' + M.score + ' AND ONE MORE GO AT THE PRIZES'); bannerT = 3.2; sfx.power(); } }, 700); }
 function mbTick(dt) { const b = mb; b.t -= dt; if (b.dead) { bossBar(null); if (b.t <= 0) mb = null; return; }
   const up = b.k === 'ring' ? foes.ringLeft() > 0 : b.k === 'ice' ? foes.iceUp() : !!(foes.minis.m && foes.minis.m.live); if (!up) { mb = null; bossBar(null); return; } /* (gone some other way) */
-  if (b.k === 'ice') { b.armyT -= dt; if (b.armyT <= 0) { b.armyT = 14; foes.armyUp(); } } /* (the army keeps coming: its shots are what cut the Ice Twister down) */
+  if (b.k === 'ice') { b.armyT -= dt; if (b.armyT <= 0) { b.armyT = 24; foes.armyUp(); } } /* (the army keeps coming now and then: its shots shrink the Ice Twister too, and you) */
   if (b.t <= 0) { if (b.k === 'ring') foes.dropRing(); else if (b.k === 'ice') foes.dropIce(); else foes.minis.leave(); mb = null; bossBar(null); banner('⏱ OUT OF TIME!\nNO BONUS FOR ' + b.M.short); return; }
   bossBar(b.M.name, b.k === 'ring' ? foes.ringLeft() / 3 : b.k === 'ice' ? foes.iceFrac() : foes.minis.frac(), b.t, b.M.hint); }
 function startBoss() { if (!foes.spawnBoss()) return; /* (a rogue twister still about: the boss waits its turn) */ bossCame = true; boss = { left: BOSS.time }; jolt(0.7); flashT = Math.max(flashT, 0.3); }

@@ -11,7 +11,8 @@ import { KAIJU, KAIJU_SKINS } from './kaiju/rigs.js';
 export { TWISTER_SKINS };
 
 const K = { coins: 'oo_coins', owned: 'oo_skins_owned', equip: 'oo_skins_equip' };
-const get = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+/* a damaged save (a hand-edited or half-written value) falls back to the default instead of breaking the page: the value has to be the same kind as the default */
+const get = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null || typeof v !== typeof d || Array.isArray(v) !== Array.isArray(d) || (typeof v === 'number' && !Number.isFinite(v)) ? d : v; } catch { return d; } };
 const set = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* ignore */ } };
 export function getCoins() { return +get(K.coins, 0) || 0; }
 export function getEarned() { const e = get('oo_coins_earned', null); return e == null ? getCoins() : +e || 0; }
@@ -44,8 +45,9 @@ export function totalReward(ids, nameOf, host) { const pool = ids.slice(); for (
 export function grantSkin(id) { const owned = getOwned(); if (owned.includes(id)) return false; owned.push(id); set(K.owned, owned); return true; }
 // skins everyone has from the start
 const FREE_SKINS = [...Object.entries(TWISTER_SKINS).filter(([, s]) => s.free).map(([k]) => 'tornado:' + k), ...Object.entries(CRAFT_SKINS).flatMap(([c, l]) => Object.keys(l).filter((k) => l[k].free).map((k) => 'craft:' + c + ':' + k)), ...HORDE_IDS.filter((k) => HORDE_SKINS[k].free).map((k) => 'horde:' + k)];
-export function getOwned() { const o = get(K.owned, []); return [...o, ...FREE_SKINS.filter((x) => !o.includes(x))]; }
-export function getEquipped() { const e = { player: null, npc: [], car: null, horde: [], fx: null, tornado: null, blob: null, ...get(K.equip, {}) }; for (const k of ['npc', 'car', 'horde']) { if (typeof e[k] === 'string') e[k] = [e[k]]; if (!Array.isArray(e[k])) e[k] = []; } /* townsfolk and cars: a list (older saves had one car) */ return e; }
+export function getOwned() { const o = get(K.owned, []).filter((x) => typeof x === 'string'); return [...o, ...FREE_SKINS.filter((x) => !o.includes(x))]; }
+export function getEquipped() { const e = { player: null, npc: [], car: null, horde: [], fx: null, tornado: null, blob: null, ...get(K.equip, {}) }; for (const k of ['npc', 'car', 'horde']) { if (typeof e[k] === 'string') e[k] = [e[k]]; if (!Array.isArray(e[k])) e[k] = []; e[k] = e[k].filter((x) => typeof x === 'string'); }
+    for (const k in e) if (!['npc', 'car', 'horde'].includes(k) && typeof e[k] !== 'string') e[k] = null; /* (one skin per slot: an id or nothing) */ /* townsfolk and cars: a list (older saves had one car) */ return e; }
 export const NPC_MAX = 10;
 export const LIST_CATS = ['npc', 'car', 'horde']; // the ones you can wear several of, each a share of the town (or the horde)
 export function equip(cat, id) { const e = getEquipped(); if (LIST_CATS.includes(cat)) { const list = e[cat]; if (id == null) e[cat] = []; else if (list.includes(id)) e[cat] = list.filter((x) => x !== id); else if (list.length < NPC_MAX) list.push(id); } else e[cat] = id; set(K.equip, e); }
@@ -138,7 +140,7 @@ const ARMY = {
       for (const l of [legL, legR]) l.add(part(box, 0xe8c040, 0.05, 0.75, 0.03, 0, -0.5, 0.17)); armR.add(part(box, 0x5a3a22, 0.08, 0.1, 1.2, 0.05, -0.7, 0.25)); armR.add(part(box, 0x8a8e96, 0.05, 0.05, 0.6, 0.05, -0.64, 0.6)); } },
 };
 export function armySkin() { const e = getEra(); return ARMY[e] || CHAR_SKINS.hunter; }
-export function equippedTornado() { const e = getEquipped().tornado; return e ? e.split(':')[1] : null; }
+export function equippedTornado() { const e = getEquipped().tornado, k = e ? e.split(':')[1] : null; return k && TWISTER_SKINS[k] ? k : null; } /* (a skin this version doesn't know: the classic twister) */
 // a car in the player's equipped car skin (or plain, in the given colour)
 export function skinnedCarArgs(color) { const s = equippedSkin('car'); return s ? [s.color, s] : [color]; }
 // what a townsperson wears: in the Wild West or the Future, mostly the era's outfit (some still wear your picked outfits)
