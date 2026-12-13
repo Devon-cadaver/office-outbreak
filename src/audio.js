@@ -21,7 +21,20 @@ export function unlockAudio() {
   if (ctx.state !== 'running' && !sfxPaused) ctx.resume().catch(() => {});
 }
 // Safari can pause the sound mid-game ('suspended' or 'interrupted', e.g. around full screen changes); any tap wakes it
-for (const ev of ['pointerup', 'touchend', 'click']) addEventListener(ev, () => { if (ctx && ctx.state !== 'running' && !sfxPaused) ctx.resume().catch(() => {}); }, true);
+for (const ev of ['pointerup', 'touchend', 'click']) addEventListener(ev, () => { if (ctx && ctx.state !== 'running' && !sfxPaused) ctx.resume().catch(() => {}); for (const c of awake) if (c.state !== 'running') c.resume().catch(() => {}); if (awayPlaying) comeBack(); }, true);
+// leaving the page and coming back (another app, another tab, the phone locked or a call). Phones stop the sound in the background and
+// could bring it back silent, or the song stopped, or the effects only working again after a tap. So the page puts every sound to sleep
+// itself as it is hidden, and wakes it as it is seen again: the effects, the song that was playing, and any other sound engine a game
+// made (keepAwake). Where the browser wants a tap first, the next tap does it. (Dec 13 2026, Sean: "alt tabbing ... bugs out the music and sound")
+const awake = new Set(); let awayPlaying = false, wasAway = false;
+export function keepAwake(c) { if (c) awake.add(c); return c; }
+function goAway() { wasAway = true; if (song && !song.paused) { awayPlaying = true; song.pause(); } if (ctx && ctx.state === 'running') ctx.suspend().catch(() => {}); for (const c of awake) if (c.state === 'running') c.suspend().catch(() => {}); }
+function comeBack() { if (typeof document !== 'undefined' && document.hidden) return; const away = wasAway; wasAway = false;
+  const wake1 = (c) => { const go = () => c.resume().catch(() => {}); if (away && c.state === 'running') c.suspend().then(go, go); else if (c.state !== 'running') go(); }; /* (Safari can come back 'running' but silent: a suspend and resume brings the sound back) */
+  if (ctx && !sfxPaused) wake1(ctx); for (const c of awake) wake1(c);
+  if (awayPlaying && song) { if (!song.paused || musicMuted || radioPaused || duck === 0) awayPlaying = false; else song.play().then(() => { awayPlaying = false; }, () => { /* the browser wants a tap first: the next tap plays it */ }); } }
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => (document.hidden ? goAway() : comeBack()));
+addEventListener('pagehide', goAway); addEventListener('pageshow', comeBack); addEventListener('focus', () => { if (wasAway || awayPlaying) comeBack(); });
 // a paused game is silent: every sound in flight (explosions, wind, engines) freezes where it is and carries on when the game does,
 // and nothing new starts meanwhile
 let sfxPaused = false;
@@ -382,7 +395,7 @@ export const hasLoop = (kind) => !!(ctx && sfxNew() && realBuf[LOOPS[kind]]);
 export function setSfxStyle(v) { sfxStyle = v === 'classic' ? 'classic' : 'new'; try { localStorage.setItem('oo_sfx', sfxStyle); } catch { /* ignore */ } if (sfxNew()) { loadReal(); decodeReal(); } else if (ctx) for (const k of Object.keys(loopsOn)) loopsOn[k].g.gain.setTargetAtTime(0, ctx.currentTime, 0.1); }
 // people running from you: a crowd's shouting, louder the more of them are in a panic (level 0..1). A game calls this every frame it has people; when the calls stop (the round is over) it fades out by itself
 // for tests: what has loaded, what is looping and how loud, how many of each one-shot have played
-const realN = {}; if (typeof window !== 'undefined') window.__sfx = { ctx: () => ctx, out: () => master, crowd: (n, g) => crowdHit(n, g), crowdNow: () => (loopsOn.crowd ? +loopsOn.crowd.g.gain.value.toFixed(3) : 0), horde: (v, n) => setHorde(v, n), saucerSet: (a2, b2, c2) => setSaucer(a2, b2, c2), hordeNow: () => [+hordeLv.toFixed(2), hordeLive], wants: () => Object.keys(wantReal), saucer: () => (ufoS ? [+ufoS.out.gain.value.toFixed(3), +ufoS.bo.gain.value.toFixed(3)] : [0, 0]), sfx: () => sfx, ready: () => Object.keys(realBuf).sort(), loops: () => { const o = {}; for (const k of Object.keys(loopsOn)) o[k] = +loopsOn[k].g.gain.value.toFixed(3); return o; }, played: () => Object.assign({}, realN), style: () => sfxStyle, setStyle: (v) => setSfxStyle(v), engine: () => (eng ? +eng.out.gain.value.toFixed(3) : 0), state: () => (ctx ? ctx.state : 'none') };
+const realN = {}; if (typeof window !== 'undefined') window.__sfx = { ctx: () => ctx, out: () => master, songNow: () => (song ? (song.paused ? "paused" : "playing") : "none"), crowd: (n, g) => crowdHit(n, g), crowdNow: () => (loopsOn.crowd ? +loopsOn.crowd.g.gain.value.toFixed(3) : 0), horde: (v, n) => setHorde(v, n), saucerSet: (a2, b2, c2) => setSaucer(a2, b2, c2), hordeNow: () => [+hordeLv.toFixed(2), hordeLive], wants: () => Object.keys(wantReal), saucer: () => (ufoS ? [+ufoS.out.gain.value.toFixed(3), +ufoS.bo.gain.value.toFixed(3)] : [0, 0]), sfx: () => sfx, ready: () => Object.keys(realBuf).sort(), loops: () => { const o = {}; for (const k of Object.keys(loopsOn)) o[k] = +loopsOn[k].g.gain.value.toFixed(3); return o; }, played: () => Object.assign({}, realN), style: () => sfxStyle, setStyle: (v) => setSfxStyle(v), engine: () => (eng ? +eng.out.gain.value.toFixed(3) : 0), state: () => (ctx ? ctx.state : 'none') };
 // ---------- the crowd and the horde: recordings, kept low and muffled so they sit in the distance ----------
 const CROWD_VOL = 0.075, HORDE_VOL = 0.04;
 let crowdNeed = 0, crowdNeedAt = 0, crowdMin = 1, crowdEnd = 0, crowdNext = 0, hordeLv = 0, hordeWant = 3, hordeAt = 0, hordeLive = 0, farTick = 0;
@@ -472,7 +485,7 @@ const FRAME = (() => { try { return window.parent !== window && window.parent.__
 export const SONGS_ALL = ['music/tornado-alley.mp3', 'music/twister-vs-army.mp3', 'music/clean-slate.mp3', 'music/feeding-ground.mp3', 'music/stomp-the-block.mp3', 'music/saving-you-the-trouble.mp3', 'music/tatsumaki-justice.mp3', 'music/my-little-disaster.mp3', 'music/my-little-disaster-2.mp3', 'music/napalm-requiem.mp3', 'music/beam-beam-baby.mp3', 'music/little-green-man-at-the-rodeo.mp3', 'music/the-whole-damn-world.mp3', 'music/what-a-beautiful-disaster.mp3'];
 export const SONGS_TORNADO = SONGS_ALL, SONGS_KAIJU = SONGS_ALL;
 const VOLS = [['LOW', 0.25], ['MED', 0.55], ['FULL BLAST', 0.95]];
-let SONGS = SONGS_ALL, volV = null, radioPaused = false, order = [], song = null, songGain = null, songI = -1, repeat = false, volI = 1, resumeAt = 0, shuffle = true; const hist = []; /* the songs start at LOW until you change it. shuffle: off = the songs play in list order. hist: the songs before this one (for ⏮) */
+let SONGS = SONGS_ALL, volV = null, radioPaused = false, order = [], song = null, songGain = null, songI = -1, repeat = false, volI = 0, resumeAt = 0, shuffle = true; const hist = []; /* the songs start at LOW until you change it. shuffle: off = the songs play in list order. hist: the songs before this one (for ⏮) */
 try { shuffle = localStorage.getItem('oo_radio_shuffle') !== '0'; } catch { /* ignore */ }
 try { const v = +localStorage.getItem('oo_music_vol'); if (v >= 0 && v < VOLS.length && localStorage.getItem('oo_music_vol') !== null) volI = v; } catch { /* ignore */ }
 try { const v = localStorage.getItem('oo_radio_vol'); if (v !== null && +v >= 0 && +v <= 1) volV = +v; } catch { /* ignore */ }

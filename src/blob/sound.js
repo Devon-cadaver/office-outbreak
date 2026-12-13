@@ -3,10 +3,12 @@
 //   grab: a sticky snap round a catch     gulp: the deep swallow     snap: a strand stretched until it breaks
 //   coil / pounce / splat: the spring, the leap and the landing     drip / rejoin: droplets falling and melting back in
 //   hurt: a wet tearing shriek     stage: the growl as it grows a size     growl(): a low predatory rumble now and then
+//   swallow: a building going down the throat, a big wet GULP you can hear on a phone     chomp: the jaw clamping shut on a tower
+import { keepAwake } from '../audio.js';
 let ac = null, out = null, on = true, last = {};
 const rnd = (a, b) => a + Math.random() * (b - a);
 export function soundOn(v) { if (v != null) on = v; if (out) out.gain.value = on ? 0.9 : 0; return on; }
-export function unlock() { if (ac) { if (ac.state === 'suspended') ac.resume(); return; } try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch { return; }
+export function unlock() { if (ac) { if (ac.state !== 'running') ac.resume().catch(() => {}); return; } try { ac = keepAwake(new (window.AudioContext || window.webkitAudioContext)()); } catch { return; } /* (keepAwake: it sleeps and wakes with the page, audio.js) */
   const comp = ac.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 6; out = ac.createGain(); out.gain.value = on ? 0.9 : 0; out.connect(comp); comp.connect(ac.destination);
   const nb = ac.createBuffer(1, ac.sampleRate, ac.sampleRate), d = nb.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; ac._noise = nb; }
 function tone(type, f0, f1, dur, vol, when = 0, q, vib) { const t = ac.currentTime + when, o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
@@ -40,7 +42,14 @@ export function sfx(name, o = {}) { if (!ac || !on) return; const now = ac.curre
   else if (name === 'stretch') { tone('sawtooth', 120 * p, 260 * p, 0.32, 0.035, 0, 600, 9); noise('bandpass', 700 * p, 1500 * p, 0.3, 0.04, 0, 5); }
   else if (name === 'whoosh') { noise('lowpass', 500, 1600 * p, 0.38, 0.12, 0, 1.2); tone('sine', 90 * p, 55, 0.4, 0.12); }
   else if (name === 'creak') { tone('sawtooth', 210 * p, 140 * p, 0.35, 0.05, 0, 900, 37); noise('highpass', 1800, 3200, 0.06, 0.07, 0.22); noise('lowpass', 1400, 90, 0.3, 0.1, 0.25, 0.8); }
-  else if (name === 'stage') growl(o.big || 1, 1); }
+  else if (name === 'stage') growl(o.big || 1, 1);
+  /* a building swallowed (Dec 13 2026, Sean: "a gulping sound"). The old building gulp sat down at 50 to 200 Hz, which a phone speaker cannot play:
+     this one is a cartoon GLUG in the middle of the range: the throat closing (a falling note), the wet slosh, a second glug as it goes down, a deep thump under it */
+  else if (name === 'swallow') { const q = rnd(0.9, 1.1); tone('sine', 620 * q, 230 * q, 0.13, 0.2); tone('triangle', 410 * q, 170 * q, 0.15, 0.09, 0.01, 1800); noise('bandpass', 1100, 420, 0.18, 0.13, 0.02, 2.2);
+    tone('sine', 520 * q, 190 * q, 0.16, 0.18, 0.2); noise('bandpass', 900, 300, 0.2, 0.11, 0.21, 2); tone('sine', 150, 60, 0.32, 0.16, 0.05); for (let i = 0; i < 3; i++) tone('sine', rnd(700, 1000), rnd(1300, 1800), 0.04, 0.035, 0.42 + i * 0.06); }
+  /* the jaw clamping shut on a tower: the fangs meeting (a hard crack and a clack), then the crunch of the building in its teeth */
+  else if (name === 'chomp') { noise('highpass', 2800, 5200, 0.05, 0.24, 0, 0.9); tone('square', 900, 260, 0.05, 0.11, 0, 2600); tone('square', 700, 210, 0.05, 0.09, 0.07, 2200); tone('sine', 230, 70, 0.22, 0.22, 0.01);
+    for (let i = 0; i < 7; i++) noise('bandpass', rnd(1300, 2600), rnd(600, 1100), 0.05, rnd(0.07, 0.12), 0.1 + i * 0.045 + rnd(0, 0.02), 3); noise('lowpass', 1800, 140, 0.45, 0.12, 0.12, 0.9); } }
 // a low rumble with a rattle in it, as if from somewhere inside the mass
 export function growl(big = 1, loud = 0.6) { if (!ac || !on) return; const k = 1.25 - Math.min(1, big / 4) * 0.6, d = rnd(0.7, 1.1);
   tone('sawtooth', 68 * k, 44 * k, d, 0.11 * loud, 0, 330, rnd(21, 29)); tone('sawtooth', 101 * k, 61 * k, d * 0.9, 0.06 * loud, 0.03, 520, rnd(13, 19)); noise('lowpass', 260, 120, d, 0.05 * loud, 0, 2); }

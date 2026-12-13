@@ -114,7 +114,7 @@ export function createArmy(E) {
   function killTank(t, how, dmg = 0) { const i = tanks.indexOf(t); if (i < 0) return;
     if (t.boss) { const now = performance.now(); if (now < t.immune) return; t.immune = now + 260; const q0 = t.g.position, d = dmg || (E.gunPow ? E.gunPow() : 1); t.hp -= d; fx.sparks(q0.clone().setY(1.5), 16, { c: [0xffe08a, 0xff5a3a], speed: 7, up: 4, life: 0.5 }); fx.explode(q0.clone().setY(1.3), 0.8); E.popup(q0.clone().setY(2.6), '-' + d, '#ffb02a'); sfx.blast(); E.jolt(0.25);
       if (t.hp > 0) return; boss = null; const q1 = q0.clone(); for (let k = 0; k < 3; k++) E.after(0.25 + k * 0.3, () => tankBoom(V(q1.x + rnd(-1.2, 1.2), 0, q1.z + rnd(-1.2, 1.2)))); if (E.bossDown) E.bossDown(q1); } /* the boss: each hit takes some off; the last one sets off the whole machine */
-    tanks.splice(i, 1); scene.remove(t.glow); t.glow.material.dispose(); t.arrow.remove(); const q = t.g.position.clone(); E.free(t.g); twisters.scatter([t.g], q.clone(), 7); tankBoom(q); E.award(250, q, 'TANK'); E.stat('tanks'); if (how !== 'quiet') E.blast(q, 2, { from: q }); } /* quiet: a skin's moon or twister, which must not knock the town down */
+    tanks.splice(i, 1); scene.remove(t.glow); t.glow.material.dispose(); t.arrow.remove(); const q = t.g.position.clone(); E.free(t.g); twisters.scatter([t.g], q.clone(), 7); tankBoom(q); E.award(250, q, 'TANK'); E.stat('tanks'); if (how !== 'quiet') E.blast(q, 2, { from: q, veh: 1 }); } /* quiet: a skin's moon or twister, which must not knock the town down */
 
   // ---------- helicopters (every town) ----------
   // by town: n (how many come together), v (top speed), cd (seconds between rockets), dmg (a rocket's hit), rv (rocket speed),
@@ -152,7 +152,7 @@ export function createArmy(E) {
         if (l.t <= 0 || !S.alive) { l.mode = 'idle'; l.line.visible = false; l.cd = (7 - 2 * rk) * rnd(0.85, 1.2); if (S.alive) { const v = S.pos.clone().sub(from).normalize(); v.y = Math.max(v.y, 0.5); v.normalize().multiplyScalar(8); shoot('missile', from, v, { dmg: 10 + 3 * rk, life: 5.5, home: 3.2, vmax: 14.5 + 3 * rk }); fx.puff('smoke', from, 1); fx.puff('flame', from, 0.6); sfx.whoosh(); if (seen(p)) E.jolt(0.2); } } }
       E.edgeArrow(l.arrow, p, d < 30 && S.alive); } }
   function hitLauncher(l, quiet = false) { const over = l.mode === 'lock'; l.hp -= over ? 2 : 1; const p = l.g.position;
-    if (l.hp <= 0) { const i = launchers.indexOf(l); if (i < 0) return; launchers.splice(i, 1); scene.remove(l.line); l.line.material.dispose(); l.arrow.remove(); const q = p.clone(); twisters.scatter([l.g], q.clone(), 6); tankBoom(q); E.award(over ? 900 : 600, q, over ? 'OVERLOAD!' : 'MISSILE TRUCK'); E.stat('launchers'); if (!quiet) E.blast(q, 2.2, { from: q }); return; }
+    if (l.hp <= 0) { const i = launchers.indexOf(l); if (i < 0) return; launchers.splice(i, 1); scene.remove(l.line); l.line.material.dispose(); l.arrow.remove(); const q = p.clone(); twisters.scatter([l.g], q.clone(), 6); tankBoom(q); E.award(over ? 900 : 600, q, over ? 'OVERLOAD!' : 'MISSILE TRUCK'); E.stat('launchers'); if (!quiet) E.blast(q, 2.2, { from: q, veh: 1 }); return; }
     l.mode = 'idle'; l.line.visible = false; l.cd = 3.5; fx.sparks(V(p.x, 1, p.z), 14, { speed: 6, up: 5, life: 0.5 }); fx.ignite(V(p.x, 0.6, p.z), 0.6, 6); E.popup(p, 'DAMAGED! ZAP IT AGAIN', '#ffd24a'); E.award(150, p); }
 
   // ---------- jets (Suburbs on): strafing runs (JET above). A run: the warning lane first (t counts down), then its jets streak

@@ -200,12 +200,12 @@ function meltTick(dt) { const G = blob.G, c = G.c, R = blob.R; let want = 0; gul
   for (let i = melts.length - 1; i >= 0; i--) { const b = melts[i], m = b.melt, dd = dist2(b, c.x, c.z), near = dd < R + 1.5;
     m.t += dt; /* once the goo is on a building it finishes the job, whether the blob stays or not */ const u = min(1, m.t / m.dur), rt = m.rt, rise = min(1, m.t / rt), op = smo((m.t - rt) / 0.2), cl = smo((m.t - rt - 0.3) / 0.13), sink = smo((m.t - rt - 0.62) / (m.dur - rt - 0.62)); m.sink = sink; m.open = op * (1 - cl);
     if (m.cue === 0 && op > 0) { m.cue = 0.5; bs('maw', { big: 3 }); growl(blob.R, 0.8); }
-    if (m.cue === 0.5 && cl > 0.6) { m.cue = 1; bs('bite', { big: blob.R }); bs('smash'); bs('creak', { big: blob.R }); jolt(0.45); fx.sparks(V3(b.cx, b.h + 0.5, b.cz), 18, { c: [0xffffff, 0xd6ffb0, 0x6dff3a], speed: 4, up: 3, life: 0.55 }); } if (m.cue === 1 && sink > 0) { m.cue = 2; bs('smash'); fx.puff('smoke', V3(b.cx, 0.5, b.cz), 1 + b.h * 0.15); fx.dust(V3(b.cx, 0.2, b.cz), 1 + b.h * 0.3); }
+    if (m.cue === 0.5 && cl > 0.6) { m.cue = 1; bs('chomp'); bs('bite', { big: blob.R }); bs('smash'); bs('creak', { big: blob.R }); jolt(0.45); fx.sparks(V3(b.cx, b.h + 0.5, b.cz), 18, { c: [0xffffff, 0xd6ffb0, 0x6dff3a], speed: 4, up: 3, life: 0.55 }); } if (m.cue === 1 && sink > 0) { m.cue = 2; bs('smash'); fx.puff('smoke', V3(b.cx, 0.5, b.cz), 1 + b.h * 0.15); fx.dust(V3(b.cx, 0.2, b.cz), 1 + b.h * 0.3); }
     b.obj.scale.y = m.sy * max(0.02, 1 - sink); b.obj.position.x = m.x0 + (cl > 0 && sink < 1 ? 0.04 * sin(m.t * 57) : 0); const top = b.h * (1 - sink), ch = max(0.06, top * rise + 0.14);
     ringDraw(m, m.wave.box.h * (1 - (1 - rise) ** 2) + (0.35 * max(m.wave.box.w, m.wave.box.d) + 0.5) * m.open, cl, sink);
     if ((m.fxT -= dt) < 0 && (near || m.eat)) { m.fxT = 0.12; const p = V3(b.cx + (Math.random() - 0.5) * b.w, ch, b.cz + (Math.random() - 0.5) * b.d); fx.sparks(p, 3, { c: [0x9dff5a, 0xe8ffb0], speed: 2, up: 3, life: 0.5 }); if (Math.random() < 0.3) fx.puff('smoke', p, 0.6); }
     if (top <= climbCap(R) && dd < R * 0.6) want = max(want, max(top, m.wave.box.h - b.h * sink) * rise * (dd < 0.01 ? 1 : 1 - dd / (R * 0.6))); /* the blob sits on what it is dissolving and goes down with it */
-    if (u >= 1) { scene.remove(m.coat); m.coat.geometry.dispose(); scene.remove(m.wave.teeth); m.wave.teeth.dispose(); if (b.obj.parent) b.obj.parent.remove(b.obj); b.melt = null; b.done = true; bDone++; melts.splice(i, 1); blob.splat(b.cx, b.cz, max(b.w, b.d) * 0.7, 0.8, 10); jolt(0.2);
+    if (u >= 1) { scene.remove(m.coat); m.coat.geometry.dispose(); scene.remove(m.wave.teeth); m.wave.teeth.dispose(); if (b.obj.parent) b.obj.parent.remove(b.obj); b.melt = null; b.done = true; bDone++; bs('swallow'); melts.splice(i, 1); blob.splat(b.cx, b.cz, max(b.w, b.d) * 0.7, 0.8, 10); jolt(0.2);
       if (state === 'play') { award(b.pts, b.pos, 'DISSOLVED'); heal(FOOD.building[1]); stats.swallowed = (stats.swallowed || 0) + 1; spill(b.pos, m.eat ? 1 : 2); blob.setMass(G.m + (m.eat ? 1.1 + b.h * 1.1 : 0.75 + b.h * 0.4)); if (gs.gurgle) gs.gurgle(); } } }
   G.y += max(-8 * dt, min(6 * dt, want - G.y)); }
 function meltClear() { for (const b of melts) { scene.remove(b.melt.coat); b.melt.coat.geometry.dispose(); scene.remove(b.melt.wave.teeth); b.melt.wave.teeth.dispose(); b.melt = null; } melts.length = 0; blob.G.y = 0; for (const m of gulps) waveFree(m); gulps.length = 0; spClear(); overClear(); }
@@ -268,7 +268,7 @@ function overTick(dt) { const G = blob.G, R = blob.R; let thin = 0, drive = null
       if (cr > 0 && (o.fxT -= dt) < 0) { o.fxT = 0.05; const u = (Math.random() - 0.5) * 2 * (abs(o.l.x) * (o.b.box.max.x - o.b.box.min.x) + abs(o.l.z) * (o.b.box.max.z - o.b.box.min.z)) / 2, p = V3(o.O.x + o.d.x * sClip + o.l.x * u, Math.random() * o.top * (1 - 0.45 * cr), o.O.z + o.d.z * sClip + o.l.z * u);
         fx.sparks(p, 3, { c: [0x9a8c7a, 0x6b6157, 0xd8d2c4], speed: 1.6, up: 1.5, life: 0.45 }); if (Math.random() < 0.25) fx.puff('smoke', p, 0.5); }
       const g = o.gain * cr - o.got; if (g > 0.01 && state === 'play') { o.got += g; blob.setMass(G.m + g); }
-      if (tn >= O_EAT) { o.ate = true; if (b.obj.parent) b.obj.parent.remove(b.obj); b.done = true; bDone++; jolt(0.25); bs('gulp', { kind: 'building', big: R });
+      if (tn >= O_EAT) { o.ate = true; if (b.obj.parent) b.obj.parent.remove(b.obj); b.done = true; bDone++; jolt(0.25); bs('gulp', { kind: 'building', big: R }); bs('swallow');
         if (state === 'play') { award(b.pts, b.pos, 'DEVOURED'); heal(FOOD.building[1]); stats.swallowed = (stats.swallowed || 0) + 1; spill(b.pos, 1); } } }
     /* sounds that follow the motion */
     const cues = [[0.02, 'suck'], [0.16, 'stretch'], [0.46, 'whoosh'], [0.62, 'creak'], [1.0, 'splat']]; while (o.snd < cues.length && tn >= cues[o.snd][0]) { bs(cues[o.snd][1], { big: R });
@@ -324,7 +324,7 @@ const world = {
 
 let beatWas = 0, growlT = 5, stageWas = 0;
 const blob = createBlob(scene, renderer, world, (ev, o) => {
-  if (ev === 'gulp') { bs('gulp', { ...o, big: blob.R }); if (o.kind !== 'person') jolt(0.2); }
+  if (ev === 'gulp') { bs('gulp', { ...o, big: blob.R }); if (o.kind === 'building') bs('swallow'); if (o.kind !== 'person') jolt(0.2); }
   else if (ev === 'stage') { bs('stage', { big: blob.R }); if (state === 'play') { const up = blob.G.stage > stageWas; banner((up ? '⬆ ' : '⬇ ') + o.name + '! (S' + (blob.G.stage + 1) + ')'); if (up) { spNew(blob.G.stage); gs.power(); jolt(0.5); $('buE').classList.remove('bump'); void $('buE').offsetWidth; $('buE').classList.add('bump'); } } stageWas = blob.G.stage; }
   else if (ev === 'splat') { bs('splat', o); jolt(0.3 + 0.12 * blob.R); fx.shock(V3(blob.G.c.x, 0.1, blob.G.c.z), 1.2 + blob.R * 1.6, 0x2a2440, 0.3); if (state === 'play') slam(); }
   else if (ev === 'fling') { bs('pounce', { big: blob.R }); gs.whoosh(); jolt(0.12); }
