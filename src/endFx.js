@@ -4,6 +4,7 @@
 // ended) sits underneath as the subtitle. All four games call endCard(true | false) as a round ends (null: endless, no
 // card) and endClear() as the next one starts. The sign fades after a few seconds; a lost round stays grey until then.
 import { sfx } from './audio.js';
+import { camEvent } from './camfx/bus.js';
 
 const CSS = `#endFx { position: fixed; inset: 0; z-index: 15; pointer-events: none; display: grid; place-items: center; overflow: hidden; transition: opacity .5s; }
 #endFx.out { opacity: 0; }
@@ -52,7 +53,7 @@ function fireworks(cv, secs) { const g = cv.getContext('2d'), dpr = Math.min(1.5
 
 // won: true (LEVEL BEATEN!), false (LEVEL LOST!), null (no card: endless). sub: the line under it; left out, it is the
 // game's own last banner (read a moment later, so a banner set just after this call counts)
-export function endCard(won, sub) { endClear(); if (won == null) return;
+export function endCard(won, sub) { endClear(); if (won == null) return; camEvent('end', null, won ? 1 : 0); /* (the camera circles slowly: camfx) */
   if (!document.getElementById('endFxCss')) { const s = document.createElement('style'); s.id = 'endFxCss'; s.textContent = CSS; document.head.appendChild(s); }
   root = document.createElement('div'); root.id = 'endFx'; root.className = won ? 'win' : 'lost';
   root.innerHTML = (won ? '<canvas></canvas><div class="rays"></div>' : '<div class="vig"></div>') + '<div class="card"><div class="big">' + (won ? 'LEVEL<br>BEATEN!' : 'LEVEL<br>LOST!') + '</div>' + (won ? '<div class="stars">★ ★ ★</div>' : '') + '<div class="sub"></div></div>';
@@ -61,4 +62,4 @@ export function endCard(won, sub) { endClear(); if (won == null) return;
   if (won) { if (sfx.fanfare) sfx.fanfare(); fireworks(root.querySelector('canvas'), 3.4); }
   else { if (sfx.lose) sfx.lose(); later(380, () => sfx.boom && sfx.boom()); }
   later(won ? 3900 : 3400, () => { if (root !== me) return; root.classList.add('out'); document.body.classList.remove('endOn'); }); }
-export function endClear() { for (const t of timers) clearTimeout(t); timers = []; cancelAnimationFrame(raf); if (root) root.remove(); root = null; document.body.classList.remove('endOn', 'endLost'); }
+export function endClear() { camEvent('endclear'); for (const t of timers) clearTimeout(t); timers = []; cancelAnimationFrame(raf); if (root) root.remove(); root = null; document.body.classList.remove('endOn', 'endLost'); }

@@ -3,6 +3,7 @@
 // calls than a small one: two batches that face the camera (glowing, and smoky), two that lie on the ground (light and
 // shockwaves, and scorch marks) and one of tumbling solid bits. Same calls as the old cube particles, plus a few new ones.
 import * as THREE from 'three';
+import { camEvent, heatSources } from './camfx/bus.js';
 
 const VERT = `
 attribute vec3 iPos; attribute vec4 iCol; attribute vec4 iArg; attribute vec3 iVel; // iArg: size, turn, shape, stretch
@@ -71,7 +72,7 @@ export function createFires(scene) {
   const hot = makeBatch(1100, false, true, 6), smoke = makeBatch(520, false, false, 5), light = makeBatch(160, true, true, 4), marks = makeBatch(140, true, false, 3);
   const BITS = 220, bits = new THREE.InstancedMesh(cube, new THREE.MeshLambertMaterial({ color: 0xffffff }), BITS), bitList = [], bm = new THREE.Matrix4(), bq = new THREE.Quaternion(), be = new THREE.Euler(), bp = new THREE.Vector3(), bs = new THREE.Vector3(), bc = new THREE.Color();
   bits.frustumCulled = false; bits.count = 0; bits.setColorAt(0, bc);
-  const all = [marks.mesh, light.mesh, smoke.mesh, hot.mesh, bits], fires = [];
+  const all = [marks.mesh, light.mesh, smoke.mesh, hot.mesh, bits], fires = []; heatSources(fires);
   const BIT_COLS = [0x3a3a40, 0x5a5048, 0x8a8f96, 0x2a2a30, 0x6a5a4a];
 
   // ---- the building blocks ----
@@ -104,7 +105,7 @@ export function createFires(scene) {
     if (fires.some((f) => f.pos.distanceTo(pos) < 0.8)) return null;
     const f = { pos: pos.clone(), size, life, t: Math.random() * 10, glowT: 0 }; fires.push(f); return f;
   }
-  function explode(pos, size = 1) {
+  function explode(pos, size = 1) { camEvent('boom', pos, size); /* (the camera and the effects answer it: camfx) */
     const k = Math.min(3, size), y = pos.y + 0.5;
     flash({ x: pos.x, y: y + 0.3, z: pos.z }, k);
     for (let i = 0; i < 9 * k; i++) { const a = Math.random() * 6.28, v = rnd(0.6, 2.6) * k; emit(hot, { x: pos.x, y, z: pos.z, vx: Math.cos(a) * v, vy: rnd(1, 3.6) * k, vz: Math.sin(a) * v, life: rnd(0.4, 0.8), s: [rnd(0.5, 0.9) * k, rnd(1.2, 1.8) * k], c: [pick(PAL.flames), 0x7a1a06], a: 0.62, shape: 1, drag: 2.2, spin: rnd(-2, 2) }); } // the fireball
@@ -115,7 +116,7 @@ export function createFires(scene) {
     shock(pos, 3.2 * k); glow(pos, 3.4 * k, PAL.glow, 0.55, 0.7); scorch(pos, 1.25 * k);
   }
   // a lightning hit: a flash, a splash of sparks, a ring and a burn on the ground
-  function zap(pos, c = 0xbfe0ff) { flash({ x: pos.x, y: (pos.y || 0) + 0.4, z: pos.z }, 0.7, 0xffffff); sparks({ x: pos.x, y: (pos.y || 0) + 0.25, z: pos.z }, 12, { c: [0xffffff, c], speed: 6, up: 5, life: 0.5 }); glow(pos, 2.6, c, 0.4, 0.8);
+  function zap(pos, c = 0xbfe0ff) { camEvent('zap', pos, 0.8); flash({ x: pos.x, y: (pos.y || 0) + 0.4, z: pos.z }, 0.7, 0xffffff); sparks({ x: pos.x, y: (pos.y || 0) + 0.25, z: pos.z }, 12, { c: [0xffffff, c], speed: 6, up: 5, life: 0.5 }); glow(pos, 2.6, c, 0.4, 0.8);
     if ((pos.y || 0) < 1) { shock(pos, 1.6, c, 0.3); scorch(pos, 0.7, 12); for (let i = 0; i < 3; i++) smokePuff({ x: pos.x, y: 0.3, z: pos.z }, 0.5); } }
 
   function update(dt) {

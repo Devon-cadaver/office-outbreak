@@ -5,6 +5,8 @@
 // while you press against them. The big targets need a big enough blob (S2 to S5). The army is Beam 'Em Up!'s own
 // (../ufo/army.js), the town is its town (../ufo/town.js); the creature is blob.js.
 import * as THREE from 'three';
+import { camFx } from '../camfx/index.js';
+import { onAway } from '../away.js';
 import { toWorld, CELL } from '../city.js';
 import { makeCharacter, animateWalk } from '../poster/characters.js';
 import { makeCar } from '../car.js';
@@ -40,6 +42,7 @@ import { unlock as bUnlock, sfx as bs, soundOn as bSound, growl, thump } from '.
 const $ = (id) => document.getElementById(id), V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rnd = (a, b) => a + Math.random() * (b - a);
 const { min, max, hypot, sin, cos, atan2, abs, round, floor } = Math;
 const canvas = $('game'), renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true, powerPreference: 'high-performance' });
+const CF = camFx(renderer); /* the camera and the cinematic effects (camfx) */
 renderer.debug.checkShaderErrors = false; renderer.localClippingEnabled = true; const perfTick = autoResolution(renderer, 1.6);
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x16302f); scene.fog = new THREE.Fog(0x16302f, 60, 120);
 const SWEEP = sweeper(scene); /* (frees what each round takes out of the scene: see sweep.js) */
@@ -121,21 +124,21 @@ function updateCars(dt) { const c = blob.G.c, R = blob.R;
   traffic.step(L, dt, (o) => { if (cars.includes(o)) wreck(o, fx, gs); }); }
 
 // ---------- screen helpers, score, popups, banners, timers ----------
-const toScreen = (p, y = 0) => { const v = V3(p.x, y, p.z).project(cam); return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight, on: abs(v.x) < 0.86 && v.y > -0.8 && v.y < 0.62 && v.z < 1 }; };
+const toScreen = (p, y = 0) => { const v = V3(p.x, y, p.z).project(CF.view(cam)); return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight, on: abs(v.x) < 0.86 && v.y > -0.8 && v.y < 0.62 && v.z < 1 }; };
 let score = 0, chain = 0, lastHit = -9, tLeft = 150, played = 0, clock = 0, abd = 0, stats = {}, roundId = 0, state = 'start', outro = null, RK = { time: 1, foe: 1, hurt: 1, coins: 1, tag: '' };
 const mult = () => min(5, 1 + floor(chain / 4));
 function award(base, pos, label, quiet) { if (!base) return 0; if (played - lastHit < 2.5) chain++; else chain = 0; lastHit = played; if (!quiet) gs.coin(chain); const pts = round(base * mult()); score += pts; if (!quiet) popup(pos, '+' + pts + (label ? ' ' + label : ''), mult() > 1 ? '#ff9a3a' : '#ffe27a'); return pts; }
 const pops = []; for (let i = 0; i < 20; i++) { const el = document.createElement('div'); el.className = 'pop'; el.style.display = 'none'; document.body.appendChild(el); pops.push({ el, t: 0, p: V3() }); }
 let popI = 0;
 function popup(pos, text, color) { const o = pops[popI++ % pops.length]; o.t = 1; o.p.set(pos.x, (pos.y || 0) + 1.5, pos.z); o.el.textContent = text; o.el.style.color = color; o.el.style.display = 'block'; }
-function updatePops(dt) { for (const o of pops) { if (o.t <= 0) continue; o.t -= dt * 0.9; o.p.y += dt * 1.6; const v = o.p.clone().project(cam); o.el.style.transform = 'translate(' + ((v.x * 0.5 + 0.5) * innerWidth) + 'px,' + ((-v.y * 0.5 + 0.5) * innerHeight) + 'px) translate(-50%,-50%)'; o.el.style.opacity = min(1, o.t * 2); if (o.t <= 0) o.el.style.display = 'none'; } }
+function updatePops(dt) { for (const o of pops) { if (o.t <= 0) continue; o.t -= dt * 0.9; o.p.y += dt * 1.6; const v = o.p.clone().project(CF.view(cam)); o.el.style.transform = 'translate(' + ((v.x * 0.5 + 0.5) * innerWidth) + 'px,' + ((-v.y * 0.5 + 0.5) * innerHeight) + 'px) translate(-50%,-50%)'; o.el.style.opacity = min(1, o.t * 2); if (o.t <= 0) o.el.style.display = 'none'; } }
 let bannerT = 0; function banner(text) { $('taBanner').textContent = text; $('taBanner').style.opacity = 1; bannerT = 2.2; }
 let statusT = 0; function status(text) { statusT = 0.4; const el = $('taFoe'); if (el._t !== text) { el._t = text; el.textContent = text; } }
 const timers = []; function after(t, fn) { timers.push({ at: clock + t, fn, rid: roundId }); }
 function runTimers(dt) { clock += dt; for (let i = timers.length - 1; i >= 0; i--) if (timers[i].at <= clock) { const t = timers[i]; timers.splice(i, 1); if (t.rid === roundId) t.fn(); } }
 let hudH = 116; function measureHud() { const r = $('ta').querySelector('.top').getBoundingClientRect(); if (r.height) { hudH = round(r.bottom); document.body.style.setProperty('--hudH', hudH + 'px'); } }
 addEventListener('resize', () => setTimeout(measureHud, 60));
-function edgeArrow(el, pos, show) { const v = pos.clone().project(cam), off = abs(v.x) > 0.95 || abs(v.y) > 0.95 || v.z > 1; el.style.display = show && off ? 'block' : 'none'; if (!off || !show) return v;
+function edgeArrow(el, pos, show) { const v = pos.clone().project(CF.view(cam)), off = abs(v.x) > 0.95 || abs(v.y) > 0.95 || v.z > 1; el.style.display = show && off ? 'block' : 'none'; if (!off || !show) return v;
   const W = innerWidth, H = innerHeight, a = atan2(v.y, v.x), k = 0.86 / max(abs(cos(a)), abs(sin(a))), x = max(26, min(W - 70, W / 2 + cos(a) * k * 0.5 * W)), y = max(hudH + 34, min(H - (x < 280 || x > W - 130 ? 190 : 80), H / 2 - sin(a) * k * 0.5 * H)); /* clear of the top bar, the mini map and buttons (bottom left) and POUNCE (bottom right) */
   el.style.transform = 'translate(' + x + 'px,' + y + 'px) translate(-50%,-50%)'; const dir = el.firstElementChild; if (dir && dir.tagName === 'I') dir.style.transform = 'rotate(' + (-a) + 'rad)'; return v; }
 const poiFx = createPoiFx(scene, fx, { jolt, popup: (...a) => popup(...a), flash: (v) => { flashT = max(flashT, v); },
@@ -501,7 +504,7 @@ mapEl.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDef
 
 // ---------- touch, mouse and keys ----------
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), ground = new THREE.Plane(V3(0, 1, 0), 0), hitP = V3();
-const toGround = (x, y) => { ndc.set(x / innerWidth * 2 - 1, -y / innerHeight * 2 + 1); ray.setFromCamera(ndc, cam); const p = V3(); return ray.ray.intersectPlane(ground, p) ? p : null; };
+const toGround = (x, y) => { ndc.set(x / innerWidth * 2 - 1, -y / innerHeight * 2 + 1); ray.setFromCamera(ndc, CF.view(cam)); const p = V3(); return ray.ray.intersectPlane(ground, p) ? p : null; };
 let press = null, moveTo = null, stuckT = 0, pounceCd = 0; const stick = $('taStick'), knob = $('taKnob'), keys = new Set();
 let zoom = 1; try { zoom = +localStorage.getItem('bl_zoom') || 1; } catch { zoom = 1; } const setZoom = (z) => { zoom = max(0.7, min(1.9, z)); try { localStorage.setItem('bl_zoom', String(zoom)); } catch { /* ignore */ } };
 $('taZoomIn').addEventListener('click', () => setZoom(zoom * 0.85)); $('taZoomOut').addEventListener('click', () => setZoom(zoom * 1.18));
@@ -654,18 +657,18 @@ const look = V3(); let view = 8;
 function placeCam(dt) { const R = blob.R, want = (4.2 + R * 3.4) * zoom; view += (want - view) * min(1, dt * 1.5); const v = blob.G.v, a = innerWidth / innerHeight;
   look.lerp(V3(blob.G.c.x + v.x * 0.25, 0, blob.G.c.z + v.z * 0.25), min(1, dt * 4)); const hw = a >= 1 ? view * a : view * 0.85, hh = a >= 1 ? view : view * 0.85 / a;
   cam.left = -hw; cam.right = hw; cam.top = hh; cam.bottom = -hh; cam.updateProjectionMatrix(); cam.position.copy(look).addScaledVector(isoDir, CAM_D); cam.lookAt(look.x, look.y, look.z);
-  if (shake > 0) { shake = max(0, shake - dt * 2.2); const k = shake * shake * 0.5 * min(2, hh / 12); cam.position.x += (Math.random() - 0.5) * k; cam.position.y += (Math.random() - 0.5) * k; cam.position.z += (Math.random() - 0.5) * k; }
+  if (shake > 0) { shake = max(0, shake - dt * 2.2); const k = CF.shakeK() * shake * shake * 0.5 * min(2, hh / 12); cam.position.x += (Math.random() - 0.5) * k; cam.position.y += (Math.random() - 0.5) * k; cam.position.z += (Math.random() - 0.5) * k; }
   cam.updateMatrixWorld(); right.setFromMatrixColumn(cam.matrixWorld, 0).setY(0).normalize(); upv.setFromMatrixColumn(cam.matrixWorld, 1).setY(0).normalize(); scene.fog.near = CAM_D - 20 + hh * 1.2; scene.fog.far = CAM_D + 45 + hh * 1.6; }
 function resize() { renderer.setSize(innerWidth, innerHeight, false); } addEventListener('resize', resize); resize();
 let last = performance.now(), pausedShown = false, frameN = 0, resT = 0; const gate = frameGate(), ft = [];
-function frame(now) { requestAnimationFrame(frame); if (gate(now)) return; const dt = max(0, min(0.05, (now - last) / 1000)), w0 = performance.now(); last = now;
+function frame(now) { requestAnimationFrame(frame); if (gate(now)) return; const dt = max(0, min(0.05, (now - last) / 1000)) * CF.timeK(), w0 = performance.now(); last = now;
   setSfxPaused(state === 'paused'); { const rb = $('radioBox'); setMusicDuck(state === 'play' || state === 'outro' ? 1 : state === 'paused' && !(rb && !rb.classList.contains('hidden')) ? 0 : 0.5); } if (frameN++ % 30 === 0) bSound(!isMuted() && state !== 'paused');
   { const pz = state === 'paused'; if (pz !== pausedShown) { pausedShown = pz; document.body.classList.toggle('paused', pz); } }
   if (state === 'play') update(dt); else if (state === 'outro') outroTick(dt); else if (state === 'start' && T) idle(dt);
   if (T && state !== 'paused') { twisters.update(dt); fx.update(dt); poiFx.update(dt); T.city.updateRain(dt); }
   bannerT -= dt; if (bannerT <= 0) $('taBanner').style.opacity = 0; statusT -= dt; $('taFoe').style.opacity = statusT > 0 ? 1 : 0;
   flashT = max(0, flashT - dt); if (flashT <= 0) flashEl.style.background = '#dfeaff'; flashEl.style.opacity = min(0.75, flashT * 3); hurtK = max(0, hurtK - dt * 2.2); hurtEl.style.opacity = min(0.85, hurtK + (state === 'play' && blob.G.hp < 25 ? 0.25 + sin(now / 160) * 0.2 : 0));
-  placeCam(dt); updatePops(dt); if (T) T.cull(cam); perfTick(); renderer.render(scene, cam);
+  placeCam(dt); updatePops(dt); if (T) T.cull(CF.cam(cam)); perfTick(); CF.render(scene, cam);
   /* a slow phone: a coarser surface keeps it smooth */ ft.push(performance.now() - w0); if (ft.length > 90) ft.shift(); if ((resT += dt) > 3) { resT = 0; const avg = ft.reduce((a, b) => a + b, 0) / (ft.length || 1); if (ft.length > 60 && avg > 20 && blob.res > 36) blob.setRes(blob.res - 6); } }
 if (isLite()) blob.setRes(36);
 // the first town is built behind the loading screen; QUICK PLAY (?quick) goes straight into a round
@@ -684,3 +687,5 @@ if (params.has('overdev')) { const p = document.createElement('div'); p.style.cs
 // for tests: window.__bl
 window.__bl = { over: overTest, OD, get overs() { return overs; }, special: (k) => { spGlobal = 0; doSpecial(k); }, blob, army, foes, get state() { return state; }, get T() { return T; }, get people() { return people; }, get solids() { return solids; }, get stats() { return { ...stats, abd, pct: pct(), pois: poisDone(), score, tLeft, hp: blob.G.hp, R: blob.R, stage: blob.G.stage, soldiers: army.soldiers.length, tanks: army.tanks.length }; },
   start: (lv) => { if (lv) level = lv; noSave = true; testing = true; start(); $('buEnergy').classList.remove('off'); }, bot: (v) => { bot = v; }, finish, grow: (i) => blob.setMass(rToMass([0.57, 1.05, 1.75, 2.7, 3.9][i])), at: (x, z) => blob.teleport(x, z), hurt, wreckPoi, setSkin: (k) => { memSkin[k] = true; setSkin(k); }, pause: togglePause, zoom: setZoom };
+/* away from the game (alt-tab, another app, the phone locked): the round pauses; the radio plays on (Dec 13 2026, Sean) */
+onAway(() => { if (state === 'play') togglePause(); });

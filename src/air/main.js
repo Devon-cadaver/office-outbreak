@@ -8,6 +8,8 @@
 // back over the airfield to reload and repair. The horde (and the giants) live in horde.js; the aircraft and the airfield
 // models in craft.js.
 import { markWon } from '../progress.js';
+import { camFx } from '../camfx/index.js';
+import { onAway } from '../away.js';
 import { playerButton } from '../player.js';
 import * as THREE from 'three';
 import { generateMaze, buildCity, toWorld, toCell, CELL, mulberry32 } from '../city.js';
@@ -55,6 +57,7 @@ import { HORDE_IDS, HORDE_SKINS } from '../hordeSkinData.js';
 const $ = (id) => document.getElementById(id), Q = new URLSearchParams(location.search);
 const canvas = $('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+const CF = camFx(renderer); /* the camera and the cinematic effects (camfx) */
 renderer.debug.checkShaderErrors = false; // reading shader logs forces a sync compile (a hitch) every time a new material shows up
 const perfTick = autoResolution(renderer); // drops the draw resolution a notch when frames run long
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x16302f); scene.fog = new THREE.Fog(0x16302f, 60, 120);
@@ -238,7 +241,7 @@ function live(key) { const l = baked.get(key); if (!l) return; baked.delete(key)
 function free(o) { const k = keyOf.get(o); if (k) live(k); if (o && o.parent && o.parent.isChunk) city.group.attach(o); }
 function freeKnocked() { for (const pr of city.props) if (pr.knocked && pr.g.parent && pr.g.parent.isChunk) { if (pr.bake) { pr.bake.unbake(pr.g); pr.bake = null; } free(pr.g); } }
 const frus = new THREE.Frustum(), projM = new THREE.Matrix4();
-function cullChunks() { cam.updateMatrixWorld(); projM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); frus.setFromProjectionMatrix(projM);
+function cullChunks() { const vc = CF.cam(cam); vc.updateMatrixWorld(); projM.multiplyMatrices(vc.projectionMatrix, vc.matrixWorldInverse); frus.setFromProjectionMatrix(projM);
   for (const ch of chunks) ch.visible = frus.intersectsBox(ch.box);
   for (const m of liveDeco) { let o = m.parent; while (o && !o.isChunk) o = o.parent; if (!o || o.visible) m.updateMatrixWorld(true); } }
 // walkers bump off buildings and solid street furniture (a grid of the town's obstacles, rebuilt when one goes)
@@ -278,7 +281,7 @@ let popI = 0; function popup(pos, text, color, follow) { const o = pops[popI++ %
 // well off screen is not shown at all (rather than pinned to the edge, far from what it is about)
 function updatePops(dt) { const W = innerWidth, H = innerHeight, top = hudH + 2, bot = H - hudB - 2;
   for (const o of pops) { if (o.t <= 0) continue; o.t -= dt * 0.9; if (o.f) { o.dy += dt * 1.6; o.p.set(o.f.x, o.f.y + o.dy, o.f.z); } else o.p.y += dt * 1.6;
-    const v = o.p.clone().project(cam), x0 = (v.x * 0.5 + 0.5) * W, y0 = (-v.y * 0.5 + 0.5) * H, hw = o.w / 2 + 6, hh = o.h / 2 + 2;
+    const v = o.p.clone().project(CF.view(cam)), x0 = (v.x * 0.5 + 0.5) * W, y0 = (-v.y * 0.5 + 0.5) * H, hw = o.w / 2 + 6, hh = o.h / 2 + 2;
     const x = Math.max(hw, Math.min(W - hw, x0)), y = Math.max(top + hh, Math.min(bot - hh, y0)), far = v.z > 1 || Math.abs(x - x0) > 70 || Math.abs(y - y0) > 70;
     o.el.style.visibility = far ? 'hidden' : ''; o.el.style.transform = 'translate(' + x + 'px,' + y + 'px) translate(-50%,-50%)'; o.el.style.opacity = Math.min(1, o.t * 2); if (o.t <= 0) o.el.style.display = 'none'; } }
 let bannerT = 0; function banner(text) { $('taBanner').textContent = text; $('taBanner').style.opacity = 1; bannerT = 2.2; }
@@ -821,8 +824,8 @@ const gTags = [], gArrows = [];
 function giantHud() { const list = horde.giants, on = state === 'play' || state === 'outro'; for (let i = 0; i < Math.max(list.length, gTags.length); i++) { const G = list[i]; let t = gTags[i], a = gArrows[i];
     if (!t) { t = document.createElement('div'); t.className = 'giTag'; t.innerHTML = '<b>💀 GRAVE GIANT</b><i><u></u></i>'; document.body.appendChild(t); gTags.push(t); a = document.createElement('div'); a.className = 'baseArrow giArrow'; a.innerHTML = '<i>➤</i><em>💀</em>'; document.body.appendChild(a); gArrows.push(a); }
     if (!G || !G.live || !on || G.root.position.y < -4) { t.style.display = 'none'; a.style.display = 'none'; continue; }
-    const P = G.root.position, nm = G.mini ? '⚰️ THE GRAVEDIGGER' : '💀 GRAVE GIANT'; if (t._nm !== nm) { t._nm = nm; t.firstChild.textContent = nm; t._hw = 0; } edgeArrow(a, gp.set(P.x, 3, P.z), state === 'play', false); gp.set(P.x, 2.5, P.z).project(cam); const onS = Math.abs(gp.x) < 1 && Math.abs(gp.y) < 1 && gp.z < 1; /* (its body on screen) */
-    gp.set(P.x, 6.9, P.z).project(cam); const x = (gp.x * 0.5 + 0.5) * innerWidth, y = (-gp.y * 0.5 + 0.5) * innerHeight;
+    const P = G.root.position, nm = G.mini ? '⚰️ THE GRAVEDIGGER' : '💀 GRAVE GIANT'; if (t._nm !== nm) { t._nm = nm; t.firstChild.textContent = nm; t._hw = 0; } edgeArrow(a, gp.set(P.x, 3, P.z), state === 'play', false); gp.set(P.x, 2.5, P.z).project(CF.view(cam)); const onS = Math.abs(gp.x) < 1 && Math.abs(gp.y) < 1 && gp.z < 1; /* (its body on screen) */
+    gp.set(P.x, 6.9, P.z).project(CF.view(cam)); const x = (gp.x * 0.5 + 0.5) * innerWidth, y = (-gp.y * 0.5 + 0.5) * innerHeight;
     t.style.display = onS ? 'block' : 'none'; if (onS) { if (!t._hw) { t._hw = t.offsetWidth / 2 + 4; t._h = t.offsetHeight + 4; } t.style.transform = 'translate(' + Math.round(Math.max(t._hw, Math.min(innerWidth - t._hw, x))) + 'px,' + Math.round(Math.max(hudH + 4 + t._h, Math.min(innerHeight - hudB, y))) + 'px) translate(-50%,-100%)'; /* over its head, or (a wide, short screen) just under the bar up top */ const w = Math.round(G.hp / G.max * 100) + '%'; if (t._w !== w) { t._w = w; t.lastChild.firstChild.style.width = w; } } } }
 
 // ---------- the HUD ----------
@@ -831,13 +834,13 @@ let hudH = 116, hudB = 170, msgTop = 1e4; function measureHud() { const r = $('t
   let t = innerHeight; for (const id of ['taPct', 'taMap', 'arCraft', 'arDrop', 'taZoomIn']) { const e = $(id); if (!e || e.classList.contains('hidden')) continue; const b = e.getBoundingClientRect(); if (b.height && b.top > innerHeight * 0.45) t = Math.min(t, b.top); } if (t < innerHeight) hudB = Math.round(innerHeight - t);
   const mr = $('arBaseMsg').getBoundingClientRect(); msgTop = mr.height && mr.bottom > innerHeight * 0.6 ? mr.bottom - 32 : 1e4; } // (where the RETURN TO BASE line starts, when it sits low)
 addEventListener('resize', () => setTimeout(measureHud, 60));
-const toScreen = (p, y = 0) => { const v = new THREE.Vector3(p.x, y, p.z).project(cam); return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight, on: Math.abs(v.x) < 0.86 && v.y > -0.8 && v.y < 0.62 && v.z < 1 }; };
+const toScreen = (p, y = 0) => { const v = new THREE.Vector3(p.x, y, p.z).project(CF.view(cam)); return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight, on: Math.abs(v.x) < 0.86 && v.y > -0.8 && v.y < 0.62 && v.z < 1 }; };
 const elMid = (el) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
 // what a first-time prompt points at: the thing when it is on screen, else the arrow at the screen's edge that points to it
 // (while that shows), else the spot itself: off screen, the prompt's own arrow then sits at the edge pointing out toward it.
 // A spot on screen but under the bar up top or the controls along the bottom: the open screen nearest it
 const onOr = (v, el) => { if (!v.on && el && el.style.display === 'block') return elMid(el); if (v.x >= 0 && v.x <= innerWidth && v.y >= 0 && v.y <= innerHeight) v.y = Math.max(hudH + 22, Math.min(innerHeight - hudB - 22, v.y)); return v; };
-function edgeArrow(el, pos, show, msgOn) { const v = pos.clone().project(cam); const off = Math.abs(v.x) > 0.95 || Math.abs(v.y) > 0.95 || v.z > 1; el.style.display = show && off ? 'block' : 'none'; if (!off) return v;
+function edgeArrow(el, pos, show, msgOn) { const v = pos.clone().project(CF.view(cam)); const off = Math.abs(v.x) > 0.95 || Math.abs(v.y) > 0.95 || v.z > 1; el.style.display = show && off ? 'block' : 'none'; if (!off) return v;
   const a = Math.atan2(v.y, v.x), k = 0.9 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))), W = innerWidth, H = innerHeight; let x = (Math.cos(a) * k * 0.5 + 0.5) * W, y = (-Math.sin(a) * k * 0.5 + 0.5) * H;
   y = Math.max(hudH + 36, Math.min(Math.min(H - hudB, msgOn ? msgTop : H) - 36, y)); if (x > W - 84 && y < 290) x = W - 84; // never under the top bar, the buttons down the right, the controls along the bottom or the RETURN TO BASE line
   el.style.transform = 'translate(' + x + 'px,' + y + 'px) translate(-50%,-50%)';
@@ -912,7 +915,7 @@ function pMove(id, x, y) { const t = touches.get(id); if (!t) return; t.moved = 
 function pUp(id) { const t = touches.get(id); if (!t) return; touches.delete(id); const tap = t.moved < 10 && performance.now() - t.t0 < 320; if (id === stick.id) stickOff(); if (tap && state === 'play') tapAt(t.x0, t.y0); }
 function stickOff() { stick.id = null; stick.x = stick.y = 0; stick.on = false; stickEl.style.display = 'none'; }
 const ray = new THREE.Raycaster(), groundP = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-function groundAt(cx, cy) { cam.updateMatrixWorld(); ray.setFromCamera(new THREE.Vector2((cx / innerWidth) * 2 - 1, -(cy / innerHeight) * 2 + 1), cam); const p = new THREE.Vector3(); return ray.ray.intersectPlane(groundP, p) ? p : null; }
+function groundAt(cx, cy) { cam.updateMatrixWorld(); ray.setFromCamera(new THREE.Vector2((cx / innerWidth) * 2 - 1, -(cy / innerHeight) * 2 + 1), CF.view(cam)); const p = new THREE.Vector3(); return ray.ray.intersectPlane(groundP, p) ? p : null; }
 let tap0 = null; /* the last tap (a second one close by, soon after, is a double tap) */
 function tapAt(cx, cy) { if (state !== 'play' || !craft || !craft.alive || craft.crash) return; const p = groundAt(cx, cy); if (!p) return; const t = now(), dbl = tap0 && t - tap0.t < 0.35 && Math.hypot(cx - tap0.x, cy - tap0.y) < 45; tap0 = dbl ? null : { t, x: cx, y: cy };
   { let hit = null, hd = 1e9; for (const T of lockList()) { if (!canLock(T)) continue; const P = lockP(T), v = toScreen(P, P.y), d = Math.hypot(cx - v.x, cy - v.y); if (d < (T.boss ? 100 : NOSE.tap) && d < hd) { hd = d; hit = T; } } /* a tap on a UFO or a walker: lock on */
@@ -1127,7 +1130,7 @@ addEventListener('resize', () => renderer.setSize(innerWidth, innerHeight, false
 const camTarget = new THREE.Vector3(); let last = performance.now(), pausedShown = false; const view = { x: 0, y: 0, z: 0, r: r3, u: u3, hw: 10, hh: 10 };
 const gate = frameGate(); /* (LITE: 30 frames a second, lite.js) */
 function frame(nowMs) {
-  requestAnimationFrame(frame); if (gate(nowMs)) return; const dt = Math.max(0, Math.min(0.05, (nowMs - last) / 1000)); last = nowMs;
+  requestAnimationFrame(frame); if (gate(nowMs)) return; const dt = Math.max(0, Math.min(0.05, (nowMs - last) / 1000)) * CF.timeK(); last = nowMs;
   setSfxPaused(state === 'paused'); { const rb = document.getElementById('radioBox'); setMusicDuck(state === 'play' || state === 'outro' ? 1 : state === 'paused' && !(rb && !rb.classList.contains('hidden')) ? 0 : 0.5); } // music: full in a round, paused on pause (unless the radio is open), half on menus
   { const pz = state === 'paused'; if (pz !== pausedShown) { pausedShown = pz; document.body.classList.toggle('paused', pz); } }
   const hold = coachFrame(state === 'play'); if (hold) $('taBanner').style.opacity = 0; // a first-time prompt is up: the round waits for the player
@@ -1142,11 +1145,11 @@ function frame(nowMs) {
   cam.left = -half * a; cam.right = half * a; cam.top = half; cam.bottom = -half; cam.updateProjectionMatrix();
   if (craft) { const c = craft, heli = c.kind === 'heli', ah = heli && state !== 'start' ? AIM_D * 0.42 : 0, lead = heli ? 0.3 : 0.5; tmp.set(c.pos.x + c.vel.x * lead + Math.sin(c.head) * ah, Math.max(0, c.pos.y) * 0.45, c.pos.z + c.vel.z * lead + Math.cos(c.head) * ah); camTarget.lerp(tmp, Math.min(1, dt * (heli ? 2.6 : 3.2))); } // the heli's view is drawn a little ahead of its nose, so the circle it aims with stays on screen
   cam.position.copy(camTarget).addScaledVector(isoDir, CAM_D); cam.lookAt(camTarget);
-  if (shake > 0) { shake = Math.max(0, shake - dt * 2.2); const k = shake * shake * 0.5 * Math.min(2, half / 14); cam.position.x += (Math.random() - 0.5) * k; cam.position.y += (Math.random() - 0.5) * k; cam.position.z += (Math.random() - 0.5) * k; }
+  if (shake > 0) { shake = Math.max(0, shake - dt * 2.2); const k = CF.shakeK() * shake * shake * 0.5 * Math.min(2, half / 14); cam.position.x += (Math.random() - 0.5) * k; cam.position.y += (Math.random() - 0.5) * k; cam.position.z += (Math.random() - 0.5) * k; }
   { const wide = Math.max(0, half - (a < 1 ? 10.14 / a * 0.8 : 10.14)) * 1.1; scene.fog.near = CAM_D - 20 + wide; scene.fog.far = CAM_D + 40 + wide; }
   cam.updateMatrixWorld(); r3.setFromMatrixColumn(cam.matrixWorld, 0); u3.setFromMatrixColumn(cam.matrixWorld, 1); right.copy(r3).setY(0).normalize(); upv.copy(u3).setY(0).normalize();
   view.x = camTarget.x; view.y = camTarget.y; view.z = camTarget.z; view.hw = half * a + 1.5; view.hh = half + 1.5; horde.sync(view, dt);
-  updatePops(dt); giantHud(); cullChunks(); perfTick(); renderer.render(scene, cam);
+  updatePops(dt); giantHud(); cullChunks(); perfTick(); CF.render(scene, cam);
 }
 // QUICK PLAY on the main menu comes in with ?quick: no title screen, straight into the town you left off in. Otherwise the
 // town behind the title screen, with a bomber circling
@@ -1167,3 +1170,5 @@ window.__ar = { get hordeSys() { return horde; }, obstaclesNear, get city() { re
   toScreen(p, y) { return toScreen(p, y); }, groundAt, get stick() { return stick; }, get touches() { return touches; }, get pinch() { return pinch; },
   // fast-forward the round without drawing (for the balance tests): returns how it stood every `every` seconds
   fast(secs, every = 30, hz = 30) { const out = [], dt = 1 / hz; /* hz: the frame rate to simulate (the stress tests compare 30, 60 and 120) */ let t = 0, next = every; while (t < secs && state === 'play') { update(dt); fx.update(dt); twisters.update(dt); t += dt; if (t >= next) { next += every; out.push({ t: Math.round(played), z: horde.zombies, civ: horde.civs, kills, coll: Math.round(coll) }); } } out.push({ t: Math.round(played), z: horde.zombies, civ: horde.civs, kills, coll: Math.round(coll), state, endWhy }); return out; } };
+/* away from the game (alt-tab, another app, the phone locked): the round pauses; the radio plays on (Dec 13 2026, Sean) */
+onAway(() => { if (state === 'play') togglePause(); });

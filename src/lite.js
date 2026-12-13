@@ -27,6 +27,10 @@ function toast(text) { try { const d = document.createElement('div'); d.textCont
 // the GRAPHICS button for a pause menu: AUTO, LITE, FULL. It goes just before the SOUNDS button
 export function graphicsBtn(host, onTap) { if (!host) return null; const b = document.createElement('button'); b.className = 'ghost gfxBtn'; const draw = () => { b.textContent = gfxLabel(); }; draw();
   b.addEventListener('click', (e) => { e.stopPropagation(); const m = gfxMode(); setGfxMode(m === 'auto' ? 'lite' : m === 'lite' ? 'full' : 'auto'); draw(); if (onTap) onTap(); });
-  onLite(draw); const snd = host.querySelector(':scope > .sndOne') || host.querySelector(':scope > .soundRow'); if (snd) host.insertBefore(b, snd); else host.appendChild(b); return b; }
+  onLite(draw); const snd = host.querySelector(':scope > .sndOne') || host.querySelector(':scope > .soundRow'); if (snd) host.insertBefore(b, snd); else host.appendChild(b); cameraBtn(host, b); return b; }
+/* 🎥 CAMERA: the camera and effects settings (camfx/panel.js, loaded when first opened), right after GRAPHICS */
+export function cameraBtn(host, after) { if (!host) return null; const c = document.createElement('button'); c.className = 'ghost gfxBtn camBtn'; c.textContent = '🎥 CAMERA & EFFECTS';
+  c.addEventListener('click', (e) => { e.stopPropagation(); import('./camfx/panel.js').then((m) => m.openCamPanel()).catch(() => {}); });
+  if (after && after.parentNode === host) host.insertBefore(c, after.nextSibling); else host.appendChild(c); return c; }
 // at most 30 frames a second in lite: true means skip this one (the next frame's dt covers it). One clock per loop
 export function frameGate() { let last = 0; return (now) => { if (!lite) { last = now; return false; } const d = now - last; if (d < 27) return true; last = d > 70 ? now : last + 33.3; return false; }; }

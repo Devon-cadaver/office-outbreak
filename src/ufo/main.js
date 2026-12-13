@@ -1,4 +1,6 @@
 import { radioButton } from '../radioBox.js';
+import { camFx } from '../camfx/index.js';
+import { onAway } from '../away.js';
 // BEAM 'EM UP!: a Tornado Time! bonus game. You are the UFO, and it plays like the tornado: drag anywhere to fly, tap a
 // spot to fly there (and the death ray zaps whatever you tapped: a building, a big target, the army), and the ray zaps the
 // buildings you fly over or beside by itself. Press and hold on the saucer (or BEAM, or SPACE) to pull the townsfolk up into
@@ -54,6 +56,7 @@ const $ = (id) => document.getElementById(id);
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rnd = (a, b) => a + Math.random() * (b - a), noop = () => {};
 const canvas = $('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+const CF = camFx(renderer); /* the camera and the cinematic effects (camfx) */
 renderer.debug.checkShaderErrors = false; // reading shader logs forces a sync compile (a hitch) every time a new material shows up
 const perfTick = autoResolution(renderer); // drops the draw resolution a notch when frames run long
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x16302f); scene.fog = new THREE.Fog(0x16302f, 60, 120);
@@ -162,7 +165,7 @@ function collidePerson(c) { const p = c.position, r = 0.15; for (const o of obst
 const dropObstacle = (p) => { const i = T.city.obstacles.findIndex((o) => Math.abs(o.x - p.x) < 0.3 && Math.abs(o.z - p.z) < 0.3); if (i >= 0) T.city.obstacles.splice(i, 1); };
 
 // ---------- screen helpers, score, popups, banners, game-time timers ----------
-const toScreen = (p, y = 0) => { const v = V3(p.x, y, p.z).project(cam); return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight, on: Math.abs(v.x) < 0.86 && v.y > -0.8 && v.y < 0.62 && v.z < 1 }; };
+const toScreen = (p, y = 0) => { const v = V3(p.x, y, p.z).project(CF.view(cam)); return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight, on: Math.abs(v.x) < 0.86 && v.y > -0.8 && v.y < 0.62 && v.z < 1 }; };
 const elMid = (el) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
 let score = 0, chain = 0, lastHit = -9, tLeft = 150, played = 0, clock = 0, abd = 0, stats = {};
 const mult = () => Math.min(5, 1 + Math.floor(chain / 4));
@@ -172,8 +175,8 @@ const SHOUTS = ['AAAH!', 'NOT ME!', 'PUT ME DOWN!', 'ALIENS!', 'HELP!', 'MOMMY!'
 let popI = 0; const popA = V3(), popB = V3();
 function popup(pos, text, color) { const o = pops[popI++ % pops.length]; o.t = 1; o.p.set(pos.x, (pos.y || 0) + 1.5, pos.z); o.el.textContent = text; o.el.style.color = color; o.el.style.display = 'block';
   // several at once in one spot (a crash: the damage, the points, a crack) stack up instead of landing on top of each other
-  for (let n = 0; n < 4; n++) { popA.copy(o.p).project(cam); let clash = false; for (const q of pops) { if (q === o || q.t < 0.55) continue; popB.copy(q.p).project(cam); if (Math.abs(popA.y - popB.y) * innerHeight < 40 && Math.abs(popA.x - popB.x) * innerWidth < 180) { clash = true; break; } } if (!clash) break; o.p.y += 1.3; } }
-function updatePops(dt) { for (const o of pops) { if (o.t <= 0) continue; o.t -= dt * 0.9; o.p.y += dt * 1.6; const v = o.p.clone().project(cam); o.el.style.transform = 'translate(' + ((v.x * 0.5 + 0.5) * innerWidth) + 'px,' + ((-v.y * 0.5 + 0.5) * innerHeight) + 'px) translate(-50%,-50%)'; o.el.style.opacity = Math.min(1, o.t * 2); if (o.t <= 0) o.el.style.display = 'none'; } }
+  for (let n = 0; n < 4; n++) { popA.copy(o.p).project(CF.view(cam)); let clash = false; for (const q of pops) { if (q === o || q.t < 0.55) continue; popB.copy(q.p).project(CF.view(cam)); if (Math.abs(popA.y - popB.y) * innerHeight < 40 && Math.abs(popA.x - popB.x) * innerWidth < 180) { clash = true; break; } } if (!clash) break; o.p.y += 1.3; } }
+function updatePops(dt) { for (const o of pops) { if (o.t <= 0) continue; o.t -= dt * 0.9; o.p.y += dt * 1.6; const v = o.p.clone().project(CF.view(cam)); o.el.style.transform = 'translate(' + ((v.x * 0.5 + 0.5) * innerWidth) + 'px,' + ((-v.y * 0.5 + 0.5) * innerHeight) + 'px) translate(-50%,-50%)'; o.el.style.opacity = Math.min(1, o.t * 2); if (o.t <= 0) o.el.style.display = 'none'; } }
 let bannerT = 0; function banner(text) { $('taBanner').textContent = text; $('taBanner').style.opacity = 1; bannerT = 2.2; }
 let statusT = 0; function status(text) { statusT = 0.4; const el = $('taFoe'); if (el._t !== text) { el._t = text; el.textContent = text; foeBox.r = null; } }
 const timers = []; function after(t, fn) { timers.push({ at: clock + t, fn, rid: roundId }); }
@@ -189,7 +192,7 @@ addEventListener('resize', () => setTimeout(measureHud, 60)); if (document.fonts
 // meets the edge (but never up under the top bar: it drops straight down below it); if the HUD is there (or another arrow), it
 // slides in along the line from the middle until it is clear
 const placed = []; /* this frame's arrows (emptied each frame) */
-function edgeArrow(el, pos, show) { const v = pos.clone().project(cam); const off = Math.abs(v.x) > 0.95 || Math.abs(v.y) > 0.95 || v.z > 1; el.style.display = show && off ? 'block' : 'none'; if (!off || !show) return v;
+function edgeArrow(el, pos, show) { const v = pos.clone().project(CF.view(cam)); const off = Math.abs(v.x) > 0.95 || Math.abs(v.y) > 0.95 || v.z > 1; el.style.display = show && off ? 'block' : 'none'; if (!off || !show) return v;
   const W = innerWidth, H = innerHeight, a = Math.atan2(v.y, v.x), k = 0.9 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))), cx = W / 2, cy = H / 2, R = el._r || (el._r = el.classList.contains('poiArrow') ? 32 : 21);
   const dx = Math.cos(a) * k * 0.5 * W, dy = Math.max(-Math.sin(a) * k * 0.5 * H, hudH + R - cy), len = Math.hypot(dx, dy) || 1, boxes = statusT > 0 && foeBoxNow() ? [...hudBoxes, foeBox.r] : hudBoxes; let t = 1;
   for (let n = 0; n < 12 && t >= 0.3; n++) { const x = cx + dx * t, y = cy + dy * t; let hit = false;
@@ -357,8 +360,8 @@ const zapRay = new THREE.Raycaster(), groundPlane = new THREE.Plane(V3(0, 1, 0),
 // what is under a point on the screen, and the spot on the ground there. Worked out the moment the finger lands (the view keeps
 // moving while a tap is down: the thing the player put a finger on is the thing that gets zapped)
 function pickAt(cx, cy) {
-  if (!T) return null; cam.updateMatrixWorld(); zapRay.setFromCamera(new THREE.Vector2((cx / innerWidth) * 2 - 1, -(cy / innerHeight) * 2 + 1), cam);
-  const sd = (pos) => { const v = tmp.copy(pos).project(cam); return v.z > 1 ? Infinity : Math.hypot((v.x * 0.5 + 0.5) * innerWidth - cx, (-v.y * 0.5 + 0.5) * innerHeight - cy); };
+  if (!T) return null; cam.updateMatrixWorld(); zapRay.setFromCamera(new THREE.Vector2((cx / innerWidth) * 2 - 1, -(cy / innerHeight) * 2 + 1), CF.view(cam));
+  const sd = (pos) => { const v = tmp.copy(pos).project(CF.view(cam)); return v.z > 1 ? Infinity : Math.hypot((v.x * 0.5 + 0.5) * innerWidth - cx, (-v.y * 0.5 + 0.5) * innerHeight - cy); };
   // the army first (small, and what the player is usually aiming at; the horn trucks with it), then whatever building or big target the tap goes through
   let tgt = army.pick(sd, foes.targets().map((f) => hornTgt(f, 58)));
   if (!tgt) { let bt = Infinity;
@@ -920,7 +923,7 @@ addEventListener('resize', resize); resize();
 const camTarget = V3(0, 2.5, 0); let last = performance.now(), pausedShown = false, frameN = 0;
 const gate = frameGate(); /* (LITE: 30 frames a second, lite.js) */
 function frame(now) {
-  requestAnimationFrame(frame); if (gate(now)) return; const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; placed.length = 0;
+  requestAnimationFrame(frame); if (gate(now)) return; const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)) * CF.timeK(); last = now; placed.length = 0;
   setSfxPaused(state === 'paused'); { const rb = document.getElementById('radioBox'); setMusicDuck(state === 'play' || state === 'outro' ? 1 : state === 'paused' && !(rb && !rb.classList.contains('hidden')) ? 0 : 0.5); } // music: full in a round, paused on pause (unless the radio is open), half on menus
   { const pz = state === 'paused'; if (pz !== pausedShown) { pausedShown = pz; document.body.classList.toggle('paused', pz); } } // the tags and arrows that float over the town step aside for the pause menu
   const hold = coachFrame(state === 'play'); if (hold) { $('taBanner').style.opacity = 0; holdQuiet(dt); } // a first-time prompt is up: the round waits for the player
@@ -930,7 +933,7 @@ function frame(now) {
   bannerT -= dt; if (bannerT <= 0) $('taBanner').style.opacity = 0; statusT -= dt; $('taFoe').style.opacity = statusT > 0 ? 1 : 0;
   flashT = Math.max(0, flashT - dt); flashEl.style.opacity = Math.min(0.75, flashT * 3); hurtK = Math.max(0, hurtK - dt * 2.2); hurtEl.style.opacity = Math.min(0.85, hurtK + (state === 'play' && energy < 25 ? 0.25 + Math.sin(now / 160) * 0.2 : 0));
   placeCam(dt); updatePops(dt);
-  if (T) T.cull(cam); perfTick(); renderer.render(scene, cam);
+  if (T) T.cull(CF.cam(cam)); perfTick(); CF.render(scene, cam);
 }
 // camera: angled top-down, following the saucer (a little ahead of it), centred between the ship and the spot under it
 function placeCam(dt) {
@@ -938,7 +941,7 @@ function placeCam(dt) {
   const lift = innerHeight < 520 && a > 1 ? hudH / innerHeight * half : 0; /* a phone held sideways: the top bar is a quarter of the screen, so the view centres on the space under it (and the saucer sits clear of the arrows along its edge) */
   cam.left = -half * a; cam.right = half * a; cam.top = half + lift; cam.bottom = -half + lift; cam.updateProjectionMatrix();
   camTarget.lerp(tmp.set(ship.x + ship.vel.x * 0.35, Math.min(ship.y, 9) * 0.5, ship.z + ship.vel.z * 0.35), Math.min(1, dt * 3)); cam.position.copy(camTarget).addScaledVector(isoDir, CAM_D); cam.lookAt(camTarget);
-  if (shake > 0) { shake = Math.max(0, shake - dt * 2.2); const k = shake * shake * 0.55 * Math.min(2, half / 14); cam.position.x += (Math.random() - 0.5) * k; cam.position.y += (Math.random() - 0.5) * k; cam.position.z += (Math.random() - 0.5) * k; }
+  if (shake > 0) { shake = Math.max(0, shake - dt * 2.2); const k = CF.shakeK() * shake * shake * 0.55 * Math.min(2, half / 14); cam.position.x += (Math.random() - 0.5) * k; cam.position.y += (Math.random() - 0.5) * k; cam.position.z += (Math.random() - 0.5) * k; }
   { const wide = Math.max(0, half - (a < 1 ? 10.14 / a * 0.8 : 10.14)) * 1.1; scene.fog.near = CAM_D - 20 + wide; scene.fog.far = CAM_D + 40 + wide; } // the haze keeps its distance as the view widens
 }
 // for tests (the balance robot): play `secs` of game time as fast as the computer can, without drawing, with bot(hook) steering every `every` seconds.
@@ -961,3 +964,5 @@ window.__bu = { shows, nukeTest(big) { const to = V3(ship.x + 6, 0, ship.z + 1);
   get soldiers() { return army.soldiers; }, get tanks() { return army.tanks; }, get town() { return T; }, get chunks() { return T && T.chunks; }, get coachUp() { return coachBusy(); }, get zoom() { return zoom; }, get song() { return songState(); }, get sceneN() { return scene.children.length; }, get px() { return perfTick.ratio; },
   get calls() { return renderer.info.render.calls; }, get tris() { return renderer.info.render.triangles; }, get flags() { return { blindT, radarDown, radioDown, fireBoost, stink, nukeT, boostT }; }, get outro() { return outro; }, get noSave() { return noSave; }, set noSave(v) { noSave = !!v; }, get hudBoxes() { return hudBoxes; }, measureHud,
   bench(n = 20) { renderer.render(scene, cam); const t0 = performance.now(); for (let i = 0; i < n; i++) renderer.render(scene, cam); renderer.getContext().finish(); return (performance.now() - t0) / n; } };
+/* away from the game (alt-tab, another app, the phone locked): the round pauses; the radio plays on (Dec 13 2026, Sean) */
+onAway(() => { if (state === 'play') togglePause(); });

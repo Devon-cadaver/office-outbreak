@@ -1,4 +1,6 @@
 import { radioButton } from '../radioBox.js';
+import { camFx } from '../camfx/index.js';
+import { onAway } from '../away.js';
 // Kaiju Madness: you are the monster. It plays like Tornado Alley, but the city fights back for real. You stomp through
 // town eating people (that's how you grow), your kaiju hits whatever's closest on its own, and a tap walks you somewhere,
 // or, when your Power bar is full, casts your spell at what you tapped. One bar is your size and your health: the army,
@@ -48,6 +50,7 @@ import { createPoiFx } from '../ally/poiFx.js';
 const $ = (id) => document.getElementById(id);
 const canvas = $('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+const CF = camFx(renderer); /* the camera and the cinematic effects (camfx) */
 renderer.debug.checkShaderErrors = false;
 const perfTick = autoResolution(renderer);
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x1e2a2c); scene.fog = new THREE.Fog(0x1e2a2c, 60, 120);
@@ -189,7 +192,7 @@ const frus = new THREE.Frustum(), projM = new THREE.Matrix4();
 // ?cine=side: a trailer camera, low and beside the monster, slowly circling, with the HUD hidden
 const CINE = new URLSearchParams(location.search).get('cine'); if (CINE) document.body.classList.add('cine'); const cineCam = new THREE.PerspectiveCamera(46, 1, 0.1, 400), cineTo = new THREE.Vector3(), cineAt = new THREE.Vector3(), cineLook = new THREE.Vector3();
 const viewCam = () => (CINE ? cineCam : cam);
-function cullChunks() { const vc = viewCam(); vc.updateMatrixWorld(); projM.multiplyMatrices(vc.projectionMatrix, vc.matrixWorldInverse); frus.setFromProjectionMatrix(projM); for (const ch of chunks) ch.visible = frus.intersectsBox(ch.box); }
+function cullChunks() { const vc = CF.cam(viewCam()); vc.updateMatrixWorld(); projM.multiplyMatrices(vc.projectionMatrix, vc.matrixWorldInverse); frus.setFromProjectionMatrix(projM); for (const ch of chunks) ch.visible = frus.intersectsBox(ch.box); }
 
 // ---------- you ----------
 let me = null, mass = 0, meF = 0.15, meScale = 1.5, stage = 1, topStage = 1, power = 0, slowT = 0, boostT = 0, meleeCd = 0, leap = null, faceY = 0;
@@ -220,10 +223,10 @@ function hurt(pct, from) { pct *= RK.hurt; if (bout && bout.buff < 0 && from) pc
 }
 // a tap: walk there, or (Power full) cast this stage's spell at what was tapped
 function aimAt(cx, cy) {
-  const ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2((cx / innerWidth) * 2 - 1, -(cy / innerHeight) * 2 + 1), cam); const p = new THREE.Vector3(); if (!ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), p)) return null;
+  const ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2((cx / innerWidth) * 2 - 1, -(cy / innerHeight) * 2 + 1), CF.view(cam)); const p = new THREE.Vector3(); if (!ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), p)) return null;
   const lim = toWorld(cols - 1, rows - 1, cols, rows); p.x = Math.max(-lim.x, Math.min(lim.x, p.x)); p.z = Math.max(-lim.z, Math.min(lim.z, p.z));
   // snap to whatever was tapped: a rival, a plane, a tank (screen distance)
-  const near = (pos, px) => { const v = pos.clone().project(cam); return Math.hypot((v.x * 0.5 + 0.5) * innerWidth - cx, (-v.y * 0.5 + 0.5) * innerHeight - cy) < px; };
+  const near = (pos, px) => { const v = pos.clone().project(CF.view(cam)); return Math.hypot((v.x * 0.5 + 0.5) * innerWidth - cx, (-v.y * 0.5 + 0.5) * innerHeight - cy) < px; };
   if (rival && rival.hp > 0 && near(rival.g.position.clone().setY(rival.scale), 70)) return rival.g.position.clone();
   for (const pl of planes) if (pl.life > 0 && near(pl.g.position, 50)) return pl.g.position.clone().setY(0);
   for (const t of tanks) if (near(t.g.position, 40)) return t.g.position.clone();
@@ -337,7 +340,7 @@ function award(base, pos, label) { if (played - lastHit < 2.5) chain++; else cha
 const pops = []; for (let i = 0; i < 14; i++) { const el = document.createElement('div'); el.className = 'pop'; el.style.display = 'none'; document.body.appendChild(el); pops.push({ el, t: 0, p: new THREE.Vector3() }); }
 const SHOUTS = ['RUN!', 'AAAH!', 'MONSTER!', 'NOPE!', 'IT IS HUGE!', 'DO NOT EAT ME!', 'HELP!']; // what people yell as they leg it
 let popI = 0; function popup(pos, text, color) { const o = pops[popI++ % pops.length]; o.t = 1; o.p.set(pos.x, (pos.y || 0) + 1.5, pos.z); o.el.textContent = text; o.el.style.color = color; o.el.style.display = 'block'; }
-function updatePops(dt) { for (const o of pops) { if (o.t <= 0) continue; o.t -= dt * 0.9; o.p.y += dt * 1.6; const v = o.p.clone().project(cam); o.el.style.transform = 'translate(' + ((v.x * 0.5 + 0.5) * innerWidth) + 'px,' + ((-v.y * 0.5 + 0.5) * innerHeight) + 'px) translate(-50%,-50%)'; o.el.style.opacity = Math.min(1, o.t * 2); if (o.t <= 0) o.el.style.display = 'none'; } }
+function updatePops(dt) { for (const o of pops) { if (o.t <= 0) continue; o.t -= dt * 0.9; o.p.y += dt * 1.6; const v = o.p.clone().project(CF.view(cam)); o.el.style.transform = 'translate(' + ((v.x * 0.5 + 0.5) * innerWidth) + 'px,' + ((-v.y * 0.5 + 0.5) * innerHeight) + 'px) translate(-50%,-50%)'; o.el.style.opacity = Math.min(1, o.t * 2); if (o.t <= 0) o.el.style.display = 'none'; } }
 let bannerT = 0; function banner(text) { $('taBanner').textContent = text; $('taBanner').style.opacity = 1; bannerT = 2.2; }
 
 // ---------- napalm planes: they hunt you and carpet the street with fire ----------
@@ -374,7 +377,7 @@ function updatePlanes(dt, px, pz) {
 // how far down the top bar reaches: arrows, tips and first-time cards all keep below it
 let hudH = 116; function measureHud() { const r = $('ta').querySelector('.top').getBoundingClientRect(); if (r.height) { hudH = Math.round(r.bottom); document.body.style.setProperty('--hudH', hudH + 'px'); } }
 addEventListener('resize', () => setTimeout(measureHud, 60));
-function edgeArrow(el, pos, show) { const v = pos.clone().project(cam); const off = Math.abs(v.x) > 0.95 || Math.abs(v.y) > 0.95; el.style.display = show && off ? 'block' : 'none'; if (!off) return v;
+function edgeArrow(el, pos, show) { const v = pos.clone().project(CF.view(cam)); const off = Math.abs(v.x) > 0.95 || Math.abs(v.y) > 0.95; el.style.display = show && off ? 'block' : 'none'; if (!off) return v;
   const a = Math.atan2(v.y, v.x), k = 0.9 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))); el.style.transform = 'translate(' + ((Math.cos(a) * k * 0.5 + 0.5) * innerWidth) + 'px,' + Math.max(hudH + 22, (-Math.sin(a) * k * 0.5 + 0.5) * innerHeight) + 'px) translate(-50%,-50%)'; /* never up under the top bar */ const dir = el.firstElementChild; if (dir && dir.tagName === 'I') dir.style.transform = 'rotate(' + (-a) + 'rad)'; return v; }
 
 // ---------- rival kaiju: two come for you at each stage you reach ----------
@@ -438,7 +441,7 @@ function mbBombTick(dt) { for (let i = mbBombs.length - 1; i >= 0; i--) { const 
 function admiralHit() { const A = mb && !mb.dead && mb.air; if (!A) return; const p = A.g.position; A.hitT = 1.2; A.hp--; me.act('hit'); me.g.rotation.y = faceY = Math.atan2(p.x - me.g.position.x, p.z - me.g.position.z); fx.explode(p.clone(), 1.3); fx.sparks(p.clone(), 20, { c: [0xffe08a, 0xff8a2a], speed: 8, up: 4, life: 0.6 }); sfx.blast(); jolt(0.6); flashT = Math.max(flashT, 0.2);
   popup(p.clone(), A.hp > 0 ? '💥 SWATTED! ' + A.hp + ' TO GO' : '💥 SWATTED!', '#ffd24a'); A.st = 'circle'; A.cd = 5; A.ph = Math.atan2(p.z - me.g.position.z, p.x - me.g.position.x); if (A.hp > 0) return; A.arrow.remove(); twisters.scatter([A.g], p.clone(), 6); mb.air = null; mbDown(); }
 // a tap on the Admiral: a swat if it is low and close, or word that it is out of reach. True: the tap was for it
-function mbTap(cx, cy) { const A = mb && !mb.dead && mb.air; if (!A || !me || died) return false; const p = A.g.position, v = p.clone().project(cam); if (v.z > 1 || Math.hypot((v.x * 0.5 + 0.5) * innerWidth - cx, (-v.y * 0.5 + 0.5) * innerHeight - cy) > 84) return false;
+function mbTap(cx, cy) { const A = mb && !mb.dead && mb.air; if (!A || !me || died) return false; const p = A.g.position, v = p.clone().project(CF.view(cam)); if (v.z > 1 || Math.hypot((v.x * 0.5 + 0.5) * innerWidth - cx, (-v.y * 0.5 + 0.5) * innerHeight - cy) > 84) return false;
   const P = me.g.position; if (!(Math.hypot(p.x - P.x, p.z - P.z) < meScale * 1.6 + 3.4 && p.y < meScale * 2.1 + 2.8)) { mbSay(p.clone(), 'OUT OF REACH! WAIT FOR ITS DIVE'); return true; } if (A.hitT <= 0) admiralHit(); return true; }
 // a blast that reaches it while it is low counts too
 function mbBlast(c, r) { const A = mb && !mb.dead && mb.air; if (!A || A.hitT > 0) return; const p = A.g.position; if (Math.hypot(p.x - c.x, p.z - c.z) < r + 2.2 && p.y < 7 + meScale) admiralHit(); }
@@ -543,7 +546,7 @@ function updateRival(dt, px, pz) { if (rival && rival.crown) rival.crown.rotatio
   finishBtn.classList.toggle('hidden', !(r.dazedT > 0 && (choosing || d < touch + r.scale * 0.6 + 1.5) && !finishing && !mini && !grabbed));
   collideBodies(r); /* solid bodies: never overlapping, never through each other */
   // its health bar floats over its head
-  const v = g.position.clone().setY(r.scale * 2.2).project(cam); const on = Math.abs(v.x) < 1 && Math.abs(v.y) < 1;
+  const v = g.position.clone().setY(r.scale * 2.2).project(CF.view(cam)); const on = Math.abs(v.x) < 1 && Math.abs(v.y) < 1;
   rivalEl.classList.toggle('hidden', !on); if (on) { rivalEl.style.transform = 'translate(' + ((v.x * 0.5 + 0.5) * innerWidth) + 'px,' + ((-v.y * 0.5 + 0.5) * innerHeight) + 'px) translate(-50%,-100%)'; $('kjRivalFill').style.width = Math.max(0, r.hp / r.max * 100) + '%'; $('kjDazeFill').style.width = (r.dazedT > 0 ? 100 : r.daze * 100) + '%'; $('kjDaze').classList.toggle('full', r.dazedT > 0); }
   edgeArrow(rivalArrow, g.position, true);
 }
@@ -786,7 +789,7 @@ function updateDots(dt) { updateGMove(dt); swingCd -= dt; comboT -= dt; counterT
   const slow = 1 + 0.25 * ramp(), quick = 1 - 0.35 * ramp(); dotT -= dt;
   if (false && dotT <= 0 && !r.dazedT && !mini && !grabbed && !finishing && dots.filter((d) => d.kind !== 'red').length < 2) { dotT = (1.6 + Math.random() * 0.9) * slow; addDot(Math.random() < 0.1 * (1 - 0.5 * ramp()) ? 'purple' : 'gold', Math.max(0.8, 1.6 * quick)); }
   for (let i = dots.length - 1; i >= 0; i--) { const d = dots[i]; d.life -= dt; if (d.life <= 0 || d.r !== rival || (d.kind === 'red' && !r.atk) || r.dazedT > 0) { d.el.remove(); dots.splice(i, 1); continue; }
-    const v = new THREE.Vector3(r.g.position.x + d.ox, d.oy, r.g.position.z).project(cam); d.el.style.transform = 'translate(' + ((v.x * 0.5 + 0.5) * innerWidth) + 'px,' + ((-v.y * 0.5 + 0.5) * innerHeight) + 'px) translate(-50%,-50%) scale(' + (0.7 + 0.3 * Math.min(1, d.life / d.max * 2)) + ')'; } }
+    const v = new THREE.Vector3(r.g.position.x + d.ox, d.oy, r.g.position.z).project(CF.view(cam)); d.el.style.transform = 'translate(' + ((v.x * 0.5 + 0.5) * innerWidth) + 'px,' + ((-v.y * 0.5 + 0.5) * innerHeight) + 'px) translate(-50%,-50%) scale(' + (0.7 + 0.3 * Math.min(1, d.life / d.max * 2)) + ')'; } }
 // ---- RANGED ATTACK: when the rival is on screen but out of reach (it just turned up, or you spun and tossed it), a button
 // fires your ranged special and then you charge it: Mike, wrestlers and apes rip up a building and hurl it, everyone else
 // fires their own spell at it; then you run and leap at it (Mike and the wrestlers come down with the FLYING ELBOW, the
@@ -795,7 +798,7 @@ const RANGED_NAME = (k) => (k.hammer || k.wrestler || k.def.kind === 'ape' ? '�
 const rangedBtn = document.createElement('button'); rangedBtn.id = 'kjRanged'; rangedBtn.className = 'hidden'; document.body.appendChild(rangedBtn);
 let rangedCd = 0, rangedBusy = false;
 const rangedOk = () => { const r = rival; if (!r || !me || r.hp <= 0 || r.koT || r.toss || mini || grabbed || meToss || finishing || leap || rangedBusy || rangedCd > 0 || state !== 'play') return false;
-  const d = Math.hypot(r.g.position.x - me.g.position.x, r.g.position.z - me.g.position.z); if (d < reach() + r.scale * 0.6 + 2.5 || d > 40) return false; const v = r.g.position.clone().setY(r.scale).project(cam); return Math.abs(v.x) < 1 && Math.abs(v.y) < 1; };
+  const d = Math.hypot(r.g.position.x - me.g.position.x, r.g.position.z - me.g.position.z); if (d < reach() + r.scale * 0.6 + 2.5 || d > 40) return false; const v = r.g.position.clone().setY(r.scale).project(CF.view(cam)); return Math.abs(v.x) < 1 && Math.abs(v.y) < 1; };
 function rangedAttack(T, charge = 0, force = false) { if (!(force ? rival && rival.hp > 0 && !rangedBusy && state === 'play' && !grabbed && !meToss && !leap : rangedOk())) return; const r = rival, P = me.g.position; T = (T || r.g.position).clone().setY(0); rangedBusy = true; rangedCd = 8; rangedBtn.classList.add('hidden'); moveTo = null; me.g.rotation.y = faceY = Math.atan2(T.x - P.x, T.z - P.z);
   const thrower = me.hammer || me.wrestler || me.def.kind === 'ape', near = () => rival === r && r.hp > 0 && Math.hypot(r.g.position.x - T.x, r.g.position.z - T.z) < 1.8 + r.scale * 0.7;
   const direct = (dmg, txt) => { if (!near()) { popup(T.clone().setY(2), 'MISSED IT!', '#c9a6ff'); return; } hitRival(RIVAL_HP * dmg, 0, 'ranged'); if (rival !== r) return; r.daze = Math.min(1, r.daze + 0.15); r.stun = Math.max(r.stun, 1); popup(r.g.position.clone().setY(r.scale * 2.2), txt, '#ffd24a'); };
@@ -899,7 +902,7 @@ function playerDodge(wx = 0, wz = 0) { const r = rival, A = r && (r.atk || (r.bu
   r.dodged = late ? 'perfect' : 'ok'; dodgeT = 0.5; moveTo = null; mvx = mvz = 0; combo = 0; shove(me, ux, uz, 0.35, 0, 0.15); sfx.whoosh(); for (let i = 0; i < 3; i++) fx.dust({ x: P.x, y: 0, z: P.z }, 0.6 + meScale * 0.3, -ux * 3, -uz * 3);
   anims.push({ wait: 0, t: 0, dur: 0.22, go() {}, f(k) { const q = 1 - Math.pow(1 - k, 2); me.g.position.x = from.x + (to.x - from.x) * q; me.g.position.z = from.z + (to.z - from.z) * q; me.g.position.y = Math.sin(k * Math.PI) * meScale * 0.15; }, end() { me.g.position.y = 0; } }); return true; }
 // a quick swipe on the screen: which way it went on the ground
-function groundAt(cx, cy) { const ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2((cx / innerWidth) * 2 - 1, -(cy / innerHeight) * 2 + 1), cam); const p = V3(0, 0, 0); return ray.ray.intersectPlane(new THREE.Plane(V3(0, 1, 0), 0), p) ? p : null; }
+function groundAt(cx, cy) { const ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2((cx / innerWidth) * 2 - 1, -(cy / innerHeight) * 2 + 1), CF.view(cam)); const p = V3(0, 0, 0); return ray.ray.intersectPlane(new THREE.Plane(V3(0, 1, 0), 0), p) ? p : null; }
 function fightFlick(x0, y0, x1, y1) { if (state !== 'play' || !me || !rival || rival.hp <= 0 || mini || finishing || grabbed) return false; const a = groundAt(x0, y0), b = groundAt(x1, y1); if (!a || !b) return false; const wx = b.x - a.x, wz = b.z - a.z;
   if ((rival.atk || (rival.busy && rival.busy.dodge)) && playerDodge(wx, wz)) return true; return playerHeavy(wx, wz); }
 // ---------- MOVES BY FINGER: the wrestling moves follow your finger, like the spin toss ----------
@@ -953,7 +956,7 @@ function updateGMove(dt) { const m = gm; if (!m) return; m.t += dt; const r = m.
     if (m.t >= m.limit) { const f = m.then; endGMove(); f(); } return; }
   if (m.type === 'elbow') return;
   if (rival !== r || r.hp <= 0) { m.drive.k = 1; return; } r.stun = Math.max(r.stun, 0.5);
-  if (m.phase === 'input') { if (m.type === 'superkick') { m.ring = Math.max(0.3, 2.4 - m.t * 1.7); const ring = gmEl.querySelector('.gmRing'), tgt = gmEl.querySelector('.gmTarget'), v = r.g.position.clone().setY(r.scale * 1.3).project(cam), sx = (v.x * 0.5 + 0.5) * innerWidth, sy = (-v.y * 0.5 + 0.5) * innerHeight, R = 34 + r.scale * 14;
+  if (m.phase === 'input') { if (m.type === 'superkick') { m.ring = Math.max(0.3, 2.4 - m.t * 1.7); const ring = gmEl.querySelector('.gmRing'), tgt = gmEl.querySelector('.gmTarget'), v = r.g.position.clone().setY(r.scale * 1.3).project(CF.view(cam)), sx = (v.x * 0.5 + 0.5) * innerWidth, sy = (-v.y * 0.5 + 0.5) * innerHeight, R = 34 + r.scale * 14;
         ring.style.transform = 'translate(' + sx + 'px,' + sy + 'px) scale(' + (m.ring * R / 50) + ')'; tgt.style.transform = 'translate(' + sx + 'px,' + sy + 'px) scale(' + (R / 50) + ')'; ring.classList.toggle('hot', Math.abs(m.ring - 1) < 0.16); r.g.rotation.z = Math.sin(m.t * 9) * 0.12; // it reels toward you
         if (m.ring <= 0.3) { r.g.rotation.z = 0; gmGo('ok', 1.1); } }
       else if (m.t > 4.5) { if (m.type === 'chokeslam' || m.type === 'piledriver') m.drive.k = m.type === 'chokeslam' ? 0.45 : 0.35; gmGo('ok', 1); } // waited too long: it happens anyway, weakly
@@ -1198,7 +1201,7 @@ function swipeAnswer(m, dir) { const ok = dir === m.seq[m.i]; const el = $('kjA'
   if (ok) { m.good++; flourish(me, m.r); hitRival(8 + 3 * stage); me.act('hit'); sfx.hit(); } else { m.r.rig.act('hit'); flourish(m.r.rig, me); hurt(1.5 + m.r.stage, true); sfx.hurt(); }
   m.i++; m.tt = 0; if (m.i >= m.seq.length) { if (m.good === m.seq.length) { hitRival(15); popup(m.r.g.position.clone().setY(m.r.scale * 2), 'PERFECT COMBO!', '#7dff3a'); } endMini('done'); } }
 function dodgeHit(m) { m.r.rig.act('hit'); flourish(m.r.rig, me, true); hurt(3 + 1.5 * m.r.stage, true); sfx.hurt(); miniEl.dataset.side = ''; m.phase = 'gap'; m.pt = 0; $('kjMiniSeq').innerHTML = '<span class="bad">HIT!</span>'; }
-function spot(m) { const v = m.r.g.position.clone().setY(m.r.scale * 1.1).project(cam); const x = Math.max(40, Math.min(innerWidth - 40, (v.x * 0.5 + 0.5) * innerWidth + (Math.random() - 0.5) * 140)), y = Math.max(120, Math.min(innerHeight - 220, (-v.y * 0.5 + 0.5) * innerHeight + (Math.random() - 0.5) * 160));
+function spot(m) { const v = m.r.g.position.clone().setY(m.r.scale * 1.1).project(CF.view(cam)); const x = Math.max(40, Math.min(innerWidth - 40, (v.x * 0.5 + 0.5) * innerWidth + (Math.random() - 0.5) * 140)), y = Math.max(120, Math.min(innerHeight - 220, (-v.y * 0.5 + 0.5) * innerHeight + (Math.random() - 0.5) * 160));
   const b = document.createElement('div'); b.className = 'kjSpot'; b.style.left = x + 'px'; b.style.top = y + 'px'; $('kjMiniSpots').appendChild(b); const s = { b, life: 1.05, dead: false };
   b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (s.dead || !mini) return; s.dead = true; b.classList.add('pop'); setTimeout(() => b.remove(), 200); flourish(me, mini.r); hitRival(7 + 3 * stage); me.act('hit'); sfx.hit(); });
   m.live.push(s); }
@@ -1206,7 +1209,7 @@ function spot(m) { const v = m.r.g.position.clone().setY(m.r.scale * 1.1).projec
 // player's eyes don't have to jump to the bottom of the screen and back
 const miniPanel = miniEl.querySelector('.panel'), miniAt = { x: -1, y: -1 };
 function placeMiniPanel(snap) { if (!mini || !me) return; const r = mini.r, P = me.g.position, R = r.g.position, near = Math.hypot(R.x - P.x, R.z - P.z) < 30;
-  const v = tmp.set(near ? (P.x + R.x) / 2 : P.x, 0, near ? (P.z + R.z) / 2 : P.z).project(cam); const w = miniPanel.offsetWidth || 300, h = miniPanel.offsetHeight || 90, pad = 10;
+  const v = tmp.set(near ? (P.x + R.x) / 2 : P.x, 0, near ? (P.z + R.z) / 2 : P.z).project(CF.view(cam)); const w = miniPanel.offsetWidth || 300, h = miniPanel.offsetHeight || 90, pad = 10;
   const x = Math.max(w / 2 + pad, Math.min(innerWidth - w / 2 - pad, (v.x * 0.5 + 0.5) * innerWidth)), y = Math.max(90, Math.min(innerHeight - h - 60, (-v.y * 0.5 + 0.5) * innerHeight + 24));
   if (snap || miniAt.x < 0) { miniAt.x = x; miniAt.y = y; } else { miniAt.x += (x - miniAt.x) * 0.2; miniAt.y += (y - miniAt.y) * 0.2; }
   miniPanel.style.left = miniAt.x + 'px'; miniPanel.style.top = miniAt.y + 'px'; miniPanel.style.bottom = 'auto'; }
@@ -1497,7 +1500,7 @@ const right = new THREE.Vector3(), upv = new THREE.Vector3(), tmp = new THREE.Ve
 // ---------- first-time coaching: one new thing at a time. The round holds still while a card and an arrow show it (see
 // coach.js); it carries on when the player does it, and each one only ever shows once on this device ----------
 let trip = 0; const tripAt = new THREE.Vector3(); // how far the monster has walked since the last prompt
-const toScreen = (p, y = 0) => { const v = new THREE.Vector3(p.x, y, p.z).project(cam); return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight, on: Math.abs(v.x) < 0.86 && v.y > -0.8 && v.y < 0.62 }; };
+const toScreen = (p, y = 0) => { const v = new THREE.Vector3(p.x, y, p.z).project(CF.view(cam)); return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight, on: Math.abs(v.x) < 0.86 && v.y > -0.8 && v.y < 0.62 }; };
 const elMid = (el) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
 function coachKJ() {
   trip += me.g.position.distanceTo(tripAt); tripAt.copy(me.g.position); if (coachBusy() || mini || finishing || grabbed || meToss || leap) return; // never in the middle of a move
@@ -1631,7 +1634,7 @@ const camTarget = new THREE.Vector3(); let last = performance.now();
 let pausedShown = false;
 const gate = frameGate(); /* (LITE: 30 frames a second, lite.js) */
 function frame(now) {
-  requestAnimationFrame(frame); if (gate(now)) return; const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now;
+  requestAnimationFrame(frame); if (gate(now)) return; const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)) * CF.timeK(); last = now;
   { const pz = state === 'paused'; if (pz !== pausedShown) { pausedShown = pz; document.body.classList.toggle('paused', pz); } } // the tags and arrows that float over the town step aside for the pause menu (style.css)
   setSfxPaused(state === 'paused'); { const rb = document.getElementById('radioBox'); setMusicDuck(state === 'play' || state === 'outro' ? 1 : state === 'paused' && !(rb && !rb.classList.contains('hidden')) ? 0 : 0.5); } // music: full in a round, paused on pause (unless the radio is open), half on menus
   const hold = coachFrame(state === 'play'); if (hold) $('taBanner').style.opacity = 0; // a first-time prompt is up: the round waits for the player
@@ -1648,13 +1651,13 @@ function frame(now) {
   const need = inFight ? (fd * 0.62 + (meScale + rival.scale) * (close ? 1.15 : 1.4)) / (a < 1 ? a : 1) : 0; fightFit += ((close ? Math.max(need, half * 0.5) / half : inFight ? Math.max(1, need / half) : 1) - fightFit) * Math.min(1, dt * 2.4); half *= fightFit;
   cam.left = -half * a; cam.right = half * a; cam.top = half; cam.bottom = -half; cam.updateProjectionMatrix();
   if (me && !camHold) { if (inFight) tmp.set((me.g.position.x + foe.x) / 2, 1 + meScale * 0.4, (me.g.position.z + foe.z) / 2); else tmp.set(me.g.position.x, 1 + meScale * 0.4, me.g.position.z); camTarget.lerp(tmp, Math.min(1, dt * 3)); } cam.position.copy(camTarget).addScaledVector(isoDir, 80); cam.lookAt(camTarget);
-  if (shake > 0) { shake = Math.max(0, shake - dt * 2.2); const k = shake * shake * 0.5 * Math.min(2, half / 14); cam.position.x += (Math.random() - 0.5) * k; cam.position.y += (Math.random() - 0.5) * k; cam.position.z += (Math.random() - 0.5) * k; }
+  if (shake > 0) { shake = Math.max(0, shake - dt * 2.2); const k = CF.shakeK() * shake * shake * 0.5 * Math.min(2, half / 14); cam.position.x += (Math.random() - 0.5) * k; cam.position.y += (Math.random() - 0.5) * k; cam.position.z += (Math.random() - 0.5) * k; }
   if (CINE && me) { cineCam.aspect = a; cineCam.updateProjectionMatrix(); const P = me.g.position, R = rival && rival.hp > 0 && rival.koT <= 0 ? rival.g.position : null, sep = R ? Math.hypot(R.x - P.x, R.z - P.z) : 0;
     // side-on: with a rival close by, frame both from beside the line between them; otherwise circle the monster slowly
     let mx = P.x, mz = P.z, px, pz; if (R && sep < 30) { mx = (P.x + R.x) / 2; mz = (P.z + R.z) / 2; px = -(R.z - P.z) / (sep || 1); pz = (R.x - P.x) / (sep || 1); } else { const an = 1.2 + played * 0.04; px = Math.cos(an); pz = Math.sin(an); }
     const d = 3 + meScale * 1.7 + (R && sep < 30 ? sep * 0.5 : 0); cineTo.set(mx + px * d, 0.8 + meScale * 1.5, mz + pz * d); cineAt.set(mx, meScale * 1.05, mz); if (!cineCam.userData.on) { cineCam.position.copy(cineTo); cineCam.userData.on = 1; cineLook.copy(cineAt); }
     cineCam.position.lerp(cineTo, Math.min(1, dt * 2)); cineLook.lerp(cineAt, Math.min(1, dt * 2)); cineCam.lookAt(cineLook); }
-  updatePops(dt); cullChunks(); perfTick(); renderer.render(scene, viewCam());
+  updatePops(dt); cullChunks(); perfTick(); CF.render(scene, viewCam());
 }
 // the title screen: a calm town with your kaiju in it
 function showcase() { if (state !== 'start') return; makeMe(); me.g.position.set(0, 0, 0); camTarget.set(0, 2, 0); }
@@ -1665,3 +1668,5 @@ else if (MODE === 'daily' || MODE === 'streak' || MODE === 'endless') { if (MODE
 else { buildWorld(); makeMe(); camTarget.set(0, 2, 0); }
 requestAnimationFrame(frame); requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove('booting'))); // the start screen is ready now
 window.__kj = { finishNow: () => finishNow(), contact: () => (rival && me ? contactOf(rival) : 0), playerStroke, breakAway, tapAt, readStroke, lockR: () => (rival && me ? lockR(rival) : 0), brawlAct(k) { const r = rival; if (!r) return; if (k === 'charge') rivalCharge(r); else if (k === 'lunge') rivalLunge(r); else if (k === 'reach') rivalReach(r); else if (k === 'guard') rivalGuard(r); else if (k.startsWith('grab')) { const [, loc, b] = k.split(':'); rivalGrab(r, b === 'behind' ? true : b === 'front' ? false : behindMe(r), loc || null); } else rivalLeap(r, k === 'leapAhead'); }, get eng() { return eng; }, get hold() { return hold; }, get meDownT() { return meDownT; }, stick, anatomyOf, startMB, mbDown, mbTap, admiralHit, get mb() { return mb; }, get me() { return me; }, get meScale() { return meScale; }, get mbHalf() { return mbHalf(); }, cam, waves, rebuilder, crumble, set mass(v) { mass = v; }, hurt, startBoss, get boss() { return boss; }, get RK() { return RK; }, events, get rival() { return rival; }, hitRival, get buildings() { return buildings; }, get bDone() { return bDone; }, get pois() { return pois; }, get poiOrder() { return poiOrder; }, get foes() { return foes; }, get poiFx() { return poiFx; }, wreckPoi, get gm() { return gm; }, gmTap, gmAuto(g) { if (!gm) return; if (gm.type === 'escape') { if (g !== 'fail') gm.taps = gm.need; return; } if (gm.type === 'chokeslam' || gm.type === 'piledriver') gm.drive.k = gm.type === 'chokeslam' ? 0.45 : 0.35; gm.grade = g; gmGo(g, 1.3); }, get aiming() { return !!aimS; }, startAim, endAim, playerHeavy, playerDodge, fightFlick, get counterT() { return counterT; }, get comboN() { return combo; }, get coachUp() { return coachBusy(); }, get crowd() { return crowd; }, get people() { return people; }, get soldiers() { return soldiers; }, get bout() { return bout; }, rangedAttack, get rangedReady() { return rangedOk(); }, get leaping() { return !!leap; }, get dots() { return dots; }, hitDot, playerSwing, get nearRival() { return nearRival(); }, get grabbed() { return grabbed; }, rivalGrab: (r) => rivalGrab(r), strikeRival: (r) => strikeRival(r), doFinisher, get finishing() { return finishing; }, get meToss() { return meToss; }, startEscape: (r) => startEscape(r), startBout: (r) => startBout(r), wrestle, finish, get tLeft() { return tLeft; }, get camHold() { return camHold; }, get died() { return died; }, get outroT() { return outroT; }, get bike() { return bike; }, get totalD() { return totalD; }, set bDone(v) { bDone = v; }, get totalB() { return totalB; }, emote, throwHammer, endMini: (res) => endMini(res), get song() { return songState(); }, get sceneN() { return scene.children.length; }, flourish, get anims() { return anims.length; }, dropMega, goMega, megaBlast, get megaT() { return megaT; }, get megaDrop() { return megaDrop; }, THREE, get me() { return me; }, get moveTo() { return moveTo; }, get mass() { return mass; }, set mass(v) { mass = v; }, get massTarget() { return massTarget; }, get stage() { return stage; }, get power() { return power; }, set power(v) { power = v; }, get rival() { return rival; }, spawnRival, spawnPlane, get planes() { return planes; }, get state() { return state; }, get score() { return score; }, get people() { return people; }, get buildings() { return buildings; }, get pois() { return pois; }, get tanks() { return tanks; }, get soldiers() { return soldiers; }, tapAt, get cam() { return cam; }, set tLeft(v) { tLeft = v; }, set level(v) { level = v; }, start, hurt, get calls() { return renderer.info.render.calls; }, get fires() { return fires; }, get mini() { return mini && { ...mini, side: mini.side }; }, startMini, get pool() { return pool.length; }, get unlocked() { return unlockedKaiju(); }, set pick(v) { pick = v; } };
+/* away from the game (alt-tab, another app, the phone locked): the round pauses; the radio plays on (Dec 13 2026, Sean) */
+onAway(() => { if (state === 'play') togglePause(); });

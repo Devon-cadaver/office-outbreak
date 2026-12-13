@@ -1,6 +1,7 @@
 // Tornado visuals and wreckage: a swirling, banded funnel that flares out into a wide wispy swirl of cloud at the top, with a swirl of dust at its foot, junk tumbling up
 // the vortex, lightning crackling out of it, and buildings it hits lifted, torn into chunks, spun round and flung as rubble.
 import * as THREE from 'three';
+import { camEvent } from './camfx/bus.js';
 import { createBolts } from './bolt.js';
 import { createWreckage } from './wreck.js';
 import { makeCharacter } from './poster/characters.js';
@@ -303,7 +304,7 @@ export function createTwisters(scene, { onBolt, onToss } = {}) {
   // o.from is where the blow came from (pieces burst away from it), o.power how hard, o.squash flattens it instead (trodden
   // on by something far bigger), o.push is a velocity every piece carries on with, o.now skips the shudder.
   const CRACK = 0.26, LIFT = 0.7;
-  function tear(obj, center, size, tw, loose = [], parts = [], o = {}) {
+  function tear(obj, center, size, tw, loose = [], parts = [], o = {}) { if (o.collapse && center) camEvent('crash', center, Math.min(3, 0.6 + (size && size.y ? size.y : 1) * 0.25));
     const cols = []; obj.traverse((m) => { if (m.isMesh && m.material) { const mt = Array.isArray(m.material) ? m.material[0] : m.material; if (mt.color) cols.push(mt.color.getHex()); } });
     if (!cols.length) cols.push(0x8a8f96);
     const lift = !!tw && !obj.isMesh && size.y < 2.7 && size.x < 2.7 && size.z < 2.7 && Math.random() < 0.45;

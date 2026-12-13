@@ -28,17 +28,33 @@ for (const ev of ['pointerup', 'touchend', 'click']) addEventListener(ev, () => 
 // made (keepAwake). Where the browser wants a tap first, the next tap does it. (Dec 13 2026, Sean: "alt tabbing ... bugs out the music and sound")
 const awake = new Set(); let awayPlaying = false, wasAway = false;
 export function keepAwake(c) { if (c) awake.add(c); return c; }
-function goAway() { wasAway = true; if (song && !song.paused) { awayPlaying = true; song.pause(); } if (ctx && ctx.state === 'running') ctx.suspend().catch(() => {}); for (const c of awake) if (c.state === 'running') c.suspend().catch(() => {}); }
+/* (Dec 13 2026, Sean: "The radio should still play when alt tabbed or when a phone screen is locked ... only the games should pause".
+   So the song is never paused for being away: it plays on like a music app, and only the game sounds sleep. A song that goes through
+   the sound engine keeps that engine running, with the effects turned right down instead) */
+let ctxKept = false;
+const songOn = () => !!(song && !song.paused);
+function goAway() { wasAway = true; holdDuck(); if (songOn()) awayPlaying = true; fxGate(); for (const c of awake) if (c.state === 'running') c.suspend().catch(() => {}); }
 function comeBack() { if (typeof document !== 'undefined' && document.hidden) return; const away = wasAway; wasAway = false;
   const wake1 = (c) => { const go = () => c.resume().catch(() => {}); if (away && c.state === 'running') c.suspend().then(go, go); else if (c.state !== 'running') go(); }; /* (Safari can come back 'running' but silent: a suspend and resume brings the sound back) */
-  if (ctx && !sfxPaused) wake1(ctx); for (const c of awake) wake1(c);
+  if (ctx && !sfxPaused) { if (ctxKept && ctx.state === 'running') fxGate(); else wake1(ctx); } ctxKept = false; for (const c of awake) wake1(c); fxGate();
   if (awayPlaying && song) { if (!song.paused || musicMuted || radioPaused || duck === 0) awayPlaying = false; else song.play().then(() => { awayPlaying = false; }, () => { /* the browser wants a tap first: the next tap plays it */ }); } }
 if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => (document.hidden ? goAway() : comeBack()));
 addEventListener('pagehide', goAway); addEventListener('pageshow', comeBack); addEventListener('focus', () => { if (wasAway || awayPlaying) comeBack(); });
+/* away from the window without hiding it (alt-tab on a computer): the radio holds its volume while the game pauses itself (away.js) */
+const topDoc = () => { try { return window.top.document; } catch { return document; } };
+export const isAway = () => { const d = topDoc(); return d.hidden || !d.hasFocus(); };
+let awayHold = -1; function holdDuck() { if (FRAME) { if (FRAME.holdDuck) FRAME.holdDuck(); return; } if (awayHold < 0) awayHold = duck; }
+if (typeof window !== 'undefined' && !FRAME_EARLY()) { addEventListener('blur', () => setTimeout(() => { if (isAway()) holdDuck(); }, 120)); }
+function FRAME_EARLY() { try { return window.parent !== window && !!window.parent.__radio; } catch { return false; } }
 // a paused game is silent: every sound in flight (explosions, wind, engines) freezes where it is and carries on when the game does,
 // and nothing new starts meanwhile
 let sfxPaused = false;
-export function setSfxPaused(on) { on = !!on; if (on === sfxPaused) return; sfxPaused = on; if (!ctx) return; if (on) ctx.suspend().catch(() => {}); else ctx.resume().catch(() => {}); }
+export function setSfxPaused(on) { on = !!on; if (on === sfxPaused) return; sfxPaused = on; fxGate(); }
+/* the effects sleep while the game is paused or the page is hidden. The engine itself is put to sleep, unless the radio's song goes
+   through it and is playing: then the effects are only turned down, so the song plays on */
+function fxGate() { if (!ctx) return; const quiet = sfxPaused || (typeof document !== 'undefined' && document.hidden);
+  if (quiet && songGain && songOn()) { ctxKept = true; master.gain.value = 0; if (ctx.state !== 'running') ctx.resume().catch(() => {}); return; }
+  master.gain.value = muted ? 0 : 0.9; if (quiet) { if (ctx.state === 'running') ctx.suspend().catch(() => {}); } else if (ctx.state !== 'running') ctx.resume().catch(() => {}); }
 export function quietWhilePaused(o) { for (const k of Object.keys(o)) { const f = o[k]; if (typeof f === 'function') o[k] = (...a) => { if (sfxPaused || (menuQuiet && !UI_SFX[k])) return undefined; if (FIXED_SFX[k]) VP = VD = VV = 1; else { VP = rnd(0.94, 1.07); VD = rnd(0.9, 1.12); VV = rnd(0.88, 1.05); } const r = f(...a); VP = VD = VV = 1; return r; }; } }
 // these are tunes and signals, the same every time; everything else is varied a little (see VP, VD, VV)
 const FIXED_SFX = { click: 1, pickup: 1, coin: 1, power: 1, wave: 1, help: 1, over: 1, ping: 1, neenaw: 1, whoop: 1, honk: 1, powerdown: 1 };
@@ -498,7 +514,7 @@ function curVol() { return volV !== null ? volV : VOLS[volI][1]; }
 // how loud the music is where you are: 1 in a round, 0.5 on menus, 0 (paused) while a game is paused. The radio lives in the
 // outer frame, so a page inside asks it there
 let duck = 1;
-export function setMusicDuck(k) { if (FRAME) return FRAME.setMusicDuck(k); if (k === duck) return; const was = duck; duck = k; applyVol(); if (!song) return; if (k === 0) song.pause(); else if (was === 0 && song.paused && !musicMuted && !radioPaused && duck > 0) song.play().catch(() => {}); }
+export function setMusicDuck(k) { if (FRAME) return FRAME.setMusicDuck(k); if (awayHold >= 0) { if (!isAway() && k > 0) awayHold = -1; else k = Math.max(k, awayHold); } if (k === duck) return; const was = duck; duck = k; applyVol(); if (!song) return; if (k === 0) song.pause(); else if (was === 0 && song.paused && !musicMuted && !radioPaused && duck > 0) song.play().catch(() => {}); }
 function applyVol() { const v = curVol() * duck; if (songGain) songGain.gain.value = v; else if (song) song.volume = Math.min(1, v); }
 // once the sound engine is running, the song goes through it (iPad/iPhone ignore an element's volume; MUSIC: OFF covers it)
 function routeSong() { if (!song || songGain || !ctx || liteNow()) return; /* (LITE: the song plays straight from the device, see unrouteSong) */ try { songGain = ctx.createGain(); ctx.createMediaElementSource(song).connect(songGain).connect(musicSw); song.volume = 1; } catch { songGain = null; } applyVol(); }
@@ -511,16 +527,24 @@ function unrouteSong() { unroutePending = false; if (!song || !songGain) return;
   try { songGain.disconnect(); } catch { /* ignore */ } songGain = null; old.pause();
   song = new Audio(); song.preload = 'auto'; song.loop = old.loop; song.muted = old.muted; song.src = old.src; song.addEventListener('ended', () => nextSong());
   song.addEventListener('loadedmetadata', () => { try { if (t < song.duration - 1) song.currentTime = t; } catch { /* ignore */ } }, { once: true }); applyVol();
-  if (was && !musicMuted && !radioPaused && duck > 0) song.play().catch(() => {}); try { old.removeAttribute('src'); old.load(); } catch { /* ignore */ } }
+  if (was && !musicMuted && !radioPaused && duck > 0) song.play().catch(() => {}); try { old.removeAttribute('src'); old.load(); } catch { /* ignore */ } mediaInfo(); }
 onLite((on) => { if (on && songGain) unroutePending = true; else if (!on && song) routeSong(); });
 for (const ev of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(ev, () => { if (unroutePending) unrouteSong(); }, true);
-function startSong() { radioPaused = false; song.src = SONGS[songI]; if (!musicMuted) song.play().catch(() => {}); }
+function startSong() { radioPaused = false; song.src = SONGS[songI]; if (!musicMuted) song.play().catch(() => {}); mediaInfo(); }
+/* the phone's lock screen, Control Center and a keyboard's media keys show the song and work the radio, as a music app's do */
+let mediaSet = false, mediaEl = null;
+function mediaInfo() { const ms = typeof navigator !== 'undefined' && navigator.mediaSession; if (!ms || !song) return; try {
+  if (typeof MediaMetadata !== 'undefined') ms.metadata = new MediaMetadata({ title: songName(SONGS[songI] || ''), artist: 'My Little Disaster Radio', album: 'My Little Disaster', artwork: [{ src: './icon-512.png', sizes: '512x512', type: 'image/png' }, { src: './icon-192.png', sizes: '192x192', type: 'image/png' }] });
+  if (!mediaSet) { mediaSet = true; const h = (a, f) => { try { ms.setActionHandler(a, f); } catch { /* not offered here */ } };
+    h('play', () => { if (radioPaused) toggleRadioPause(); else wake(); }); h('pause', () => { if (!radioPaused) toggleRadioPause(); });
+    h('nexttrack', () => nextSong()); h('previoustrack', () => prevSong()); }
+  if (mediaEl !== song) { mediaEl = song; const el = song; for (const ev of ['play', 'pause']) el.addEventListener(ev, () => { try { if (el === song) ms.playbackState = el.paused ? 'paused' : 'playing'; } catch { /* ignore */ } }); } } catch { /* ignore */ } }
 export function playSongs() {
   if (FRAME) return FRAME.playSongs();
   if (!song) { if (!SONGS[songI]) songI = onAir()[0]; /* the game opens on the first track that's on the air */ song = new Audio(); song.preload = 'auto'; song.loop = repeat || SONGS.length === 1; song.src = SONGS[songI];
     if (resumeAt > 1) { const t = resumeAt; song.addEventListener('loadedmetadata', () => { if (t < song.duration - 2) song.currentTime = t; }, { once: true }); }
     song.addEventListener('ended', () => nextSong()); applyVol(); if (!order.includes(songI)) order.push(songI); /* (the song a visit opens with counts as played) */ }
-  routeSong(); song.muted = musicMuted; if (song.paused && !musicMuted && !radioPaused && duck > 0) song.play().catch(() => {});
+  routeSong(); song.muted = musicMuted; if (song.paused && !musicMuted && !radioPaused && duck > 0) song.play().catch(() => {}); mediaInfo();
 }
 // every page: try now, and again at the first tap or key (browsers block sound until then)
 export function menuMusic() { if (FRAME) return FRAME.menuMusic(); unlockAudio(); playSongs(); }
@@ -564,7 +588,7 @@ const volName = () => (volV !== null ? Math.round(volV * 100) + '%' : VOLS[volI]
 // the frame page shares its radio with the pages inside it
 // wake the radio after iOS paused it (Control Center, a call, another app): resume the audio engine and the song
 function wake() { unlockAudio(); if (song && song.paused && !musicMuted && !radioPaused && duck > 0) song.play().catch(() => {}); }
-export function frameRadio() { songI = -1; resumeAt = 0; order = []; /* a fresh start of the game: back to the first track */ window.__radio = { setMusicDuck, wake, menuMusic, playSongs, nextSong, prevSong, isShuffle, toggleShuffle, skipDown, playSong, songState, toggleRepeat, cycleVol, isRadioPaused, toggleRadioPause, musicVol, setMusicVol, setMuted, setMusicMuted, get repeat() { return repeat; }, get volName() { return volName(); } }; }
+export function frameRadio() { songI = -1; resumeAt = 0; order = []; /* a fresh start of the game: back to the first track */ window.__radio = { setMusicDuck, holdDuck, wake, menuMusic, playSongs, nextSong, prevSong, isShuffle, toggleShuffle, skipDown, playSong, songState, toggleRepeat, cycleVol, isRadioPaused, toggleRadioPause, musicVol, setMusicVol, setMuted, setMusicMuted, get repeat() { return repeat; }, get volName() { return volName(); } }; }
 // a game page's soundtrack: starts on the first tap and keeps going; SKIP SONG, REPEAT and VOLUME on the given screen
 export function gameMusic(host, list) {
   radio();

@@ -3,6 +3,7 @@
 // is called every frame with how far the shockwave has reached, so the caller wrecks things as it passes.
 // Returns { update(dt), remove() }: update reports false once it has fully faded; remove() takes it away at once.
 import * as THREE from 'three';
+import { camEvent } from './camfx/bus.js';
 
 const ball = new THREE.IcosahedronGeometry(1, 2), ringG = new THREE.RingGeometry(0.9, 1, 64), cyl = new THREE.CylinderGeometry(1, 1, 1, 16, 1, true);
 const mat = (color, opacity, additive = true) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending });
@@ -12,7 +13,7 @@ const NUKE_COLS = { orange: { fire: 0xffe27a, fire2: 0xff7a1a, wave: 0xfff2c0, s
   green: { fire: 0xe2ffb0, fire2: 0x39ff14, wave: 0xd8ffc0, scorch: 0x0a1a06, stem: 0x5aff3a, cap: 0x39ff14, capCool: 0x2ad82a, ring: 0xa8ff70, smoke: 0x2a4a28 } };
 // look: a skin's nuke (air/nukeShows.js puts on the skin's own mushroom cloud): only the first flash, the shockwave and the scorch,
 // in the skin's colours ({ fire, ring, ring2, scorch }); the shockwave and onRadius run exactly as the classic nuke's
-export function nukeBlast(scene, at, R, { kind = 'nuke', color = null, secs = 1.6, onRadius = null, green = false, look = null } = {}) { const NC = NUKE_COLS[green ? 'green' : 'orange'];
+export function nukeBlast(scene, at, R, { kind = 'nuke', color = null, secs = 1.6, onRadius = null, green = false, look = null } = {}) { camEvent('nuke', at, 6); const NC = NUKE_COLS[green ? 'green' : 'orange'];
   const g = new THREE.Group(); g.position.set(at.x, 0, at.z); scene.add(g); const parts = [];
   const add = (m) => { g.add(m); parts.push(m); return m; };
   let t = 0;

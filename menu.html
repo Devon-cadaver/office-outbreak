@@ -209,7 +209,7 @@
         pairs.forEach((b, i) => { b.removeAttribute('style'); for (const c of b.querySelectorAll('b')) c.removeAttribute('style'); b.style.setProperty('--x', spot[i][0]); b.style.setProperty('--y', spot[i][1]); b.style.setProperty('--k', spot[i][2]); b.style.setProperty('--d', spot[i][3]); r.append(b); });
         q.style.setProperty('--x', '50%'); q.style.setProperty('--y', '50%'); q.querySelector('b').textContent = '\u25B6 PLAY'; r.append(q); if (pb) { pb.removeAttribute('style'); r.append(pb); }
         const bar = document.createElement('div'); bar.className = 'rbar'; const add = (b, label) => { if (!b) return; const w = document.createElement('div'); w.className = 'rb'; w.append(b, label); b.setAttribute('aria-label', label); bar.append(w); };
-        add(snd[0], 'SOUND'); add(snd[1], 'MUSIC'); if (save) { save.className = ''; save.innerHTML = '<b>\uD83D\uDCBE</b>'; add(save, 'SAVE'); } if (ex) { ex.textContent = '\u2716'; ex.removeAttribute('style'); add(ex, 'EXIT'); }
+        add(snd[0], 'SOUND'); add(snd[1], 'MUSIC'); { /* 🎥 CAMERA: the camera and effects settings (camfx/panel.js) */ const cb = document.createElement('button'); cb.className = 'camBtn'; cb.innerHTML = '<b>\uD83C\uDFA5</b>'; cb.addEventListener('click', (e) => { e.stopPropagation(); import('./src/camfx/panel.js').then((m) => m.openCamPanel()).catch(() => {}); }); add(cb, 'CAMERA'); } if (save) { save.className = ''; save.innerHTML = '<b>\uD83D\uDCBE</b>'; add(save, 'SAVE'); } if (ex) { ex.textContent = '\u2716'; ex.removeAttribute('style'); add(ex, 'EXIT'); }
         r.after(bar); document.body.classList.add('rdr'); }
     } catch (e) { console.warn(e); }
   </script>
