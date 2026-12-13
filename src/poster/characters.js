@@ -2,7 +2,7 @@
 // big glowing eyes on zombies. Same animation hooks as the blocky characters.
 import * as THREE from 'three';
 import { mergeParts } from '../perf.js';
-import { makeFigure, animateJoints } from '../figure2.js';
+import { makeFigure, animateJoints, TOWN_LOOKS } from '../figure2.js';
 const NEWFIG = typeof location === 'undefined' || !/[?&]fig=old/.test(location.search);
 
 export const OUTFITS = {
@@ -95,17 +95,18 @@ export function makeCharacter(outfitName, { zombie = false, clown = null, skin =
 
 export function animateWalk(g, dt, speed) { walk(g, dt, speed); const u = g.userData; if (u.knL && !u.far) animateJoints(g); }
 
-/* the new sculpted people (figure2.js): one skinned mesh each; a townsfolk skin's own pieces still go on top */
+/* the new sculpted people (figure2.js): one skinned mesh each; a townsfolk skin is its own sculpted design (TOWN_LOOKS), other skins' pieces go on top */
 const BAGS = [0x3a2a4a, 0x8a3a2a, 0x2a4a5a, 0x5a4a2a, 0x222228], FACES = ['surprise', 'panic', 'concern'];
 function sculpted(o, { zombie, skin, look, horde }) { const seed = (Math.random() * 3) | 0; let g;
   if (zombie) g = makeFigure('horde', { look: horde && horde.id || 'classic', shirt: o.shirt, pants: o.pants, skin: o.skin, hairC: o.hair, bald: o.hair == null && !horde, eye: horde ? horde.eye : 0xb4ff5a, gland: horde ? horde.gland : 0x6aff2a, seed });
+  else if (skin && skin.key && TOWN_LOOKS.has(skin.key)) g = makeFigure('townsfolk', { look: skin.key, shirt: o.shirt, pants: o.pants, skin: o.skin, hairC: o.hair, bald: o.hair == null, tie: o.tie ?? undefined, face: ['determined', 'surprise', 'concern'][seed], seed });
   else { const v = { shirt: o.shirt, pants: o.pants, skin: o.skin, hairC: o.hair, bald: o.hair == null, tie: o.tie ?? undefined, face: 'determined', hair: 'short', seed };
     if (look != null) { const r = (look * 97) % 1, r2 = (look * 389) % 1, r3 = (look * 1543) % 1; v.face = FACES[((look * 7919) % 1 * 3) | 0];
       if (r < 0.22) v.cap = 1; else if (r < 0.42) v.hair = 'long'; else if (r < 0.52) v.hair = 'bun'; else if (r < 0.6) v.hat = 1; else if (r > 0.88) v.hair = 'spiky';
       if (r2 < 0.2) v.pack = BAGS[(r2 * 25) | 0]; else if (r2 < 0.34) v.bag = BAGS[((r2 - 0.2) * 35) | 0]; if (r3 < 0.2) v.coat = 1; else if (r3 > 0.9) v.stache = 1; else if (r3 > 0.84) v.beard = 1; }
     g = makeFigure('civilian', v); }
   const u = g.userData; u.clown = null; u.cols = [o.shirt, o.pants, o.skin, o.hair == null ? o.skin : o.hair];
-  if (skin && !zombie && skin.dress) { skin.dress({ g, body: u.body, head: u.head, armL: u.armL, armR: u.armR, legL: u.legL, legR: u.legR, part }); mergeParts(g); }
+  if (skin && !zombie && skin.dress && !(skin.key && TOWN_LOOKS.has(skin.key))) { skin.dress({ g, body: u.body, head: u.head, armL: u.armL, armR: u.armR, legL: u.legL, legR: u.legR, part }); mergeParts(g); }
   return g; }
 
 function walk(g, dt, speed) {

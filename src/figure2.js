@@ -392,6 +392,282 @@ vec3 rotX(vec3 p, float py, float a) { float c = cos(a), s = sin(a), dy = p.y - 
   .replace('#include <color_vertex>', '#include <color_vertex>\n  vColor.rgb = aPart.x < 0.5 ? iShirt * aCol : aPart.x < 1.5 ? iPants * aCol : aPart.x < 2.5 ? iSkin * aCol : aPart.x < 3.5 ? iHair * aCol : aCol;');
   sh.fragmentShader = FS(sh); }
 
+/* ---------- the townsfolk skins (skins.js CHAR_SKINS, v.look = the skin's key): each one built like the zombie skins, with
+   shapes of its own instead of boxes hung on top. o carries the outfit's colours (slots, so frozen/burnt recolours still work).
+   Note: a 'tri' plate points DOWN at rz 0 (rz PI points it up); flat on its back with rx -PI/2 it points forward. ---------- */
+export const TOWN_LOOKS = new Set(['cowpoke', 'neon', 'witch', 'skeleton', 'hazmat', 'ninja', 'pirate', 'elf', 'robot', 'punk', 'goth', 'frank', 'rainbow', 'clown',
+  'vampire', 'mummy', 'werewolf', 'astronaut', 'knight', 'cowboy', 'chef', 'doctor', 'firefighter', 'football', 'superhero', 'santa', 'snowman', 'pumpkin', 'alien', 'ghost', 'hunter', 'disco', 'mariachi', 'viking']);
+function tfolk(K, o, v) { const { add, sym } = K, L = v.look, F = 0.33, P = { ...v, face: v.face || 'determined' }, R = rng((v.seed || 5) * 6151 + 3);
+  const GD = 0xffd24a, BK = 0x16161a, WH = 0xf4f4f0, SV = 0xc0c8d0;
+  /* a hat brim (curl > 0 turns the sides up), a band round a limb or the head, a cape like the Night Biters' */
+  const brim = (c, w, y, curl = 0, z = -0.02) => add('disc', 'head', c, [w, 0.05, w], [0, y, z], curl ? { sculpt: (p) => { p.y += p.x * p.x * curl; } } : {});
+  const band = (b, c, w, y, x = 0, h = 0.05, d = w, z = 0, o2 = {}) => add('limb8', b, c, [w, h, d], [x, y, z], { flat: true, ...o2 });
+  const cape = (out, lin, len, wide = 1.35) => { const y = 1.72 - len / 2; add('box', 'body', out, [0.86, len, 0.06], [0, y, -0.26], { taper: [wide, 0.95], rx: 0.08 }); add('box', 'body', lin, [0.8, len - 0.06, 0.03], [0, y + 0.02, -0.225], { taper: [wide - 0.05, 0.95], rx: 0.08 }); };
+  const collarUp = (out, lin) => { add('box', 'body', out, [0.8, 0.42, 0.05], [0, 1.9, -0.18], { rx: 0.35, taper: [0.75, 1.25] }); add('box', 'body', lin, [0.74, 0.38, 0.03], [0, 1.9, -0.15], { rx: 0.35, taper: [0.75, 1.25] }); };
+  const eyesOn = (z, y = 2.17, gap = 0.135, s = 1) => { sym('box', 'head', 0xffffff, [0.095 * s, 0.1 * s, 0.03], [-gap, y, z], { flat: true }); sym('box', 'head', 0x1d1a22, [0.055 * s, 0.08 * s, 0.03], [-gap + 0.005, y, z + 0.012], { flat: true }); };
+  const T = {
+  cowpoke() { /* a dented ten-gallon hat, a leather vest with a tin star, a bandana knot, boots and a holster */
+    const HT = 0x7a5232, LE = 0x5a3a24; human(K, { ...o, noPocket: true, boots: LE, bootBand: 0x8a6a3a }, { ...P, hair: 'short', stache: R() < 0.5 });
+    brim(HT, 1.14, 2.4, 9); add('box', 'head', HT, [0.62, 0.32, 0.6], [0, 2.57, -0.02], { taper: [1, 0.84], sculpt: (p) => { if (p.y > 0.3 && abs(p.x) < 0.3) p.y -= 0.14; } }); band('head', 0x2a1a10, 0.64, 2.45, 0, 0.06, 0.62, -0.02);
+    add('tri', 'body', 0xc62828, [0.36, 0.26, 0.05], [0, 1.6, 0.2]); add('ico', 'body', 0xa62020, [0.1, 0.08, 0.06], [0, 1.7, 0.21]);
+    sym('box', 'body', LE, [0.2, 0.54, 0.03], [-0.25, 1.42, 0.205], { flat: true }); add('box', 'body', LE, [0.72, 0.55, 0.03], [0, 1.42, -0.205], { flat: true });
+    for (const r of [0, PI]) add('tri', 'body', GD, [0.12, 0.12, 0.02], [-0.25, 1.5, 0.225], { rz: r, flat: true });
+    add('box', 'body', 0x4a2a1a, [0.08, 0.26, 0.17], [0.36, 0.94, 0.04]); add('box', 'body', 0x3a3a40, [0.06, 0.12, 0.06], [0.36, 1.1, 0.09], { rx: 0.4 });
+    for (const sd of [-1, 1]) add('ico', sd < 0 ? 'knL' : 'knR', SV, [0.08, 0.08, 0.03], [0.16 * sd, 0.12, -0.2], { flat: true }); },
+  neon() { /* a glowing visor and halo, light lines down the suit, glowing cuffs and shoulder pads */
+    const CY = 0x3af0ff, PK = 0xff4fd8, DK = 0x101218; human(K, { ...o, noPocket: true, noCollar: true, longSleeve: true, cuff: PK, shoes: 0x14161e, belt: DK, buckle: CY }, { ...P, hair: 'spiky' });
+    add('box', 'head', DK, [0.64, 0.16, 0.05], [0, 2.17, F + 0.03], { flat: true }); add('box', 'head', CY, [0.56, 0.07, 0.04], [0, 2.17, F + 0.05], { glow: true, flat: true });
+    for (const r of [0, PI]) add('rib', 'head', CY, [0.7, 0.6, 0.66], [0, 2.72, -0.02], { ry: r, glow: true });
+    band('body', DK, 0.26, 1.76, 0, 0.12); band('body', CY, 0.27, 1.8, 0, 0.025, 0.27, 0, { glow: true }); band('body', CY, 0.63, 1.1, 0, 0.025, 0.43, 0, { glow: true });
+    for (const sd of [-1, 1]) { const s = sd < 0 ? 'L' : 'R'; add('box', 'body', CY, [0.03, 0.44, 0.02], [0.14 * sd, 1.43, 0.215], { rz: -0.35 * sd, glow: true, flat: true });
+      add('ico1', 'arm' + s, 0x1a1e2a, [0.3, 0.16, 0.3], [0.45 * sd, 1.67, 0]); band('arm' + s, PK, 0.31, 1.62, 0.45 * sd, 0.025, 0.31, 0, { glow: true });
+      add('box', 'leg' + s, PK, [0.03, 0.42, 0.03], [0.305 * sd, 0.72, 0], { glow: true, flat: true }); add('box', 'kn' + s, PK, [0.03, 0.3, 0.03], [0.27 * sd, 0.31, 0], { glow: true, flat: true }); } },
+  witch() { /* a tall crooked hat with a green band, a long nose with a wart, a long dress, striped stockings, a broom */
+    const HT = 0x2a1440, GR = 0x7dff3a; human(K, { ...o, noPocket: true, collar: 0x3a1a5a, belt: 0x3a1a5a, buckle: SV, boots: 0x1a1024, bootBand: 0x3a1a5a }, { ...P, hair: 'long', coat: 1 });
+    brim(HT, 1.08, 2.4, 4); add('cone', 'head', HT, [0.56, 0.95, 0.56], [0, 2.88, -0.04], { sculpt: (p) => { const k = p.y + 0.5; p.x -= k * k * 0.35; p.z -= k * k * 0.2; } });
+    band('head', GR, 0.58, 2.47, 0, 0.07, 0.58, -0.04); add('box', 'head', GD, [0.12, 0.1, 0.02], [0, 2.47, 0.25], { flat: true }); add('box', 'head', HT, [0.06, 0.05, 0.025], [0, 2.47, 0.255], { flat: true });
+    add('cone', 'head', o.skin, [0.09, 0.24, 0.09], [0, 2.05, F + 0.13], { rx: PI / 2 + 0.35 }); add('ico', 'head', sh(o.skin, 0.75), [0.04, 0.04, 0.04], [0.035, 2.05, F + 0.15]);
+    for (const y of [0.2, 0.3, 0.4]) sym('limb8', 'knL', 0x7a3aa0, [0.25, 0.045, 0.26], [-0.16, y, 0], { flat: true });
+    add('limb', 'elL', 0x8a5a3a, [0.05, 1.25, 0.05], [-0.43, 1.14, 0.12]); add('limb8', 'elL', 0x6a4a2a, [0.13, 0.05, 0.13], [-0.43, 0.62, 0.12]); add('cone', 'elL', 0xc9a35a, [0.3, 0.42, 0.3], [-0.43, 0.4, 0.12]); },
+  skeleton() { skeleton(K, { ...v, sinister: true, bone: 0xe8e2c8, eye: 0xffe08a }); }, /* the same bones as the Rattlebones zombies, with warm eyes */
+  hazmat() { /* a sealed hood with a big visor (eyes peeking out), a respirator and filters, an air tank, black gloves and boots, a warning patch */
+    const Y = 0xe8d54a, DK = 0x22242a; human(K, { ...o, noPocket: true, noCollar: true, longSleeve: true, cuff: DK, hands: DK, boots: DK, bootBand: DK, shoes: DK, belt: DK, buckle: 0x8a8f96 }, { ...P, hair: 'none', noHead: true });
+    add('head', 'head', Y, [0.86, 0.88, 0.82], [0, 2.15, -0.02]); band('body', sh(Y, 0.85), 0.36, 1.76, 0, 0.08);
+    add('box', 'head', 0x1e3a4a, [0.56, 0.36, 0.08], [0, 2.2, 0.35], { taper: [0.85, 1] }); eyesOn(0.4, 2.19, 0.11, 0.9); add('box', 'head', 0x9ae0ff, [0.04, 0.16, 0.02], [0.19, 2.3, 0.4], { rz: -0.5, glow: 0.6, flat: true });
+    add('limb8', 'head', 0x4a4e56, [0.2, 0.14, 0.2], [0, 1.96, 0.38], { rx: PI / 2 }); sym('limb8', 'head', 0x6a6e76, [0.16, 0.1, 0.16], [-0.16, 1.93, 0.34], { rx: PI / 2, ry: -0.6 });
+    add('limb8', 'body', 0xd6d6e0, [0.24, 0.52, 0.24], [0, 1.42, -0.33]); add('ico', 'body', 0x8a8f96, [0.1, 0.08, 0.1], [0, 1.72, -0.33]); add('limb', 'body', DK, [0.05, 0.42, 0.05], [0.16, 1.82, -0.22], { rx: 0.7, rz: -0.3 });
+    add('tri', 'body', DK, [0.22, 0.2, 0.02], [-0.17, 1.5, 0.215], { rz: PI, flat: true }); add('tri', 'body', 0xff8a1a, [0.15, 0.13, 0.02], [-0.17, 1.495, 0.225], { rz: PI, flat: true }); add('box', 'body', 0x8a8f96, [0.03, 0.55, 0.02], [0.08, 1.42, 0.21], { flat: true });
+    for (const s of ['L', 'R']) band('kn' + s, DK, 0.26, 0.42, s === 'L' ? -0.16 : 0.16, 0.05, 0.27); },
+  ninja() { /* a black hood with an eye slit, a red headband with tails, a sword on the back, a sash, wrapped shins */
+    const RD = 0xc62828; human(K, { ...o, noPocket: true, noCollar: true, longSleeve: true, cuff: 0x2a2a30, hands: BK, shoes: BK, belt: RD, buckle: RD }, { ...P, hair: 'none', noHead: true });
+    add('head', 'head', BK, [0.74, 0.78, 0.7], [0, 2.13, 0]); add('box', 'head', o.skin, [0.5, 0.14, 0.05], [0, 2.18, 0.33], { flat: true }); eyesOn(0.36, 2.18, 0.12, 0.9);
+    sym('box', 'head', BK, [0.15, 0.035, 0.02], [-0.12, 2.24, 0.37], { rz: -0.35, flat: true });
+    band('head', RD, 0.78, 2.33, 0, 0.08, 0.74); for (const sd of [-1, 1]) add('box', 'head', RD, [0.06, 0.32, 0.03], [0.06 * sd, 2.2, -0.41], { rx: -0.45, rz: 0.25 * sd });
+    add('box', 'body', 0x2a2026, [0.07, 0.95, 0.05], [0, 1.45, -0.25], { rz: 0.65 }); add('box', 'body', RD, [0.06, 0.28, 0.06], [-0.37, 1.94, -0.25], { rz: 0.65 }); add('box', 'body', GD, [0.17, 0.035, 0.1], [-0.29, 1.83, -0.25], { rz: 0.65 });
+    sym('box', 'body', RD, [0.07, 0.2, 0.03], [-0.1, 0.96, 0.21], { rz: 0.3 * 1 });
+    for (const s of ['L', 'R']) for (const y of [0.2, 0.3, 0.4]) band('kn' + s, 0x3a3a42, 0.255, y, s === 'L' ? -0.16 : 0.16, 0.035, 0.265); },
+  pirate() { /* a tricorn with gold trim and a skull, an eye patch, a long coat, a sash, a gold earring, a cutlass */
+    const RD = 0xc62828; human(K, { ...o, noPocket: true, collar: 0xf0e8d0, tie: null, boots: 0x2a1a10, bootBand: 0x5a3a24, belt: 0x2a1a10, buckle: GD, longSleeve: true, cuff: GD }, { ...P, hair: 'long', beard: R() < 0.6, coat: 1 });
+    add('dome', 'head', BK, [0.76, 0.5, 0.74], [0, 2.36, -0.02]); add('tri', 'head', GD, [1.16, 1.08, 0.05], [0, 2.41, 0.02], { rx: -PI / 2 }); add('tri', 'head', BK, [1.1, 1.02, 0.08], [0, 2.44, 0.02], { rx: -PI / 2 });
+    add('ico', 'head', WH, [0.12, 0.11, 0.05], [0, 2.53, 0.27]); for (const r of [-0.6, 0.6]) add('box', 'head', WH, [0.2, 0.03, 0.02], [0, 2.47, 0.285], { rz: r, flat: true });
+    add('box', 'head', BK, [0.15, 0.14, 0.03], [-0.135, 2.17, F + 0.03], { flat: true }); add('box', 'head', BK, [0.72, 0.025, 0.02], [0, 2.23, F], { rz: -0.35, flat: true });
+    add('ico', 'head', GD, [0.07, 0.07, 0.07], [0.37, 2.02, 0.02]);
+    band('body', 0xe8d54a, 0.62, 1.04, 0, 0.1, 0.42); add('box', 'body', 0xe8d54a, [0.08, 0.28, 0.03], [0.22, 0.86, 0.21], { rz: 0.15 });
+    add('box', 'elR', SV, [0.05, 0.08, 0.6], [0.43, 1.0, 0.42], { sculpt: (p) => { p.y += (p.z + 0.5) * (p.z + 0.5) * 0.6; } }); add('box', 'elR', GD, [0.05, 0.18, 0.05], [0.43, 1.0, 0.13]); },
+  elf() { /* a floppy red hat with a fur band and bobble, pointed ears, a zigzag collar, gold buttons, curly shoes with bells */
+    const RD = 0xc62828, GR = 0x1e8a4a; human(K, { ...o, noPocket: true, noCollar: true, belt: 0x2a1a10, buckle: GD }, { ...P, hair: 'short', blush: true });
+    add('cone', 'head', RD, [0.62, 0.92, 0.62], [0, 2.82, -0.02], { sculpt: (p) => { const k = p.y + 0.5; p.z -= k * k * 0.55; p.y -= k * k * 0.32; } }); add('ico1', 'head', WH, [0.18, 0.18, 0.18], [0, 2.99, -0.36]);
+    band('head', WH, 0.78, 2.4, 0, 0.12, 0.74); for (const sd of [-1, 1]) add('spike', 'head', o.skin, [0.08, 0.28, 0.13], [0.42 * sd, 2.2, -0.02], { rz: -1.15 * sd });
+    for (let i = 0; i < 8; i++) { const a = i / 8 * 2 * PI; add('spike', 'body', i % 2 ? RD : WH, [0.14, 0.16, 0.08], [cos(a) * 0.27, 1.66, sin(a) * 0.2], { rx: PI, ry: -a }); }
+    for (const y of [1.25, 1.4, 1.55]) add('ico', 'body', GD, [0.06, 0.06, 0.04], [0, y, 0.215]);
+    for (const sd of [-1, 1]) { const kb = sd < 0 ? 'knL' : 'knR'; add('spike', kb, GR, [0.12, 0.26, 0.1], [0.16 * sd, 0.13, 0.3], { rx: PI / 2 - 0.6 }); add('ico', kb, GD, [0.07, 0.07, 0.07], [0.16 * sd, 0.24, 0.41]);
+      for (const y of [0.2, 0.3]) band(kb, y === 0.2 ? RD : WH, 0.25, y + 0.05, 0.16 * sd, 0.05, 0.26); } },
+  robot() { /* a box head with round glowing eyes, an antenna, ear bolts, a grille mouth, a chest panel, joint rings and rivets */
+    const CY = 0x3fdfff, DK = 0x3a4048, MT = 0x6a7684; human(K, { ...o, noPocket: true, noCollar: true, longSleeve: true, cuff: DK, hands: o.skin, shoes: 0x4a5560, belt: DK, buckle: CY }, { ...P, noHead: true });
+    add('box', 'head', o.skin, [0.64, 0.56, 0.58], [0, 2.18, 0]); add('box', 'head', DK, [0.52, 0.2, 0.04], [0, 2.23, 0.29], { flat: true });
+    for (const sd of [-1, 1]) { add('ico1', 'head', CY, [0.13, 0.13, 0.06], [0.13 * sd, 2.23, 0.31], { glow: true }); add('limb8', 'head', MT, [0.14, 0.07, 0.14], [0.34 * sd, 2.18, 0], { rz: PI / 2 }); add('ico', 'head', 0xff3a3a, [0.06, 0.06, 0.06], [0.38 * sd, 2.18, 0], { glow: true }); }
+    add('limb', 'head', MT, [0.04, 0.3, 0.04], [0, 2.6, 0]); add('ico1', 'head', 0xff3a3a, [0.1, 0.1, 0.1], [0, 2.78, 0], { glow: true });
+    add('box', 'head', DK, [0.3, 0.08, 0.03], [0, 2.02, 0.29], { flat: true }); for (let i = 0; i < 4; i++) add('box', 'head', CY, [0.035, 0.05, 0.02], [-0.09 + i * 0.06, 2.02, 0.305], { glow: 0.7, flat: true });
+    add('box', 'body', DK, [0.38, 0.28, 0.03], [0, 1.45, 0.21], { flat: true }); add('box', 'body', CY, [0.16, 0.16, 0.03], [-0.07, 1.45, 0.22], { glow: true, flat: true }); for (const [y, c] of [[1.52, 0x4aff6a], [1.38, 0xffd040]]) add('ico', 'body', c, [0.06, 0.06, 0.04], [0.11, y, 0.23], { glow: true });
+    for (const s of ['L', 'R']) { const x = s === 'L' ? -1 : 1; band('el' + s, DK, 0.18, 1.32, 0.43 * x, 0.06, 0.18); band('kn' + s, DK, 0.26, 0.49, 0.16 * x, 0.08, 0.27); add('ico1', 'arm' + s, MT, [0.28, 0.2, 0.28], [0.45 * x, 1.66, 0]); }
+    for (const [x, y] of [[-0.3, 1.66], [0.3, 1.66], [-0.28, 1.22], [0.28, 1.22]]) add('ico', 'body', SV, [0.05, 0.05, 0.04], [x, y, 0.21]); },
+  punk() { /* a pink mohawk, a studded leather jacket over a printed tee, chains, ripped knees, spiked cuffs, boots */
+    const PK = 0xff2a8a, LE = 0x22222a; human(K, { ...o, noPocket: true, noCollar: true, boots: BK, bootBand: SV, belt: BK, buckle: SV }, { ...P, hair: 'none' });
+    for (let i = 0; i < 6; i++) add('spike', 'head', PK, [0.09, 0.32 - abs(i - 2) * 0.03, 0.16], [0, 2.52 - abs(i - 2) * 0.02, 0.24 - i * 0.1], { rx: -0.25 + i * 0.12 });
+    add('dome', 'head', sh(o.skin, 0.85), [0.74, 0.5, 0.7], [0, 2.24, -0.03]);
+    sym('box', 'body', LE, [0.22, 0.6, 0.05], [-0.25, 1.41, 0.2], { taper: [0.9, 1] }); add('box', 'body', LE, [0.74, 0.6, 0.05], [0, 1.41, -0.2]); sym('tri', 'body', LE, [0.2, 0.24, 0.04], [-0.17, 1.66, 0.23], { rz: -0.4 });
+    for (const sd of [-1, 1]) { const s = sd < 0 ? 'L' : 'R'; add('limb', 'arm' + s, LE, [0.21, 0.3, 0.22], [0.43 * sd, 1.48, 0]); for (let i = 0; i < 3; i++) add('cone', 'arm' + s, SV, [0.06, 0.1, 0.06], [0.47 * sd + (i - 1) * 0.06 * sd, 1.72, 0], { rz: -0.4 * sd });
+      band('el' + s, BK, 0.17, 1.06, 0.43 * sd, 0.07); for (let i = 0; i < 3; i++) add('cone', 'el' + s, SV, [0.04, 0.06, 0.04], [0.43 * sd, 1.06, 0.09], { rx: PI / 2, ry: (i - 1) * 0.6 });
+      add('box', 'kn' + s, o.skin, [0.12, 0.08, 0.02], [0.16 * sd, 0.46, 0.125], { flat: true }); }
+    add('box', 'body', 0xe8d54a, [0.22, 0.18, 0.02], [0, 1.42, 0.205], { flat: true }); add('box', 'body', 0x1a1a1a, [0.1, 0.1, 0.02], [0, 1.42, 0.215], { rz: PI / 4, flat: true });
+    add('rib', 'body', SV, [0.3, 0.1, 0.3], [0.16, 0.98, 0.18], { rx: PI / 2, rz: PI * 0.55 }); },
+  goth() { /* a long black coat, a sweeping fringe, dark eyeliner and lips, a choker, a silver cross, platform boots */
+    const PU = 0x3a1a3a; human(K, { ...o, noPocket: true, longSleeve: true, cuff: PU, collar: PU, boots: BK, bootBand: 0x6a3a8a, belt: 0x2a1a2a, buckle: SV }, { ...P, hair: 'long', coat: 1, face: 'concern' });
+    add('box', 'head', o.hair ?? BK, [0.46, 0.24, 0.12], [-0.08, 2.27, F + 0.02], { rz: 0.35 }); sym('box', 'head', BK, [0.13, 0.13, 0.03], [-0.135, 2.17, F - 0.006], { flat: true });
+    add('box', 'head', 0x5a1a5a, [0.12, 0.04, 0.04], [0, 1.97, F + 0.005], { flat: true });
+    band('body', BK, 0.2, 1.73, 0, 0.05, 0.2); add('ico', 'body', SV, [0.05, 0.05, 0.04], [0, 1.69, 0.11]);
+    add('box', 'body', SV, [0.04, 0.18, 0.02], [0, 1.45, 0.215], { flat: true }); add('box', 'body', SV, [0.12, 0.04, 0.02], [0, 1.49, 0.215], { flat: true });
+    for (const sd of [-1, 1]) add('box', sd < 0 ? 'knL' : 'knR', BK, [0.28, 0.1, 0.46], [0.16 * sd, 0.02, 0.05]); },
+  frank() { /* green skin, a flat-top, a heavy brow, a stitched forehead, neck bolts, a jacket too small for him, big boots */
+    const DK = 0x1a1a22, GY = 0x8a8f96; human(K, { ...o, noPocket: true, boots: DK, bootBand: DK, collar: sh(o.shirt, 0.8) }, { ...P, hair: 'none', build: 1.12 });
+    add('box', 'head', o.hair ?? BK, [0.74, 0.22, 0.7], [0, 2.47, -0.02], { flat: true }); add('box', 'head', o.hair ?? BK, [0.74, 0.12, 0.06], [0, 2.38, 0.31], { flat: true, sculpt: (p) => { if (p.y < 0) p.y -= abs(sin(p.x * 30)) * 0.4; } });
+    add('box', 'head', sh(o.skin, 0.85), [0.6, 0.09, 0.1], [0, 2.26, F], { flat: true });
+    add('box', 'head', 0x2a3a20, [0.3, 0.025, 0.02], [0.08, 2.33, F + 0.02], { flat: true, rz: 0.1 }); for (let i = 0; i < 4; i++) add('box', 'head', 0x2a3a20, [0.02, 0.07, 0.02], [-0.03 + i * 0.075, 2.33 + i * 0.008, F + 0.025], { flat: true });
+    for (const sd of [-1, 1]) { add('limb8', 'body', GY, [0.08, 0.2, 0.08], [0.12 * sd, 1.76, 0], { rz: PI / 2 }); add('limb8', 'body', sh(GY, 1.2), [0.13, 0.05, 0.13], [0.23 * sd, 1.76, 0], { rz: PI / 2 }); }
+    for (const sd of [-1, 1]) add('box', sd < 0 ? 'knL' : 'knR', DK, [0.3, 0.12, 0.48], [0.16 * sd, 0.03, 0.06]); },
+  rainbow() { /* rainbow bands round the shirt, a rainbow arching over the head, star cheeks, bright sneakers */
+    const C = [0xff3a3a, 0xff8a1a, 0xffd24a, 0x3fdf4a, 0x3a7aff, 0x9a3fff]; human(K, { ...o, noPocket: true, noCollar: true, sleeve: 0xffd24a, shoes: 0xffffff, belt: 0x9a3fff, buckle: 0xffffff }, { ...P, hair: 'short' });
+    C.forEach((c, i) => { if (i) band('body', c, 0.74, 1.16 + i * 0.09, 0, 0.07, 0.43); add('rib', 'head', c, [1.16 - i * 0.09, 0.4, 1.16 - i * 0.09], [0, 2.3, -0.12 + i * 0.004], { rx: -PI / 2, glow: 0.25 }); });
+    for (const sd of [-1, 1]) { add('tri', 'head', 0xffd24a, [0.08, 0.08, 0.02], [0.22 * sd, 2.04, F - 0.02], { flat: true }); add('tri', 'head', 0xffd24a, [0.08, 0.08, 0.02], [0.22 * sd, 2.06, F - 0.02], { rz: PI, flat: true });
+      add('box', sd < 0 ? 'knL' : 'knR', C[sd < 0 ? 0 : 4], [0.23, 0.04, 0.34], [0.16 * sd, 0.14, 0.04], { flat: true }); } },
+  clown() { /* face paint and a red smile, a red nose, blue puffs of hair, a tiny hat, a ruffle collar, pom buttons, polka dots, huge shoes */
+    const RD = 0xff2a2a; human(K, { ...o, noPocket: true, noCollar: true, shoes: 0xe83030 }, { ...P, hair: 'none', face: 'surprise' });
+    add('box', 'head', WH, [0.42, 0.2, 0.04], [0, 2.0, F - 0.01], { flat: true }); add('box', 'head', RD, [0.28, 0.05, 0.04], [0, 1.97, F + 0.005], { flat: true }); sym('box', 'head', RD, [0.07, 0.045, 0.04], [-0.15, 2.0, F + 0.005], { rz: -0.7, flat: true });
+    for (const sd of [-1, 1]) { add('tri', 'head', 0x2a3ad0, [0.06, 0.08, 0.02], [0.135 * sd, 2.27, F + 0.01], { rz: PI, flat: true }); add('tri', 'head', 0x2a3ad0, [0.06, 0.08, 0.02], [0.135 * sd, 2.07, F + 0.01], { flat: true }); }
+    add('ico1', 'head', RD, [0.16, 0.16, 0.16], [0, 2.08, F + 0.08]);
+    for (const sd of [-1, 1]) { add('ico1', 'head', o.hair ?? 0x3a5fd6, [0.34, 0.32, 0.34], [0.36 * sd, 2.26, -0.05]); add('box', sd < 0 ? 'knL' : 'knR', 0xe83030, [0.28, 0.14, 0.58], [0.16 * sd, 0.08, 0.15]); }
+    add('limb8', 'head', 0x2a2a30, [0.3, 0.22, 0.3], [0.08, 2.58, 0], { rz: -0.2, taper: [1, 0.85] }); add('limb8', 'head', 0x2a2a30, [0.42, 0.03, 0.42], [0.06, 2.48, 0], { rz: -0.2 }); add('ico', 'head', 0xffd24a, [0.08, 0.1, 0.06], [0.2, 2.62, 0.05]);
+    for (let i = 0; i < 10; i++) { const a = i / 10 * 2 * PI; add('ico', 'body', i % 2 ? WH : 0xffd020, [0.17, 0.1, 0.17], [cos(a) * 0.24, 1.74, sin(a) * 0.21]); }
+    for (const [y, c] of [[1.5, 0xff3a5a], [1.32, 0x3a7aff], [1.16, 0x4ad04a]]) add('ico1', 'body', c, [0.11, 0.11, 0.08], [0, y, 0.22]);
+    for (const [x, y, c] of [[-0.22, 1.5, 0xff3a5a], [0.2, 1.3, 0xffd020], [-0.18, 1.22, 0x4ad04a], [0.24, 1.55, 0xff8a1a]]) add('disc', 'body', c, [0.09, 0.02, 0.09], [x, y, 0.21], { rx: PI / 2 }); },
+  vampire() { /* slicked hair with a widow's peak, fangs, a tall collar and a cape lined red, a bow tie and a medallion */
+    const RD = 0x8a1020; human(K, { ...o, noPocket: true, tie: null, collar: WH }, { ...P, hair: 'short' });
+    add('tri', 'head', o.hair ?? BK, [0.16, 0.14, 0.04], [0, 2.36, F + 0.02]); for (const x of [-0.06, 0.06]) add('spike', 'head', 0xffffff, [0.035, 0.08, 0.035], [x, 1.96, F + 0.01], { rx: PI });
+    cape(0x14080e, RD, 1.3); collarUp(0x14080e, RD);
+    for (const sd of [-1, 1]) add('tri', 'body', 0xc62828, [0.1, 0.09, 0.03], [0.05 * sd, 1.68, 0.21], { rz: PI / 2 * sd, flat: true }); add('ico', 'body', 0xa01818, [0.05, 0.05, 0.04], [0, 1.68, 0.22]);
+    add('box', 'body', 0x8a1020, [0.03, 0.22, 0.02], [-0.06, 1.52, 0.212], { rz: -0.25, flat: true }); add('box', 'body', 0x8a1020, [0.03, 0.22, 0.02], [0.06, 1.52, 0.212], { rz: 0.25, flat: true }); add('disc', 'body', GD, [0.12, 0.03, 0.12], [0, 1.41, 0.22], { rx: PI / 2 }); add('ico', 'body', 0xc62828, [0.05, 0.05, 0.03], [0, 1.41, 0.24], { glow: 0.5 }); },
+  mummy() { /* wrapped head to foot with dark gaps between the bands, eyes peeking out of a gap, a loose end trailing */
+    human(K, { ...o, noBelt: true, noCollar: true, noPocket: true, longSleeve: true, cuff: o.shirt, shoes: o.pants, hands: o.shirt }, { ...P, hair: 'none', face: 'concern' });
+    const gap = sh(o.shirt, 0.62);
+    for (let i = 0; i < 6; i++) add('limb8', 'body', gap, [0.74 - (i < 2 ? 0.1 : 0), 0.025, 0.43], [0, 0.98 + i * 0.13, 0], { rz: (i % 2 ? 0.12 : -0.1), flat: true });
+    for (const sd of [-1, 1]) for (const [b, y, w] of [[sd < 0 ? 'armL' : 'armR', 1.48, 0.2], [sd < 0 ? 'elL' : 'elR', 1.18, 0.17], [sd < 0 ? 'legL' : 'legR', 0.75, 0.3], [sd < 0 ? 'knL' : 'knR', 0.3, 0.25]]) add('limb8', b, gap, [w, 0.025, w], [(b.startsWith('leg') || b.startsWith('kn') ? 0.16 : 0.43) * sd, y, 0], { rz: 0.2 * sd, flat: true });
+    for (const [y, r] of [[2.32, 0.12], [2.42, -0.15], [2.02, -0.08], [1.93, 0.1]]) add('limb8', 'head', gap, [0.73, 0.025, 0.69], [0, y, 0], { rz: r, flat: true });
+    add('box', 'head', 0x2a2218, [0.5, 0.13, 0.02], [0, 2.17, F - 0.005], { flat: true });
+    add('box', 'elL', o.shirt, [0.07, 0.5, 0.02], [-0.47, 0.82, -0.06], { rz: 0.25 }); add('box', 'head', o.shirt, [0.07, 0.4, 0.02], [0.2, 2.0, -0.33], { rz: -0.2, rx: -0.3 }); },
+  werewolf() { /* a furry snout with a black nose and fangs, tall ears, fur tufts out of a torn shirt, claws, a bushy tail */
+    const FU = o.hair ?? 0x4a3018; human(K, { ...o, noCollar: true, noPocket: true, hands: FU }, { ...P, hair: 'spiky', face: 'determined' });
+    add('box', 'head', sh(o.skin, 0.92), [0.3, 0.2, 0.26], [0, 2.02, 0.4], { taper: [0.85, 1] }); add('ico', 'head', 0x141414, [0.1, 0.08, 0.08], [0, 2.1, 0.54]); for (const x of [-0.07, 0.07]) add('spike', 'head', WH, [0.035, 0.07, 0.035], [x, 1.9, 0.5], { rx: PI });
+    for (const sd of [-1, 1]) { add('spike', 'head', FU, [0.17, 0.32, 0.11], [0.25 * sd, 2.52, -0.03], { rz: -0.3 * sd }); add('spike', 'head', mix(FU, 0xffaaaa, 0.3), [0.08, 0.18, 0.05], [0.25 * sd, 2.5, 0.02], { rz: -0.3 * sd });
+      for (let i = 0; i < 3; i++) add('spike', sd < 0 ? 'armL' : 'armR', FU, [0.1, 0.18, 0.1], [0.5 * sd, 1.74 - i * 0.07, -0.08 + i * 0.08], { rz: -1.2 * sd });
+      add('spike', 'head', FU, [0.12, 0.2, 0.1], [0.34 * sd, 1.98, 0.1], { rz: -2 * sd }); add('spike', sd < 0 ? 'knL' : 'knR', FU, [0.1, 0.16, 0.1], [0.2 * sd, 0.3, -0.06], { rz: -1.5 * sd });
+      for (let i = 0; i < 3; i++) add('spike', sd < 0 ? 'elL' : 'elR', 0xf0e8d0, [0.035, 0.08, 0.035], [0.43 * sd - 0.05 + i * 0.05, 0.9, 0.04], { rx: PI }); }
+    for (let i = 0; i < 5; i++) add('spike', 'body', o.shirt, [0.13, 0.1 + R() * 0.06, 0.08], [-0.26 + i * 0.13, 1.12, 0.17 - (i % 2) * 0.34], { rx: PI });
+    add('spike', 'body', FU, [0.22, 0.2, 0.06], [0, 1.62, 0.2], { rx: PI }); for (let i = 0; i < 3; i++) add('ico1', 'body', i === 2 ? mix(FU, 0xffffff, 0.4) : FU, [0.22 - i * 0.03, 0.22 - i * 0.03, 0.26], [0, 0.98 - i * 0.12, -0.32 - i * 0.18]); },
+  astronaut() { /* a round helmet with a gold visor, a life-support pack, a chest panel with lights, flag patches, joint rings, chunky boots */
+    const GY = 0x9aa0aa; human(K, { ...o, noPocket: true, noCollar: true, longSleeve: true, cuff: GY, hands: 0xe8e8ec, boots: 0xe8e8ec, bootBand: GY, shoes: 0x6a6e76, belt: GY, buckle: 0x3a7aff }, { ...P, noHead: true, build: 1.08 });
+    band('body', GY, 0.42, 1.75, 0, 0.1); add('head', 'head', WH, [0.9, 0.88, 0.86], [0, 2.17, 0]); add('head', 'head', 0xd8a840, [0.66, 0.5, 0.36], [0, 2.17, 0.27]);
+    add('box', 'head', 0xfff4c8, [0.05, 0.2, 0.02], [-0.16, 2.24, 0.46], { rz: -0.5, glow: 0.8, flat: true }); add('limb8', 'head', GY, [0.1, 0.1, 0.1], [0.42, 2.2, 0.1], { rz: PI / 2 }); add('limb', 'head', GY, [0.025, 0.24, 0.025], [-0.32, 2.58, -0.1]);
+    add('box', 'body', 0xe0e0e4, [0.62, 0.72, 0.28], [0, 1.4, -0.36]); for (let i = 0; i < 3; i++) add('box', 'body', GY, [0.4, 0.03, 0.02], [0, 1.25 + i * 0.08, -0.505], { flat: true });
+    add('box', 'body', 0x5a6068, [0.32, 0.2, 0.08], [0, 1.42, 0.24]); for (const [x, c] of [[-0.09, 0xff3a3a], [0, 0x4aff6a], [0.09, 0x3a9aff]]) add('ico', 'body', c, [0.05, 0.05, 0.04], [x, 1.45, 0.29], { glow: true });
+    add('box', 'armL', 0x3a5ad6, [0.02, 0.1, 0.14], [-0.53, 1.52, 0], { flat: true }); add('box', 'armL', 0xc62828, [0.022, 0.03, 0.14], [-0.53, 1.5, 0], { flat: true });
+    for (const s of ['L', 'R']) { const x = s === 'L' ? -1 : 1; band('el' + s, GY, 0.18, 1.32, 0.43 * x, 0.05); band('kn' + s, GY, 0.27, 0.49, 0.16 * x, 0.06, 0.28); }
+    add('limb', 'body', GY, [0.04, 0.4, 0.04], [0.2, 1.7, 0.14], { rx: 0.9 }); },
+  knight() { /* a great helm with a visor slit and a red plume, shoulder plates, a tabard with a gold cross, a shield and a sword */
+    const ST = 0x9aa4b0, BL = 0x2a4ac0; human(K, { ...o, noPocket: true, noCollar: true, longSleeve: true, cuff: ST, hands: 0x6a7480, boots: 0x6a7480, bootBand: ST, shoes: 0x6a7480, belt: 0x3a2a1a, buckle: GD }, { ...P, noHead: true });
+    add('limb8', 'head', ST, [0.74, 0.72, 0.72], [0, 2.17, 0]); add('dome', 'head', ST, [0.74, 0.3, 0.72], [0, 2.52, 0]); add('box', 'head', BK, [0.52, 0.05, 0.04], [0, 2.22, 0.35], { flat: true }); add('box', 'head', sh(ST, 1.15), [0.06, 0.5, 0.06], [0, 2.17, 0.36]);
+    for (let i = 0; i < 3; i++) add('box', 'head', BK, [0.025, 0.06, 0.04], [0.1 + i * 0.06, 2.06, 0.35], { flat: true });
+    for (let i = 0; i < 5; i++) add('spike', 'head', 0xc62828, [0.14, 0.34, 0.14], [0, 2.7 - i * 0.03, 0.04 - i * 0.1], { rx: -0.35 - i * 0.22 });
+    for (const sd of [-1, 1]) { const s = sd < 0 ? 'L' : 'R'; add('ico1', 'arm' + s, ST, [0.34, 0.22, 0.36], [0.47 * sd, 1.7, 0]); add('ico1', 'kn' + s, ST, [0.2, 0.16, 0.12], [0.16 * sd, 0.5, 0.1]); }
+    add('box', 'body', BL, [0.46, 0.8, 0.03], [0, 1.28, 0.215], { flat: true, taper: [1.1, 1] }); add('box', 'body', BL, [0.5, 0.8, 0.03], [0, 1.28, -0.215], { flat: true });
+    add('box', 'body', GD, [0.07, 0.46, 0.02], [0, 1.38, 0.23], { flat: true }); add('box', 'body', GD, [0.3, 0.07, 0.02], [0, 1.45, 0.23], { flat: true });
+    add('box', 'elL', BL, [0.06, 0.52, 0.42], [-0.56, 1.06, 0.06], { taper: [0.6, 1] }); add('box', 'elL', GD, [0.07, 0.4, 0.08], [-0.565, 1.08, 0.06], { taper: [0.6, 1] });
+    add('box', 'elR', 0xd6d6e0, [0.05, 0.72, 0.1], [0.43, 0.6, 0.06]); add('box', 'elR', GD, [0.05, 0.05, 0.3], [0.43, 0.96, 0.06]); add('ico', 'elR', GD, [0.07, 0.07, 0.07], [0.43, 1.1, 0.06]); },
+  cowboy() { /* a tall hat, a neckerchief, a leather vest, fringed chaps, a lasso on the hip, spurs */
+    const HT = 0x5a3a22, LE = 0x4a2a1a; human(K, { ...o, noPocket: true, boots: 0x6a4426, bootBand: 0x8a6a3a, belt: 0x3a2a1a, buckle: GD }, { ...P, hair: 'short', stache: R() < 0.4 });
+    brim(HT, 1.22, 2.4, 11); add('box', 'head', HT, [0.6, 0.38, 0.58], [0, 2.6, -0.02], { taper: [1, 0.82], sculpt: (p) => { if (p.y > 0.3) p.y -= abs(p.x) < 0.25 ? 0.16 : 0; if (p.y > 0.3 && p.z > 0.3) p.y -= 0.08; } }); band('head', 0xc9a35a, 0.62, 2.46, 0, 0.05, 0.6, -0.02);
+    add('tri', 'body', 0xc62828, [0.4, 0.3, 0.05], [0, 1.58, 0.2]); sym('box', 'body', LE, [0.2, 0.54, 0.03], [-0.25, 1.42, 0.205], { flat: true });
+    for (const sd of [-1, 1]) { const s = sd < 0 ? 'L' : 'R'; add('limb', 'leg' + s, LE, [0.32, 0.46, 0.33], [0.16 * sd, 0.72, 0], { taper: [0.86, 1] }); add('limb', 'kn' + s, LE, [0.26, 0.24, 0.27], [0.16 * sd, 0.36, 0]);
+      for (let i = 0; i < 5; i++) add('box', 'leg' + s, sh(LE, 1.2), [0.02, 0.06, 0.03], [0.32 * sd, 0.92 - i * 0.09, 0.02], { flat: true });
+      add('ico', 'kn' + s, SV, [0.09, 0.09, 0.02], [0.16 * sd, 0.1, -0.23], { flat: true }); }
+    for (const r of [0.06, 0.1]) add('limb8', 'body', 0xc9a35a, [0.26 + r, 0.04, 0.26 + r], [-0.37, 0.98, 0.05], { rz: PI / 2 }); },
+  chef() { /* a tall puffed toque, a double-breasted jacket, a red neckerchief, an apron, a frying pan */
+    human(K, { ...o, noPocket: true, collar: WH, longSleeve: true, cuff: WH, tie: null }, { ...P, hair: 'short', stache: R() < 0.5 });
+    band('head', WH, 0.76, 2.5, 0, 0.24, 0.74); for (const [x, z] of [[-0.18, 0.05], [0.18, 0.05], [0, -0.16], [0, 0.18], [0, 0]]) add('ico1', 'head', WH, [0.34, 0.3, 0.34], [x, 2.74 + (x === 0 && z === 0 ? 0.08 : 0), z]);
+    add('tri', 'body', 0xc62828, [0.26, 0.18, 0.05], [0, 1.62, 0.21]); for (const x of [-0.1, 0.1]) for (const y of [1.24, 1.38, 1.52]) add('ico', 'body', 0x2a2a2a, [0.05, 0.05, 0.03], [x, y, 0.215]);
+    add('box', 'body', WH, [0.5, 0.62, 0.03], [0, 0.88, 0.2], { taper: [1.1, 1], flat: true }); add('box', 'body', 0xe0e0e0, [0.6, 0.06, 0.035], [0, 1.12, 0.205], { flat: true });
+    add('limb', 'elR', 0x3a3a3a, [0.05, 0.32, 0.05], [0.43, 1.0, 0.2], { rx: PI / 2 }); add('disc', 'elR', 0x2a2a2e, [0.36, 0.05, 0.36], [0.43, 1.0, 0.52]); add('disc', 'elR', 0x4a4a50, [0.3, 0.052, 0.3], [0.43, 1.002, 0.52]); add('ico1', 'elR', 0xfff0b0, [0.12, 0.04, 0.12], [0.43, 1.035, 0.52]); },
+  doctor() { /* scrubs under a long white coat, a head mirror, a stethoscope round the neck, a pen and a clipboard */
+    human(K, { ...o, noPocket: true, noCollar: true }, { ...P, hair: R() < 0.5 ? 'bun' : 'short' });
+    sym('box', 'body', WH, [0.22, 0.62, 0.04], [-0.26, 1.4, 0.205], { taper: [0.95, 1] }); add('box', 'body', WH, [0.76, 0.62, 0.04], [0, 1.4, -0.21]); sym('box', 'body', WH, [0.34, 0.56, 0.46], [-0.19, 0.86, 0], { taper: [1.1, 1] });
+    sym('tri', 'body', WH, [0.16, 0.22, 0.04], [-0.16, 1.62, 0.23], { rz: -0.35 });
+    for (const sd of [-1, 1]) add('limb', sd < 0 ? 'armL' : 'armR', WH, [0.21, 0.32, 0.22], [0.43 * sd, 1.48, 0]);
+    add('rib', 'body', 0x2a2a30, [0.34, 0.3, 0.34], [0, 1.66, 0.2], { rx: PI / 2 }); add('disc', 'body', SV, [0.1, 0.03, 0.1], [0.02, 1.48, 0.23], { rx: PI / 2 });
+    add('box', 'body', 0x3a7aff, [0.025, 0.12, 0.02], [-0.25, 1.56, 0.23], { flat: true }); add('box', 'body', 0xd6d6e0, [0.12, 0.05, 0.02], [0.25, 1.56, 0.23], { flat: true });
+    band('head', 0x2a2a30, 0.76, 2.34, 0, 0.04, 0.72); add('disc', 'head', SV, [0.16, 0.03, 0.16], [0.1, 2.4, 0.37], { rx: PI / 2 - 0.3 }); add('ico', 'head', 0xffffff, [0.05, 0.05, 0.02], [0.1, 2.4, 0.39], { glow: true });
+    add('box', 'elL', 0x8a6a3a, [0.05, 0.34, 0.26], [-0.47, 1.0, 0.1]); add('box', 'elL', WH, [0.052, 0.28, 0.2], [-0.475, 0.98, 0.1]); },
+  firefighter() { firefighter(K, v); },
+  football() { /* a striped helmet with a face guard, eye black, huge shoulder pads, a number, a ball under one arm */
+    const NV = o.shirt, ST = 0xd6d6e0; human(K, { ...o, noPocket: true, noCollar: true, shoes: BK, belt: NV, buckle: NV }, { ...P, hair: 'none', build: 1.08 });
+    add('head', 'head', NV, [0.8, 0.74, 0.78], [0, 2.22, -0.02], { sculpt: (p) => { if (p.z > 0.2 && p.y < 0.05) p.z -= 0.16; } }); add('box', 'head', WH, [0.08, 0.04, 0.7], [0, 2.58, -0.04], { flat: true });
+    for (const y of [2.0, 2.08]) add('box', 'head', ST, [0.5, 0.03, 0.03], [0, y, 0.42], { flat: true }); add('box', 'head', ST, [0.03, 0.18, 0.03], [0, 2.04, 0.42], { flat: true }); sym('box', 'head', ST, [0.03, 0.03, 0.16], [-0.25, 2.04, 0.34], { flat: true });
+    sym('box', 'head', BK, [0.1, 0.035, 0.02], [-0.135, 2.11, F + 0.005], { flat: true }); sym('limb8', 'head', NV, [0.1, 0.06, 0.1], [-0.38, 2.14, 0], { rz: PI / 2 });
+    add('box', 'body', NV, [0.96, 0.22, 0.52], [0, 1.66, 0], { taper: [1, 0.8] }); sym('ico1', 'body', NV, [0.32, 0.24, 0.5], [-0.42, 1.68, 0]); sym('box', 'body', WH, [0.04, 0.2, 0.3], [-0.58, 1.66, 0], { flat: true });
+    add('box', 'body', WH, [0.06, 0.26, 0.02], [0.03, 1.38, 0.215], { flat: true }); add('box', 'body', WH, [0.16, 0.05, 0.02], [-0.02, 1.49, 0.215], { flat: true });
+    for (const sd of [-1, 1]) add('box', sd < 0 ? 'legL' : 'legR', NV, [0.03, 0.44, 0.02], [0.3 * sd, 0.72, 0], { flat: true });
+    add('ico1', 'elL', 0x7a4a2a, [0.2, 0.2, 0.34], [-0.48, 1.05, 0.08]); add('box', 'elL', WH, [0.03, 0.02, 0.14], [-0.48, 1.15, 0.08], { flat: true }); },
+  superhero() { /* a red cape, a mask, a gold star on the chest, red trunks, boots and gloves, a slick curl */
+    const RD = 0xc62828; human(K, { ...o, noPocket: true, noCollar: true, longSleeve: true, cuff: RD, hands: RD, boots: RD, bootBand: GD, shoes: RD, belt: GD, buckle: RD }, { ...P, hair: 'short', build: 1.12 });
+    cape(RD, sh(RD, 0.75), 1.45, 1.5); add('box', 'body', RD, [0.62, 0.1, 0.12], [0, 1.74, -0.12]);
+    add('box', 'body', RD, [0.58, 0.24, 0.39], [0, 0.98, 0], { flat: true }); add('box', 'head', RD, [0.62, 0.14, 0.03], [0, 2.17, F - 0.004], { flat: true, sculpt: (p) => { if (abs(p.x) > 0.4) p.y *= 1.4; } });
+    add('ico1', 'body', GD, [0.34, 0.3, 0.04], [0, 1.45, 0.21]); for (const r of [0, PI]) add('tri', 'body', RD, [0.16, 0.16, 0.02], [0, 1.45, 0.235], { rz: r, flat: true });
+    add('ico1', 'head', o.hair ?? BK, [0.1, 0.12, 0.06], [0.05, 2.38, F + 0.03], { rz: 0.5 }); },
+  santa() { /* a floppy hat with a fur band and bobble, a big white beard, rosy cheeks, fur trims, a belt, a sack of presents */
+    const RD = 0xc62828; human(K, { ...o, noPocket: true, noCollar: true, longSleeve: true, cuff: WH, hands: 0x2a2a2a, boots: BK, bootBand: WH, belt: BK, buckle: GD }, { ...P, hair: 'short', beard: true, stache: true, blush: true, coat: 1, build: 1.12 });
+    add('cone', 'head', RD, [0.66, 0.85, 0.66], [0, 2.8, -0.02], { sculpt: (p) => { const k = p.y + 0.5; p.x += k * k * 0.5; p.y -= k * k * 0.3; } }); add('ico1', 'head', WH, [0.2, 0.2, 0.2], [0.33, 2.96, -0.02]); band('head', WH, 0.8, 2.4, 0, 0.14, 0.76);
+    add('box', 'head', WH, [0.56, 0.4, 0.26], [0, 1.88, 0.16], { taper: [0.4, 1] }); add('box', 'head', WH, [0.3, 0.08, 0.06], [0, 2.02, F + 0.04], { taper: [1, 0.8] });
+    add('ico1', 'body', RD, [0.7, 0.5, 0.42], [0, 1.28, 0.1]); add('box', 'body', WH, [0.12, 0.6, 0.03], [0, 1.4, 0.3], { flat: true }); add('box', 'body', BK, [0.7, 0.09, 0.46], [0, 1.12, 0.08], { flat: true }); add('box', 'body', GD, [0.14, 0.11, 0.02], [0, 1.12, 0.31], { flat: true });
+    band('body', WH, 0.86, 0.72, 0, 0.08, 0.54);
+    add('ico1', 'body', 0x8a6a4a, [0.5, 0.62, 0.42], [0.1, 1.62, -0.42]); add('box', 'body', 0x3a7aff, [0.18, 0.18, 0.18], [0.0, 1.98, -0.4], { rz: 0.3 }); add('box', 'body', 0x1e8a4a, [0.16, 0.16, 0.16], [0.2, 1.96, -0.44], { rz: -0.2 }); },
+  snowman() { /* snowball belly and head, coal eyes and smile, a carrot nose, a top hat, a red scarf, twig fingers */
+    human(K, { ...o, noPocket: true, noCollar: true, noBelt: true, shoes: 0xe8eef8, hands: 0x6a4a2a }, { ...P, noHead: true });
+    add('ico1', 'body', o.shirt, [0.95, 0.85, 0.78], [0, 1.22, 0.04]); add('head', 'head', o.skin, [0.78, 0.76, 0.74], [0, 2.15, 0]);
+    sym('ico', 'head', BK, [0.09, 0.1, 0.05], [-0.13, 2.22, 0.35]); add('cone', 'head', 0xff8a1a, [0.1, 0.34, 0.1], [0, 2.12, 0.5], { rx: PI / 2 });
+    for (let i = 0; i < 5; i++) { const a = -0.9 + i * 0.45; add('ico', 'head', BK, [0.05, 0.05, 0.04], [sin(a) * 0.17, 2.0 - cos(a) * 0.05 + 0.04, 0.35]); }
+    for (const y of [1.2, 1.38, 1.56]) add('ico', 'body', BK, [0.08, 0.08, 0.05], [0, y, 0.43]);
+    brim(BK, 0.78, 2.46); add('limb8', 'head', BK, [0.5, 0.42, 0.5], [0, 2.68, -0.02]); band('head', 0xc62828, 0.52, 2.53, 0, 0.07, 0.52, -0.02);
+    band('body', 0xc62828, 0.42, 1.76, 0, 0.12, 0.4); add('box', 'body', 0xc62828, [0.13, 0.46, 0.05], [0.16, 1.52, 0.3], { rz: 0.15 }); for (const x of [0.12, 0.2]) add('box', 'body', 0xffffff, [0.03, 0.08, 0.055], [x, 1.34, 0.31], { flat: true });
+    for (const sd of [-1, 1]) for (let i = 0; i < 3; i++) add('limb', sd < 0 ? 'elL' : 'elR', 0x6a4a2a, [0.03, 0.14, 0.03], [0.43 * sd + (i - 1) * 0.05, 0.86, 0.02], { rz: (i - 1) * 0.5 }); },
+  pumpkin() { /* a lobed pumpkin head with a happy carved face glowing from inside, a stem and leaf, overalls, straw at the cuffs */
+    human(K, { ...o, noPocket: true, hair: null, longSleeve: true, cuff: sh(o.shirt, 0.8) }, { ...P, hair: 'none', noHead: true });
+    const OR = o.skin, lob = (p) => abs(sin(4 * atan2(p.z, p.x)));
+    add('gourd', 'head', OR, [0.92, 0.74, 0.88], [0, 2.14, 0], { sculpt: (p) => { const k = 0.88 + 0.12 * sqrt(lob(p)); p.x *= k; p.z *= k; if (p.y > 0.35) p.y -= 0.05; }, tint: (p) => 0.68 + 0.32 * lob(p) });
+    add('limb', 'head', 0x5a6a24, [0.09, 0.2, 0.09], [0.03, 2.56, 0], { taper: [1, 0.55], rz: -0.35 }); add('box', 'head', 0x4a8a2a, [0.22, 0.025, 0.12], [0.15, 2.52, 0.03], { ry: 0.6, rz: 0.2 });
+    const G = 0xffc040, DK = 0x2a1406, Fp = 0.42;
+    for (const sd of [-1, 1]) { add('tri', 'head', DK, [0.18, 0.18, 0.04], [0.16 * sd, 2.22, Fp - 0.005], { rz: PI }); add('tri', 'head', G, [0.13, 0.13, 0.04], [0.16 * sd, 2.215, Fp + 0.005], { rz: PI, glow: true }); }
+    add('tri', 'head', G, [0.08, 0.07, 0.04], [0, 2.09, Fp + 0.02], { rz: PI, glow: true });
+    add('box', 'head', DK, [0.46, 0.1, 0.04], [0, 1.97, Fp - 0.03], { flat: true, sculpt: (p) => { p.y += p.x * p.x * 2.2; } }); add('box', 'head', G, [0.41, 0.07, 0.04], [0, 1.97, Fp - 0.02], { glow: true, flat: true, sculpt: (p) => { p.y += p.x * p.x * 2.2; } });
+    add('box', 'body', o.pants, [0.42, 0.32, 0.03], [0, 1.42, 0.205], { flat: true }); sym('box', 'body', o.pants, [0.07, 0.36, 0.03], [-0.17, 1.6, 0.205], { flat: true, rz: -0.12 }); sym('box', 'body', GD, [0.06, 0.06, 0.03], [-0.17, 1.55, 0.22], { flat: true });
+    add('box', 'body', 0xc89a3a, [0.12, 0.12, 0.02], [0.12, 1.36, 0.225], { flat: true, rz: 0.2 });
+    for (const sd of [-1, 1]) for (let i = 0; i < 3; i++) { add('spike', sd < 0 ? 'elL' : 'elR', 0xe8c050, [0.05, 0.12, 0.05], [0.43 * sd - 0.05 + i * 0.05, 1.04, 0.02], { rx: PI }); add('spike', sd < 0 ? 'knL' : 'knR', 0xe8c050, [0.05, 0.12, 0.05], [0.16 * sd - 0.07 + i * 0.07, 0.2, 0.1], { rx: PI }); } },
+  alien() { /* a big teardrop head, huge black eyes with a shine, antennae with glowing tips, a silver suit with a glowing belt, a ray gun */
+    const CY = 0x3fdfff; human(K, { ...o, noPocket: true, noCollar: true, longSleeve: true, cuff: CY, belt: 0x5a6068, buckle: CY, shoes: 0x5a6068 }, { ...P, noHead: true, build: 0.92 });
+    add('head', 'head', o.skin, [0.86, 0.92, 0.8], [0, 2.26, 0], { sculpt: (p) => { if (p.y < 0.1) { const k = 1 - (0.1 - p.y) * 1.1; p.x *= k; p.z *= 0.6 + 0.4 * k; } } });
+    for (const sd of [-1, 1]) { add('ico1', 'head', BK, [0.24, 0.32, 0.1], [0.16 * sd, 2.2, 0.32], { rz: 0.45 * sd }); add('ico', 'head', WH, [0.06, 0.06, 0.03], [0.16 * sd + 0.04, 2.27, 0.37], { glow: true });
+      add('limb', 'head', o.skin, [0.03, 0.3, 0.03], [0.14 * sd, 2.82, -0.04], { rz: -0.35 * sd }); add('ico1', 'head', CY, [0.1, 0.1, 0.1], [0.2 * sd, 2.98, -0.04], { glow: true }); }
+    add('box', 'head', sh(o.skin, 0.6), [0.08, 0.02, 0.02], [0, 1.98, 0.25], { flat: true });
+    band('body', CY, 0.34, 1.75, 0, 0.05, 0.34, 0, { glow: true }); add('tri', 'body', CY, [0.2, 0.2, 0.02], [0, 1.45, 0.215], { rz: PI, glow: 0.6, flat: true });
+    add('box', 'elR', 0x5a6068, [0.08, 0.14, 0.3], [0.43, 1.0, 0.18]); add('limb8', 'elR', 0x5a6068, [0.06, 0.16, 0.06], [0.43, 1.03, 0.38], { rx: PI / 2 }); add('ico', 'elR', 0x7dff3a, [0.08, 0.08, 0.08], [0.43, 1.03, 0.47], { glow: true }); },
+  ghost() { /* a sheet over everything: a round top, big dark eyes and an O mouth, rosy cheeks, a wavy hem, faintly glowing */
+    K.ghost(0.3); human(K, { ...o, noPocket: true, noCollar: true, noBelt: true, shoes: o.pants, hands: o.shirt }, { ...P, noHead: true });
+    add('head', 'head', o.skin, [0.86, 0.86, 0.8], [0, 2.14, 0]); add('box', 'body', o.shirt, [0.84, 1.1, 0.56], [0, 1.34, 0], { taper: [1.3, 0.92] });
+    for (let i = 0; i < 12; i++) { const a = i / 12 * 2 * PI; add('spike', 'body', o.shirt, [0.2, 0.22 + (i % 2) * 0.08, 0.12], [cos(a) * 0.5, 0.72 - (i % 2) * 0.04, sin(a) * 0.34], { rx: PI, ry: -a }); }
+    K.ghost(0); for (const sd of [-1, 1]) { add('ico1', 'head', BK, [0.15, 0.22, 0.08], [0.14 * sd, 2.2, 0.36]); add('ico', 'head', WH, [0.04, 0.04, 0.02], [0.14 * sd + 0.03, 2.25, 0.4], { glow: true }); add('box', 'head', 0xffa0b0, [0.1, 0.05, 0.02], [0.24 * sd, 2.05, 0.35], { flat: true }); }
+    add('ico1', 'head', 0x2a1a2a, [0.12, 0.14, 0.06], [0, 2.0, 0.37]); },
+  hunter() { /* a camo jacket with patches, a boonie hat, goggles on the brim, a bandolier of shells, knee pads, a backpack, a shotgun */
+    const CA = [0x2a3a1a, 0x6a5a3a, 0x3a4a28]; human(K, { ...o, noPocket: true, boots: 0x3a2a1a, bootBand: 0x5a4a2a, belt: 0x3a2a1a, buckle: 0x8a8f96 }, { ...P, hair: 'short', stache: R() < 0.4, pack: 0x4a4a2a });
+    for (const [x, y, z, i] of [[-0.2, 1.22, 0.21, 0], [0.22, 1.42, 0.21, 1], [-0.1, 1.55, 0.21, 2], [0.18, 1.18, 0.21, 0], [-0.25, 1.4, -0.21, 1], [0.15, 1.3, -0.21, 2]]) add('box', 'body', CA[i], [0.16, 0.12, 0.02], [x, y, z], { rz: x * 2, flat: true });
+    add('dome', 'head', 0x4a5a32, [0.78, 0.5, 0.76], [0, 2.32, -0.02]); brim(0x4a5a32, 0.98, 2.36, -3); band('head', 0x3a2a1a, 0.66, 2.4, 0, 0.05, 0.64, -0.02);
+    add('box', 'head', 0x2a2a2a, [0.5, 0.1, 0.06], [0, 2.48, 0.25], { rx: -0.3 }); sym('limb8', 'head', 0x6ac0e0, [0.12, 0.04, 0.12], [-0.11, 2.48, 0.29], { rx: PI / 2 - 0.3, glow: 0.4 });
+    add('box', 'body', 0x3a2a1a, [0.1, 0.92, 0.04], [0, 1.38, 0.22], { rz: 0.62, flat: true }); for (let i = 0; i < 5; i++) add('limb8', 'body', 0xc62828, [0.05, 0.1, 0.05], [-0.18 + i * 0.09, 1.21 + i * 0.105, 0.245], { rz: 0.62 });
+    for (const sd of [-1, 1]) add('box', sd < 0 ? 'knL' : 'knR', 0x2a2a2a, [0.2, 0.16, 0.06], [0.16 * sd, 0.46, 0.13]);
+    add('box', 'elR', 0x2a2a2e, [0.06, 0.07, 0.8], [0.43, 1.02, 0.3]); add('box', 'elR', 0x6a4426, [0.08, 0.14, 0.3], [0.43, 0.97, -0.08]); },
+  disco() { /* a huge afro, purple shades, a wide white collar, a gold medallion, flared trousers, platform shoes, sparkle */
+    human(K, { ...o, noPocket: true, collar: WH, belt: WH, buckle: GD }, { ...P, hair: 'none' });
+    add('ico1', 'head', o.hair ?? BK, [1.0, 0.86, 0.9], [0, 2.42, -0.1]); add('box', 'head', 0x6a2a9a, [0.56, 0.12, 0.05], [0, 2.18, F + 0.03], { flat: true, glow: 0.3 }); add('box', 'head', 0x2a1a3a, [0.06, 0.05, 0.05], [0, 2.18, F + 0.04], { flat: true });
+    sym('tri', 'body', WH, [0.24, 0.3, 0.04], [-0.14, 1.62, 0.22], { rz: 0.3 }); add('box', 'body', o.skin, [0.16, 0.24, 0.02], [0, 1.55, 0.205], { taper: [0.3, 1], flat: true });
+    add('box', 'body', GD, [0.025, 0.2, 0.02], [-0.06, 1.56, 0.215], { rz: -0.3, flat: true }); add('box', 'body', GD, [0.025, 0.2, 0.02], [0.06, 1.56, 0.215], { rz: 0.3, flat: true }); add('disc', 'body', GD, [0.13, 0.03, 0.13], [0, 1.44, 0.23], { rx: PI / 2, glow: 0.3 });
+    for (const sd of [-1, 1]) { const kb = sd < 0 ? 'knL' : 'knR'; add('cone', kb, o.pants, [0.44, 0.34, 0.44], [0.16 * sd, 0.24, 0], { rx: PI }); add('box', kb, 0x6a2a9a, [0.25, 0.12, 0.4], [0.16 * sd, 0.04, 0.06]); }
+    const RS = rng(77); for (let i = 0; i < 10; i++) add('ico', 'body', WH, [0.035, 0.035, 0.035], [(RS() - 0.5) * 0.6, 1.1 + RS() * 0.55, 0.22], { glow: 0.9 }); },
+  mariachi() { /* a huge embroidered sombrero, a bow tie, a short jacket edged in gold, buttons down the trousers, a guitar on the back */
+    const BR = 0x2a1a1a; human(K, { ...o, noPocket: true, tie: null, collar: WH, belt: BR, buckle: GD }, { ...P, hair: 'bald', stache: true });
+    brim(BR, 1.7, 2.4, 3); add('disc', 'head', GD, [1.76, 0.03, 1.76], [0, 2.375, -0.02], { sculpt: (p) => { p.y += p.x * p.x * 5; } }); add('limb8', 'head', BR, [0.6, 0.4, 0.6], [0, 2.62, -0.02], { taper: [1, 0.72] }); add('dome', 'head', BR, [0.44, 0.24, 0.44], [0, 2.8, -0.02]); for (let i = 0; i < 8; i++) { const a = i / 8 * 2 * PI; add('ico', 'head', GD, [0.06, 0.04, 0.06], [cos(a) * 0.68, 2.44, sin(a) * 0.68 - 0.02]); } band('head', GD, 0.6, 2.5, 0, 0.06, 0.6, -0.02);
+    for (const sd of [-1, 1]) add('tri', 'body', 0xc62828, [0.14, 0.12, 0.04], [0.07 * sd, 1.68, 0.21], { rz: PI / 2 * sd, flat: true }); add('ico', 'body', 0xa01818, [0.06, 0.06, 0.04], [0, 1.68, 0.22]);
+    sym('box', 'body', GD, [0.03, 0.5, 0.02], [-0.15, 1.45, 0.215], { flat: true }); band('body', GD, 0.74, 1.2, 0, 0.03, 0.43);
+    for (const sd of [-1, 1]) { const s = sd < 0 ? 'L' : 'R'; for (let i = 0; i < 4; i++) add('ico', 'leg' + s, GD, [0.045, 0.045, 0.045], [0.3 * sd, 0.9 - i * 0.12, 0]); for (let i = 0; i < 2; i++) add('ico', 'kn' + s, GD, [0.045, 0.045, 0.045], [0.27 * sd, 0.4 - i * 0.12, 0]); band('el' + s, GD, 0.17, 1.1, 0.43 * sd, 0.03); }
+    add('ico1', 'body', 0xc8803a, [0.42, 0.46, 0.14], [0.06, 1.24, -0.3], { rz: 0.5 }); add('ico1', 'body', 0xc8803a, [0.32, 0.34, 0.14], [-0.08, 1.46, -0.3], { rz: 0.5 }); add('disc', 'body', 0x2a1a10, [0.12, 0.03, 0.12], [-0.02, 1.36, -0.37], { rx: PI / 2 });
+    add('box', 'body', 0x3a2a1a, [0.07, 0.6, 0.04], [-0.3, 1.78, -0.3], { rz: 0.5 }); },
+  viking() { /* a round helmet with curving horns and a nose guard, a braided beard, a fur cape, a round shield on the back, an axe */
+    const ST = 0x8a94a0, HO = 0xe8dcc0, FU = 0x6a4a2a; human(K, { ...o, noPocket: true, noCollar: true, boots: 0x5a3a24, bootBand: FU, belt: 0x3a2a1a, buckle: GD }, { ...P, hair: 'bald', beard: true, stache: true, build: 1.12 }); add('box', 'head', o.hair ?? 0xd6a04a, [0.66, 0.5, 0.16], [0, 2.02, -0.3], { taper: [0.9, 1] });
+    add('dome', 'head', ST, [0.82, 0.6, 0.8], [0, 2.28, -0.02]); band('head', sh(ST, 0.8), 0.82, 2.3, 0, 0.06, 0.8, -0.02); add('box', 'head', ST, [0.07, 0.24, 0.05], [0, 2.18, F + 0.05]);
+    for (const sd of [-1, 1]) for (let i = 0; i < 7; i++) { const r = 0.15 - i * 0.01; add('ico1', 'head', i === 6 ? 0xfff4e0 : HO, [r, r, r], [sd * (0.36 + i * 0.045 - max(0, i - 3) * 0.02), 2.34 + i * i * 0.005 + i * 0.01, 0.02]); }
+    for (const sd of [-1, 1]) add('box', 'head', o.hair ?? 0xd6a04a, [0.08, 0.28, 0.08], [0.12 * sd, 1.7, 0.24], { taper: [0.6, 1] });
+    for (let i = 0; i < 7; i++) { const a = (i / 6 - 0.5) * PI * 1.1; add('ico1', 'body', i % 2 ? FU : sh(FU, 1.2), [0.3, 0.22, 0.3], [sin(a) * 0.38, 1.74, -cos(a) * 0.16 - 0.04]); }
+    add('box', 'body', FU, [0.84, 0.9, 0.06], [0, 1.28, -0.26], { taper: [1.3, 1], rx: 0.06 });
+    add('disc', 'body', 0xb8402a, [0.66, 0.05, 0.66], [0, 1.38, -0.33], { rx: PI / 2 }); add('rib', 'body', ST, [0.66, 0.3, 0.66], [0, 1.38, -0.36], { rx: -PI / 2 }); add('rib', 'body', ST, [0.66, 0.3, 0.66], [0, 1.38, -0.36], { rx: PI / 2 }); add('ico1', 'body', ST, [0.14, 0.14, 0.08], [0, 1.38, -0.37]);
+    add('limb', 'elR', 0x5a3a22, [0.05, 0.72, 0.05], [0.43, 1.0, 0.16], { rx: PI / 2 - 0.3 }); add('box', 'elR', ST, [0.04, 0.26, 0.22], [0.43, 1.12, 0.48], { taper: [1.3, 0.8] }); },
+  };
+  (T[L] || (() => human(K, o, P)))(); }
+
 /* ---------- making one ---------- */
 export const DESIGNS = {
   civilian: (K, v) => human(K, { shirt: SL1, pants: SL2, skin: SL3, hair: v.bald ? null : SL4, shoes: 0x3a2a22, tie: v.tie }, v),
@@ -401,6 +677,7 @@ export const DESIGNS = {
   gourd: (K, v) => gourd(K, { shirt: 0x8a4a2a, pants: 0x3a4a6a, skin: 0x7a8a4a, shoes: 0x3a2a1a }, v),
   firefighter: (K, v) => firefighter(K, v),
   mutant: (K, v) => mutant(K, zcols(v), v),
+  townsfolk: (K, v) => tfolk(K, { shirt: SL1, pants: SL2, skin: SL3, hair: v.bald ? null : SL4, shoes: 0x3a2a22, tie: v.tie }, v),
   horde: (K, v) => zbody(K, zcols(v), v),
 };
 const zcols = (v) => ({ shirt: SL1, pants: SL2, skin: SL3, hair: v.bald ? null : SL4, shoes: 0x2a2a22 });
@@ -412,7 +689,7 @@ export function makeFigure(design, v = {}) {
   REST.forEach(([par, x, y, z], i) => { bones[i].position.set(x, y, z); if (par >= 0) bones[par].add(bones[i]); });
   const g = new THREE.Group(); g.add(mesh); mesh.add(bones[0]); g.updateMatrixWorld(true); mesh.bind(new THREE.Skeleton(bones)); mesh.frustumCulled = false;
   const u = Object.fromEntries(BONES.map((n, i) => [n, bones[i]])), zombie = design === 'zombie' || design === 'rattlebones' || design === 'gourd' || design === 'mutant' || design === 'horde';
-  g.userData = { ...u, mesh, cols, fd: design, fv: v, zombie, bony: design === 'skeleton' || design === 'rattlebones' || v.look === 'bones', rattle: design === 'rattlebones' || v.look === 'bones', phase: Math.random() * 6, idle: Math.random() * 6, lean: zombie ? 0.12 + Math.random() * 0.12 : 0, limp: 0.5 + Math.random() * 0.5,
+  g.userData = { ...u, mesh, cols, fd: design, fv: v, zombie, bony: design === 'skeleton' || design === 'rattlebones' || v.look === 'bones' || v.look === 'skeleton', rattle: design === 'rattlebones' || v.look === 'bones' || v.look === 'skeleton', phase: Math.random() * 6, idle: Math.random() * 6, lean: zombie ? 0.12 + Math.random() * 0.12 : 0, limp: 0.5 + Math.random() * 0.5,
     tilt: (Math.random() - 0.5) * 0.4, armOff: (Math.random() - 0.5) * 0.5, stride: 0.92 + Math.random() * 0.16, panic: !!v.panic };
   if (zombie) { u.armL.rotation.x = -1.3; u.armR.rotation.x = -1.3; }
   return g;
