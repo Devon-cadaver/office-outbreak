@@ -28,6 +28,7 @@ import { frameGate, graphicsBtn, isLite } from '../lite.js';
 import { autoResolution, mergeParts } from '../perf.js';
 import { buildTown, POI } from '../ufo/town.js';
 import { endCard, endClear } from '../endFx.js';
+import { sweeper } from '../sweep.js';
 import { goalBtn } from '../goalBtn.js';
 import { createCrowd } from '../crowd.js';
 import { hordeLook, hordeBody } from '../hordeSkins.js';
@@ -43,6 +44,7 @@ const { min, max, hypot, sin, cos, atan2, abs, round, floor, sqrt, PI } = Math;
 const canvas = $('game'), renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.debug.checkShaderErrors = false; const perfTick = autoResolution(renderer, 1.6);
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x1c2a1c); scene.fog = new THREE.Fog(0x1c2a1c, 60, 120);
+const SWEEP = sweeper(scene); /* (frees what each round takes out of the scene: see sweep.js) */
 const hemi = new THREE.HemisphereLight(0xcfe8c8, 0x2a3a2a, 1.7); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff0d0, 0.9); sun.position.set(-6, 10, 8); scene.add(sun);
 const cam = new THREE.OrthographicCamera(-10, 10, 10, -10, 0.1, 440), CAM_D = 120, YAW = PI / 4, ELEV = 0.72;
@@ -740,7 +742,7 @@ function hud() { const n = horde.length, zl = zLevel(n), lo = [1, 10, 20, 30, 40
 
 // ---------- a round ----------
 const fsMode = initFullscreen(() => state === 'play' || state === 'outro');
-function start() { endClear(); goalBtn.hide(); bossBar(null); comboHud(1, 0); fsMode.play(); unlockAudio(); roundId++; timers.length = 0; bot = false;
+function start() { setTimeout(SWEEP.sweep, 0); /* (once this round is built: free the last one) */ endClear(); goalBtn.hide(); bossBar(null); comboHud(1, 0); fsMode.play(); unlockAudio(); roundId++; timers.length = 0; bot = false;
   buildWorld(); setupPoiHud(); clearBits(); topZ = 1; stampT = raveT = nukeT = hordeSlowT = 0; haltT = 0; revived = 0; mutsGot = 0; pickT = 10; for (const A of ABIL) A.t = 0; hemi.color.set(0xcfe8c8);
   if (!noSave) saveLast('hh', level); reserve = 0; RK = roundK('hh'); score = 0; tLeft = round(L().time * RK.time); played = 0; stats = {}; recruits = 0; zWas = 1; topN = 1; siege = null; needT = -9; copT = 6; move = null; moveTo = null; press = null; outro = null; jobSeq = 0;
   for (const s of ['taStart', 'taEnd', 'taPaused', 'taPrize']) $(s).classList.add('hidden'); $('ta').classList.remove('hidden');

@@ -375,7 +375,7 @@ export function crowdGeo(design, v = {}) { const k0 = { ...v }; for (const c of 
   const K = kit(true); DESIGNS[design](K, v); const g = K.build(), n = g.attributes.position.count, sl = g.attributes.aSlot.array, si = g.attributes.skinIndex.array, ap = new Float32Array(n * 2);
   for (let i = 0; i < n; i++) { ap[i * 2] = sl[i] > 0.5 ? sl[i] - 1 : 5; ap[i * 2 + 1] = LIMB[BONES[si[i * 4]]]; }
   out = new THREE.BufferGeometry(); out.setAttribute('position', g.attributes.position); out.setAttribute('normal', g.attributes.normal); out.setAttribute('aCol', g.attributes.color); out.setAttribute('aGlow', g.attributes.aGlow); out.setAttribute('aPart', new THREE.BufferAttribute(ap, 2));
-  out.computeBoundingSphere(); cgCache.set(key, out); return out; }
+  out.computeBoundingSphere(); cgCache.set(key, out); forget(cgCache, key, out); return out; }
 /* its shader (for createCrowd's opt.shader): iAnim = (step phase, stride, arms: 0 swinging, 1 held out, 2 up in the air) */
 export function sculptCrowdShader(sh) { sh.vertexShader = sh.vertexShader
   .replace('#include <common>', `#include <common>
@@ -683,7 +683,10 @@ export const DESIGNS = {
 const zcols = (v) => ({ shirt: SL1, pants: SL2, skin: SL3, hair: v.bald ? null : SL4, shoes: 0x2a2a22 });
 const COLKEYS = ['shirt', 'pants', 'skin', 'hairC'], DEF = { civilian: [0x4f8fd6, 0x3b3f55, 0xf0c9a6, 0x5a3a22], zombie: [0x55704a, 0x34422a, 0x9cd87a, 0x2a3a1e] };
 const geoCache = new Map();
-export function figureGeo(design, v = {}) { const k = { ...v }; for (const c of COLKEYS) delete k[c]; delete k.panic; const key = design + JSON.stringify(k); let g = geoCache.get(key); if (g) return g; const K = kit(); DESIGNS[design](K, v); g = K.build(); geoCache.set(key, g); return g; }
+/* a cached shape leaves the cache when it is disposed (sweep.js frees the shapes of people a round has finished with): every
+   mix of face, hair, hat and bag is its own shape, so a cache that kept them all grew by tens of MB a restart */
+const forget = (cache, key, g) => g.addEventListener('dispose', () => { if (cache.get(key) === g) cache.delete(key); });
+export function figureGeo(design, v = {}) { const k = { ...v }; for (const c of COLKEYS) delete k[c]; delete k.panic; const key = design + JSON.stringify(k); let g = geoCache.get(key); if (g) return g; const K = kit(); DESIGNS[design](K, v); g = K.build(); geoCache.set(key, g); forget(geoCache, key, g); return g; }
 export function makeFigure(design, v = {}) {
   const d = DEF[design] || DEF.zombie, cols = COLKEYS.map((c, i) => v[c] ?? d[i]), geo = figureGeo(design, v), mesh = new THREE.SkinnedMesh(geo, figMat(cols)), bones = BONES.map((n) => { const b = new THREE.Bone(); b.name = n; return b; });
   REST.forEach(([par, x, y, z], i) => { bones[i].position.set(x, y, z); if (par >= 0) bones[par].add(bones[i]); });

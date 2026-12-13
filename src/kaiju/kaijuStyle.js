@@ -14,7 +14,7 @@ const ramps = new Map(), ramp = (a) => { const k = a.join(); let t = ramps.get(k
 export const TOONS = {
   toon: { line: 0.03, lc: 0x0a0a10, ramp: [110, 210, 255], sat: 1.35, lit: 1.15, eyes: 'round' },
   big: { line: 0.03, lc: 0x0a0a10, ramp: [110, 210, 255], sat: 1.35, lit: 1.15, eyes: 'big', head: 1.3 },
-  angry: { line: 0.018, lc: 0x0a0a10, ramp: [70, 190, 255], sat: 1.3, lit: 1.05, eyes: 'angry' },
+  angry: { line: 0, lc: 0x0a0a10, /* (no outline since Dec 13 2026: Sean, the smoother monsters look better without it; it was 0.018) */ ramp: [70, 190, 255], sat: 1.3, lit: 1.05, eyes: 'angry' },
   ink: { line: 0.05, lc: 0x000000, ramp: [60, 255], sat: 1.55, lit: 1.2, eyes: 'round' },
   neon: { line: 0.036, lc: 0x2a0a4a, ramp: [140, 225, 255], sat: 1.8, lit: 1.3, eyes: 'round' },
   pastel: { line: 0.026, lc: 0x4a2a1c, ramp: [170, 230, 255], sat: 0.8, lit: 1.45, eyes: 'big', cheeks: true },
@@ -85,10 +85,10 @@ export function styleKaiju(rig, style) { if (!style) return rig; const root = ri
   for (const grp of new Set([...still].map((m) => m.parent))) { const by = new Map(); for (const m of grp.children) if (still.has(m)) { if (!by.has(m.material)) by.set(m.material, []); by.get(m.material).push(m); }
     for (const [mt, list] of by) { if (list.length < 2) continue; const merged = mergeGeometries(list.map(strip), false); if (!merged) continue; for (const m of list) { grp.remove(m); still.delete(m); meshes.splice(meshes.indexOf(m), 1); } const nm = new THREE.Mesh(merged, mt); nm.userData.static = true; grp.add(nm); still.add(nm); meshes.push(nm); } }
   const lines = new Map(); /* group -> line material -> hull geometries (in the group's space) */
-  for (const m of meshes) { const basic = m.material.isMeshBasicMaterial, c = m.material.color ? m.material.color.getHex() : 0x888888;
+  if (W > 0) for (const m of meshes) { const basic = m.material.isMeshBasicMaterial, c = m.material.color ? m.material.color.getHex() : 0x888888;
     const lc = style === 'vinyl' ? new THREE.Color(c).multiplyScalar(0.35).getHex() : TS ? TS.lc : 0x0a0a10, g = hull(m, basic ? W * 0.6 : W); if (!g) continue;
     if (still.has(m)) { m.updateMatrix(); g.applyMatrix4(m.matrix); const lm = line(lc); if (!lines.has(m.parent)) lines.set(m.parent, new Map()); const L = lines.get(m.parent); if (!L.has(lm)) L.set(lm, []); L.get(lm).push(g); }
     else { const o = new THREE.Mesh(g, line(lc)); o.userData.outline = true; m.add(o); } }
-  for (const m of kept) { if (m.userData.noLine) continue; const g = hull(m, W); if (g) { const o = new THREE.Mesh(g, line(TS ? TS.lc : 0x0a0a10)); o.userData.outline = true; m.add(o); } }
+  if (W > 0) for (const m of kept) { if (m.userData.noLine) continue; const g = hull(m, W); if (g) { const o = new THREE.Mesh(g, line(TS ? TS.lc : 0x0a0a10)); o.userData.outline = true; m.add(o); } }
   for (const [grp, L] of lines) for (const [lm, gs] of L) { const merged = gs.length > 1 ? mergeGeometries(gs.map((g) => (g.index ? g.toNonIndexed() : g)), false) : gs[0]; if (!merged) continue; const o = new THREE.Mesh(merged, lm); o.userData.outline = true; grp.add(o); }
   return rig; }

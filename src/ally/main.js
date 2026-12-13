@@ -23,6 +23,7 @@ import { initFullscreen } from '../fullscreen.js';
 import { showHowTo, tip, clearTips } from '../howto.js';
 import { coach, coachSeen, coachIdle, coachBusy, coachFrame, coachClear, tipsSetup } from '../coach.js';
 import { endCard, endClear } from '../endFx.js';
+import { sweeper } from '../sweep.js';
 import { goalBtn } from '../goalBtn.js';
 import { LOST } from '../chests.js';
 import { FUN, MODE, funInit, roundLost, diffPicker, roundK, starTag, awardStars, comboHud, bossBar, bossDue, miniDue, makeEvents, meteorShower, clearMeteors, funTick, buzz, dailyLevel, dailyWon, streakLevel, streakEnd, streakLine, makeWaves, endlessOver } from '../fun.js';
@@ -46,6 +47,7 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPrefer
 renderer.debug.checkShaderErrors = false; // reading shader logs forces a sync compile (a hitch) every time a new material shows up
 const perfTick = autoResolution(renderer); // drops the draw resolution a notch when frames run long
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x16302f); scene.fog = new THREE.Fog(0x16302f, 60, 120);
+const SWEEP = sweeper(scene); /* (frees what each round takes out of the scene: see sweep.js) */
 const hemi = new THREE.HemisphereLight(0xb8e0d8, 0x2a4448, 1.7); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xd0e8ff, 0.9); sun.position.set(-6, 10, 8); scene.add(sun);
 const cam = new THREE.OrthographicCamera(-10, 10, 10, -10, 0.1, 440), CAM_D = 120; // CAM_D: how far back the camera sits (it sees the same from anywhere, but must clear the ground when zoomed right out)
@@ -673,7 +675,7 @@ soundToggle($('taStart'), $('taPaused')); playerButton($('taPaused'), $('taPause
 // the soundtrack starts on the first tap and keeps rotating songs for as long as you're on Tornado Alley
 gameMusic($('taPaused'), SONGS_TORNADO); radioButton($('taPaused'), $('taPaused').querySelector('.menuBtn')); soundsMenu($('taPaused')); graphicsBtn($('taPaused')); readySfx(['wind', 'crowd', 'groan']);
 const fsMode = initFullscreen(() => state === 'play' || state === 'outro'); // full screen on play, back in after a browser drop-out, no page scrolling mid-round
-function start() { endClear(); goalBtn.hide();
+function start() { setTimeout(SWEEP.sweep, 0); /* (once this round is built: free the last one) */ endClear(); goalBtn.hide();
   if (MODE === 'streak') level = streakLevel(LEVELS.length); if (MODE === 'endless') { level = LEVELS.length; waves.reset(); dyingT = 0; } rebuilder.clear(); RK = roundK('ta'); boss = null; bossBeat = bossCame = false; mb = null; mbBeat = mbMet = false; bossBar(null); comboHud(1, 0); clearMeteors(); events.reset(); fsMode.play();
   coachClear(); saveLast('ta', level); crowd.clear();
   if (state !== 'start' || roundN > 0) roundN++; ROUND = Math.round(L().time * RK.time); unlockAudio(); buildWorld(); makeStorm(); trip = 0; tripAt.copy(twObj.position); score = 0; totalD = 0; absorbed = false; chain = 0; lastHit = -9; tLeft = ROUND; played = 0; boostT = 0; lastRank = 0; moveTo = null; sinking.length = 0; peopleN = carsN = propsN = bDone = 0; clearPlanes();

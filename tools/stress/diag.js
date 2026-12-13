@@ -34,7 +34,7 @@
   const oAdd = EventTarget.prototype.addEventListener, oRem = EventTarget.prototype.removeEventListener;
   EventTarget.prototype.addEventListener = function (type, fn, opt) { try { let s = L.get(this); if (!s) L.set(this, (s = new Set())); const id = type + '|' + (opt === true || (opt && opt.capture) ? 1 : 0); let m = s[id]; if (!m) m = s[id] = new Set(); if (fn && !m.has(fn)) { m.add(fn); const k = key(this, type); byKey[k] = (byKey[k] || 0) + 1; } } catch (e) {} return oAdd.call(this, type, fn, opt); };
   EventTarget.prototype.removeEventListener = function (type, fn, opt) { try { const s = L.get(this), id = type + '|' + (opt === true || (opt && opt.capture) ? 1 : 0), m = s && s[id]; if (m && m.delete(fn)) { const k = key(this, type); byKey[k]--; } } catch (e) {} return oRem.call(this, type, fn, opt); };
-  D.listeners = () => { let n = 0; const top = Object.entries(byKey).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]); for (const [, v] of top) n += v; return { total: n, top: top.slice(0, 8) }; };
+  D.listeners = (k = 8) => { let n = 0; const top = Object.entries(byKey).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]); for (const [, v] of top) n += v; return { total: n, top: top.slice(0, k) }; };
   /* WebGL */
   for (const C of [window.WebGL2RenderingContext, window.WebGLRenderingContext]) { if (!C) continue; const P = C.prototype;
     const wrap = (name, f) => { const o = P[name]; if (o) P[name] = function (...a) { f.apply(this, a); return o.apply(this, a); }; };

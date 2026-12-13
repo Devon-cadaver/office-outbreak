@@ -29,6 +29,7 @@ import { createPoiFx } from '../ally/poiFx.js';
 import { buildTown, POI } from '../ufo/town.js';
 import { createArmy } from '../ufo/army.js';
 import { endCard, endClear } from '../endFx.js';
+import { sweeper } from '../sweep.js';
 import { goalBtn } from '../goalBtn.js';
 import { createBlob, STAGES, stageOf, rToMass } from './blob.js';
 import { BLOB_SKINS, BLOB_KEYS } from './skins.js';
@@ -41,6 +42,7 @@ const { min, max, hypot, sin, cos, atan2, abs, round, floor } = Math;
 const canvas = $('game'), renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true, powerPreference: 'high-performance' });
 renderer.debug.checkShaderErrors = false; renderer.localClippingEnabled = true; const perfTick = autoResolution(renderer, 1.6);
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x16302f); scene.fog = new THREE.Fog(0x16302f, 60, 120);
+const SWEEP = sweeper(scene); /* (frees what each round takes out of the scene: see sweep.js) */
 const hemi = new THREE.HemisphereLight(0xb8e0d8, 0x2a4448, 1.7); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xd0e8ff, 0.9); sun.position.set(-6, 10, 8); scene.add(sun);
 const cam = new THREE.OrthographicCamera(-10, 10, 10, -10, 0.1, 440), CAM_D = 120, YAW = Math.PI / 4, ELEV = 0.72;
@@ -573,7 +575,7 @@ for (const host of document.querySelectorAll('.blSkins')) host.addEventListener(
 soundToggle($('taStart'), $('taPaused')); playerButton($('taPaused'), $('taPaused').querySelector('.menuBtn')); diffPicker($('taLevels'), 'bl'); skipSongBtn($('ta')); eraPicker($('taLevels'), () => { level = unlocked(); drawLevels(); }); seasonPicker($('eraRow'));
 gameMusic($('taPaused'), SONGS_ALL); radioButton($('taPaused'), $('taPaused').querySelector('.menuBtn')); soundsMenu($('taPaused')); graphicsBtn($('taPaused'));
 const fsMode = initFullscreen(() => state === 'play' || state === 'outro');
-function start() { endClear(); goalBtn.hide(); wornSkin(); RK = roundK('bl'); bossBar(null); comboHud(1, 0); fsMode.play(); if (!noSave) saveLast('bl', level); unlockAudio(); firstSong('bl', 'music/the-whole-damn-world.mp3'); /* the first round ever opens on the blob's own song */ bUnlock(); roundId++; timers.length = 0; bot = false;
+function start() { setTimeout(SWEEP.sweep, 0); /* (once this round is built: free the last one) */ endClear(); goalBtn.hide(); wornSkin(); RK = roundK('bl'); bossBar(null); comboHud(1, 0); fsMode.play(); if (!noSave) saveLast('bl', level); unlockAudio(); firstSong('bl', 'music/the-whole-damn-world.mp3'); /* the first round ever opens on the blob's own song */ bUnlock(); roundId++; timers.length = 0; bot = false;
   buildWorld(); setupPoiHud(); blob.setSkin(skin); blob.setLight(1); blob.setMass(START_M); blob.G.hp = 100; blob.G.move = null; stageWas = 0;
   score = 0; chain = 0; lastHit = -9; tLeft = round(L().time * RK.time); played = 0; abd = 0; stats = {}; blindT = nukeT = 0; radarDown = radioDown = stink = false; moveTo = null; press = null; outro = null; hurtK = 0; dmgPop = 0; dmgPopT = hurtSfx = -9; lashT = 2; smashT = 0;
   army.spawnTown(); foes.reset(level, T.lim); meltClear(); burnT = slowT = shakeT = frozeT = brittleT = 0; knX = knZ = 0; for (const s of ['taStart', 'taEnd', 'taPaused', 'taPrize']) $(s).classList.add('hidden'); $('ta').classList.remove('hidden');
