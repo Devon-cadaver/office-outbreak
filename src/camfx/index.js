@@ -1,6 +1,6 @@
 /* Camera & Cinematic Effects for every game (Dec 13 2026, Sean's brief). Each game keeps its own camera: it places the camera every
-   frame as before, then hands it to CF.render, which adds the player's camera settings on top (follow smoothing, height, zoom, shakes
-   that come from where the hit was, a brief tilt in huge moments, slow motion, a slow orbit on the end screen, framing for a big
+   frame as before, then hands it to CF.render, which adds the player's camera settings on top (follow smoothing, height, zoom,
+   a brief tilt in huge moments, slow motion, a slow orbit on the end screen, framing for a big
    event, perspective) and draws the picture through the effects (post.js). The camera is left as it was drawn, so taps land where the
    player sees them; the game sets it afresh the next frame. Effects that are off cost nothing.
    Use: const CF = camFx(renderer); ... CF.render(scene, cam) instead of renderer.render; dt * CF.timeK(); shake * CF.shakeK();
@@ -18,7 +18,7 @@ export function camFx(renderer) {
   let smOk = false, last = performance.now(), t = 0, lastG = V(), speed = 0;
   /* the event-driven state, each easing back to nothing */
   let act = 0, zoomNow = 1, chroma = 0, dutch = 0, dutchT = 0, dutchS = 1, slowT = 0, slowCd = 0, slowK = 1, orbitOn = false, orbitA = 0, orbitW = 0, dirT = 0, flick = 0, seed = 0;
-  const shakes = [], waves = [], flares = [], heats = [];
+  const waves = [], flares = [], heats = [];
   let focusPos = null, persp = false, pDelta = 0;
   const S = () => camSettings();
   onCamSettings(() => { smOk = false; });
@@ -32,7 +32,7 @@ export function camFx(renderer) {
       const uv = e.has ? toUv(e.x, e.y + 0.4, e.z, cam, { x: 0.5, y: 0.5, z: 0 }) : { x: 0.5, y: 0.5, z: 0 }, onScr = uv.x > -0.1 && uv.x < 1.1 && uv.y > -0.1 && uv.y < 1.1;
       const near = e.has ? 1 / (1 + Math.hypot(e.x - G.x, e.z - G.z) / Math.max(4, viewH * 0.5)) : 1;
       act = Math.min(10, act + k * near);
-      if (!rm) { const a = 0.022 * Math.pow(k, 1.15) * near * viewH; if (a > 0.004) { const dx = e.has ? G.x - e.x : 1, dz = e.has ? G.z - e.z : 0, l = Math.hypot(dx, dz) || 1; shakes.push({ x: dx / l, z: dz / l, a: Math.min(a, viewH * 0.06), t: 0, f: 16 + Math.random() * 8, d: 5.5 - Math.min(2.5, k * 0.5) }); if (shakes.length > 6) shakes.shift(); } }
+      /* (no camera shake of its own here: the events used to add a jiggle on every hit, which made Sean dizzy, Dec 13 2026. The game's own shake still goes through the Shake slider, CF.shakeK) */
       if (onScr && k >= 1.1 && !rm) { waves.push({ x: uv.x, y: uv.y, r: 0, v: 0.35 + 0.12 * Math.min(4, k), s: Math.min(1, (k - 0.8) / 2.5) * near, t: 0 }); if (waves.length > 4) waves.shift(); }
       chroma = Math.min(1.6, chroma + 0.22 * k * near);
       if (onScr && (k >= 1.4 || e.kind === 'zap')) { flares.push({ x: uv.x, y: uv.y, s: Math.min(1.2, 0.35 * k) * near, t: 0 }); if (flares.length > 3) flares.shift(); }
@@ -62,10 +62,6 @@ export function camFx(renderer) {
     /* zoom: the player's own, plus a little wider when the action grows */
     act *= Math.exp(-dt * 0.45); const zw = s.dynZoom && !rm ? 1 + Math.min(0.28, act * 0.035) : 1; zoomNow += (zw - zoomNow) * Math.min(1, dt * (zw > zoomNow ? 0.9 : 0.5)); const zk = s.zoomK * zoomNow * (dirT > 0 ? 1.04 : 1);
     if (Math.abs(zk - 1) > 1e-4) { cam.left *= zk; cam.right *= zk; cam.top *= zk; cam.bottom *= zk; cam.updateProjectionMatrix(); } viewH = cam.top - cam.bottom;
-    /* shakes: along the line from the hit, a few quick swings that die away */
-    if (shakes.length) { right.set(1, 0, 0).applyQuaternion(cam.quaternion); up.set(0, 1, 0).applyQuaternion(cam.quaternion); let sx = 0, sy = 0;
-      for (let i = shakes.length - 1; i >= 0; i--) { const h = shakes[i]; h.t += dt; const e = Math.exp(-h.t * h.d), w = Math.sin(h.t * h.f) * h.a * e * s.shake; tmp.set(h.x, 0, h.z); sx += tmp.dot(right) * w; sy += (tmp.dot(up) + 0.35) * w * 0.8; if (e < 0.02) shakes.splice(i, 1); }
-      cam.position.addScaledVector(right, sx).addScaledVector(up, sy); }
     /* a brief tilt of the horizon in the biggest moments */
     dutchT -= dt; const dw = dutchT > 0 ? Math.sin(Math.min(1, (1.4 - dutchT) / 0.35) * Math.PI / 2) * Math.min(1, dutchT / 0.6) : 0; dutch += (dutchS * 0.06 * dw - dutch) * Math.min(1, dt * 6); if (Math.abs(dutch) > 1e-4) cam.rotateZ(dutch);
     cam.updateMatrixWorld(); return cam; }
@@ -95,9 +91,11 @@ export function camFx(renderer) {
       info.autoReset = false; info.reset();
       /* where to focus: the player, or the middle of the view */
       view.updateMatrixWorld(); fp.copy(focusPos || G); fp.applyMatrix4(view.matrixWorldInverse); U.focusZ.value = -fp.z;
-      const fw = 0.08 + s.focusW * 0.34; U.band.value = viewH * fw * (persp ? 0.8 : 1); U.fade.value = viewH * (0.22 + s.focusW * 0.25); U.miniK.value = Math.min(1, s.miniK * 1.05);
+      /* the sharp area never gets smaller than a street round you, however close the camera, and close up the blur is gentler: the
+         characters stay crisp (Dec 13 2026, Sean: "this blur on the subjects should be WAY less") */
+      const fw = 0.1 + s.focusW * 0.34; U.band.value = Math.max(viewH * fw, 3 + s.focusW * 5) * (persp ? 0.85 : 1); U.fade.value = Math.max(viewH * (0.25 + s.focusW * 0.25), 4); U.miniK.value = Math.min(1, s.miniK * (0.35 + 0.65 * Math.min(1, Math.max(0, (viewH - 6) / 14))));
       U.aoK.value = s.aoK * 0.85; U.aoR.value = Math.max(2, Math.min(14, 0.32 / viewH * U.res.value.y)); U.aoRange.value = Math.max(0.05, viewH * 0.012);
-      U.bloomK.value = s.bloomK * 1.4; U.bloomT.value = 0.62; U.uTime.value = t;
+      U.bloomK.value = s.bloomK * 1.4; U.bloomT.value = 0.8; /* (only real lights and fire glow: pale zombies and white walls no longer go soft) */ U.uTime.value = t;
       chroma *= Math.exp(-dt * 3.2); U.uChroma.value = Math.min(1.2, chroma) * s.chromaK * 1.4 + (s.grade === 'arcade' ? 0.06 : 0);
       U.uRBlur.value = Math.max(0, Math.min(1, (speed - 0.35) * 1.2)) * s.rblurK; U.uRCenter.value.set(0.5, 0.5);
       for (let i = 0; i < 4; i++) { const w = waves[i], u = U.uWave.value[i]; if (w) { w.t += dt; w.r = w.t * w.v; const f = Math.max(0, 1 - w.t / 1.1); u.set(w.x, w.y, w.r, w.s * f * s.waveK * 1.6); } else u.set(0, 0, 0, 0); }
