@@ -246,7 +246,7 @@ export function saucerDetailGeo() { return once('saucerDetail', () => { const K 
   return K.build(); }); }
 /* put the sculpted hull on a saucer whose hull is the usual lathe (hm: its paint) */
 export function sculptSaucer(body, hull, hm, key) { if (!hull) return; const B = SAUCER_BESPOKE[key];
-  hull.geometry = B && B.prof ? once('sh:' + key, () => new THREE.LatheGeometry(B.prof.map(([x, y]) => new THREE.Vector2(x, y)), 24)) : saucerHullGeo(); if (hm) { hm.flatShading = true; if (B && B.hull) { hm.color.setHex(B.hull); hm.map = null; } hm.needsUpdate = true; }
+  if (!(B && B.keep)) { hull.geometry = B && B.prof ? once('sh:' + key, () => new THREE.LatheGeometry(B.prof.map(([x, y]) => new THREE.Vector2(x, y)), 24)) : saucerHullGeo(); if (hm) { hm.flatShading = true; if (B && B.hull) { hm.color.setHex(B.hull); hm.map = null; } hm.needsUpdate = true; } } /* (keep: a skin with a hull of its own keeps it, and only gets the parts) */
   const old = body.getObjectByName('v2detail'); if (old) old.parent.remove(old);
   const c = hm && hm.color ? hm.color : new THREE.Color(0xa47cff), dm = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, color: hm && hm.map ? 0x9a9aa8 : c.clone(), emissive: hm && hm.emissive ? hm.emissive.clone().multiplyScalar(0.6) : 0 });
   const d = B ? new THREE.Mesh(once('sd:' + key, () => { const K = kit(); B.detail(K); return K.build(); }), vMat({})) : new THREE.Mesh(saucerDetailGeo(), dm); d.name = 'v2detail'; hull.parent.add(d); d.position.copy(hull.position); return d; }
@@ -340,7 +340,131 @@ export function carExtras(g, skin, part) { const name = skin && skin.name; let a
     const lid = new THREE.Mesh(unitBox, wood); lid.scale.set(0.38, 0.05, 0.54); lid.position.set(0, 0.025, -0.27); lidP.add(lid); const cr = new THREE.Mesh(unitBox, gold); cr.scale.set(0.05, 0.02, 0.24); cr.position.set(0, 0.06, -0.27); lidP.add(cr);
     const eyes = new THREE.MeshBasicMaterial({ color: 0xfff27a }); for (const x of [-0.06, 0.06]) { const e = new THREE.Mesh(unitSph, eyes); e.scale.setScalar(0.05); e.position.set(x, 0.06, -0.12); c.add(e); }
     anim = (dt, t) => { const k = (t % 6) / 6, open = k > 0.7 ? Math.sin((k - 0.7) / 0.3 * PI) : 0; lidP.rotation.x = -open * 0.7; }; }
+  if (CAR_BESPOKE[name]) anim = CAR_BESPOKE[name](g, part) || anim;
   return anim; }
+
+/* the other rides: parts of their own and a little movement each. Parts are added with the same part() the skins use; parts
+   that move go in groups of their own. No new tall thin boxes standing on the ground (the walking rides would take them for
+   legs) and no new sideways cylinders except real wheels (those spin). */
+const cM = (c, o) => new THREE.MeshLambertMaterial({ color: c, ...o });
+function cMesh(par, geo, mat, s, p, r) { const m = new THREE.Mesh(geo, typeof mat === 'number' ? cM(mat) : mat); m.scale.set(s[0], s[1], s[2]); m.position.set(p[0], p[1], p[2]); if (r) m.rotation.set(r[0], r[1], r[2]); par.add(m); return m; }
+function cGrp(par, p) { const q = new THREE.Group(); q.position.set(p[0], p[1], p[2]); par.add(q); return q; }
+const arcG = (t) => once('arc' + t, () => new THREE.TorusGeometry(0.5, t, 5, 12, PI));
+const octG = () => once('oct', () => new THREE.CylinderGeometry(0.5, 0.5, 1, 8));
+const halfCylG = () => once('halfcyl', () => new THREE.CylinderGeometry(0.5, 0.5, 1, 12, 1, true, -PI / 2, PI).rotateX(-PI / 2));
+const linkG = () => once('link', () => new THREE.TorusGeometry(0.5, 0.16, 4, 8));
+const bounce = (items) => { const base = new Map(); return (dt, t, moving) => items.forEach((b, i) => { if (!base.has(b)) base.set(b, b.position.y); b.position.y = base.get(b) + (moving ? abs(sin(t * 10 + i * 1.7)) * 0.05 : 0); }); };
+const CAR_BESPOKE = {
+  /* welded-on patches with rivets, mud flaps, and black smoke puffing out of the exhaust stack */
+  'Scrapyard Rig': (g, part) => { const rust = [0x8a4a22, 0x5a5a5a, 0x7a6a3a];
+    for (const sx of [-1, 1]) { for (let i = 0; i < 3; i++) part(unitBox, rust[i], 0.03, 0.16 + (i % 2) * 0.06, 0.34, sx * 0.5, 0.32 + (i % 2) * 0.06, 0.55 - i * 0.5).rotation.x = (i - 1) * 0.12; for (let i = 0; i < 6; i++) part(unitSph, 0xb0b0b0, 0.035, 0.035, 0.035, sx * 0.52, 0.24 + (i % 2) * 0.2, 0.7 - (i >> 1) * 0.5); }
+    for (const sx of [-1, 1]) part(unitBox, 0x1a1a1c, 0.2, 0.22, 0.02, sx * 0.36, 0.16, -0.98);
+    const puffs = []; for (let i = 0; i < 4; i++) puffs.push(cMesh(g, unitSph, cM(0x2a2a2e, { transparent: true, opacity: 0.5, depthWrite: false }), [0.1, 0.1, 0.1], [0.3, 1.2, -0.9]));
+    return (dt, t, moving) => puffs.forEach((p, i) => { const k = (t * (moving ? 1.4 : 0.6) + i / 4) % 1; p.position.set(0.3 + sin(t + i) * 0.04, 1.18 + k * 0.6, -0.9 - k * (moving ? 0.5 : 0.1)); p.scale.setScalar(0.08 + k * 0.2); p.material.opacity = 0.5 * (1 - k); }); },
+  /* a big pizza on a pole over the roof box, turning, and a stack of pizza boxes on the boot */
+  'Pizza wagon': (g, part) => { part(unitCyl, 0x8a8f96, 0.04, 0.32, 0.04, 0, 1.46, -0.2); const piv = cGrp(g, [0, 1.66, -0.2]), pz = cGrp(piv, [0, 0, 0]); pz.rotation.x = 1.2;
+    cMesh(pz, unitCyl, 0xe8a85a, [0.7, 0.05, 0.7], [0, 0, 0]); cMesh(pz, unitCyl, 0xffd24a, [0.6, 0.06, 0.6], [0, 0.006, 0]); for (let i = 0; i < 7; i++) { const a = i * 0.9, r = i ? 0.18 : 0; cMesh(pz, unitCyl, 0xc62828, [0.11, 0.07, 0.11], [sin(a) * r, 0.012, cos(a) * r]); }
+    for (let i = 0; i < 3; i++) part(unitBox, i % 2 ? 0xf4f0e4 : 0xe8e0cc, 0.5, 0.06, 0.28, 0, 0.6 + i * 0.065, -0.8).rotation.y = i * 0.12;
+    return (dt) => { piv.rotation.y += dt * 1.5; }; },
+  /* curled gold runner tips, a bulging sack of presents, and sleigh bells down both sides that jingle */
+  "Santa's sleigh": (g, part) => { const gold = 0xffd24a, bells = [];
+    for (const sx of [-0.4, 0.4]) cMesh(g, arcG(0.12), gold, [0.36, 0.36, 0.36], [sx, 0.3, 1.0], [0, -PI / 2, -PI / 2]);
+    part(unitSph, 0x8a2a1a, 0.55, 0.6, 0.5, 0, 1.15, -0.8); part(unitCyl, gold, 0.16, 0.08, 0.16, 0, 1.47, -0.8);
+    for (const sx of [-1, 1]) for (let i = 0; i < 3; i++) { const p = cGrp(g, [sx * 0.48, 0.78, 0.4 - i * 0.4]); cMesh(p, unitSph, gold, [0.13, 0.13, 0.13], [0, -0.08, 0]); bells.push(p); }
+    return (dt, t, moving) => bells.forEach((b, i) => { b.rotation.x = sin(t * (moving ? 14 : 4) + i) * (moving ? 0.6 : 0.2); }); },
+  /* a second scoop with sprinkles, a cherry and a wafer on top, turning; a striped awning over the serving hatch */
+  'Ice cream truck': (g, part) => { const top = cGrp(g, [0, 1.56, -0.2]), cols = [0xff3a5a, 0x3ad0ff, 0xffe14a, 0x7dff3a, 0xffffff];
+    cMesh(top, unitSph, 0x9af0c8, [0.3, 0.28, 0.3], [0, 0, 0]); cMesh(top, unitSph, 0xc62828, [0.1, 0.1, 0.1], [0, 0.17, 0]); cMesh(top, unitBox, 0xc9a35a, [0.05, 0.3, 0.05], [0.09, 0.12, 0], [0, 0, -0.4]);
+    for (let i = 0; i < 12; i++) { const a = i * 2.4, el = 0.2 + (i % 3) * 0.35; cMesh(top, unitBox, cols[i % 5], [0.05, 0.018, 0.018], [cos(el) * sin(a) * 0.15, sin(el) * 0.14, cos(el) * cos(a) * 0.15], [0, a, 0]); }
+    for (let i = 0; i < 6; i++) part(unitBox, i % 2 ? 0xffffff : 0xff8ac0, 0.26, 0.03, 0.11, 0.62, 0.78, -0.57 + i * 0.11).rotation.z = -0.35;
+    part(unitCone, 0xc4c9cf, 0.14, 0.2, 0.14, 0.25, 1.0, 0.25).rotation.x = PI / 2;
+    return (dt) => { top.rotation.y += dt * 1.2; }; },
+  /* a flashing light bar (red and white in turn), chevrons on the back, big mirrors */
+  'Ambulance': (g, part) => { const L = byCol(g, 0xff3a3a).filter((m) => m.position.y > 0.9), W = [-0.4, 0.4].map((x) => part(unitBox, 0xf4f4f4, 0.14, 0.1, 0.13, x, 0.985, -0.15));
+    for (let i = 0; i < 4; i++) part(unitBox, i % 2 ? 0xffd24a : 0xc62828, 0.18, 0.06, 0.02, -0.3 + i * 0.2, 0.35, -0.975).rotation.z = 0.6;
+    for (const sx of [-1, 1]) part(unitBox, 0x22252b, 0.04, 0.14, 0.1, sx * 0.56, 0.7, 0.35);
+    for (const m of [...L, ...W]) m.material = m.material.clone();
+    return (dt, t) => { const on = (t * 5) % 2 < 1; L.forEach((m) => m.material.emissive.setHex(on ? 0xc01010 : 0)); W.forEach((m, i) => m.material.emissive.setHex((i ? on : !on) ? 0x909090 : 0)); }; },
+  /* the roof sign lights up, with a chequer on it; a green FOR HIRE lamp in the windscreen when it stops */
+  'Taxi': (g, part) => { const sign = byCol(g, 0xffd24a).filter((m) => m.position.y > 0.97); sign.forEach((m) => { m.material = m.material.clone(); });
+    for (let i = 0; i < 4; i++) part(unitBox, i % 2 ? 0x111111 : 0xffffff, 0.12, 0.045, 0.02, -0.18 + i * 0.12, 1.0, -0.04);
+    const hire = part(unitBox, 0x1a3a1a, 0.1, 0.05, 0.05, 0.28, 0.86, 0.3); for (const sx of [-1, 1]) part(unitBox, 0xff8a1a, 0.03, 0.05, 0.1, sx * 0.49, 0.47, 0.82);
+    return (dt, t, moving) => { const k = 0.55 + 0.15 * sin(t * 3); sign.forEach((m) => m.material.emissive.setRGB(k, k * 0.75, 0)); hire.material.color.setHex(moving ? 0x1a3a1a : 0x3aff5a); hire.material.emissive.setHex(moving ? 0 : 0x1a8a2a); }; },
+  /* a STOP sign that swings out of the side when the bus stops (and folds away when it drives), flashing lights, mirrors */
+  'School bus': (g, part) => { const piv = cGrp(g, [-0.52, 0.72, 0.8]), hold = cGrp(piv, [-0.3, 0, 0]); hold.rotation.x = PI / 2;
+    cMesh(hold, octG(), 0xffffff, [0.34, 0.02, 0.34], [0, 0.006, 0]); cMesh(hold, octG(), 0xd8182a, [0.3, 0.03, 0.3], [0, 0, 0]); cMesh(piv, unitBox, 0x22252b, [0.16, 0.03, 0.03], [-0.08, 0, 0]);
+    const Ls = [[-0.38, 1.11, 0xff3a1a], [0.38, 1.11, 0xff3a1a], [-0.38, -1.11, 0xff3a1a], [0.38, -1.11, 0xff3a1a], [-0.22, 1.11, 0xffb01a], [0.22, 1.11, 0xffb01a]].map(([x, z, c]) => part(unitBox, c, 0.1, 0.08, 0.04, x, 0.9, z));
+    for (const sx of [-1, 1]) part(unitBox, 0x22252b, 0.06, 0.16, 0.1, sx * 0.6, 0.85, 1.12); part(unitBox, 0xe8e8e8, 0.4, 0.04, 0.3, 0, 1.05, -0.3);
+    let open = 0;
+    return (dt, t, moving) => { open += ((moving ? 0 : 1) - open) * min(1, dt * 4); piv.rotation.y = -PI / 2 * (1 - open); const on = (t * 3) % 2 < 1;
+      Ls.forEach((m, i) => m.material.emissive.setHex(!moving && (i % 2 === 0) === on ? (i > 3 ? 0xa06000 : 0xa01000) : 0)); }; },
+  /* a chrome blower on the engine that shakes, side pipes with flames popping out of them on the move, a chrome grille */
+  'Hot rod': (g, part) => { const chrome = 0xd4d9df, eng = cGrp(g, [0, 0.84, 0.45]);
+    cMesh(eng, unitBox, chrome, [0.3, 0.16, 0.26], [0, 0, 0]); cMesh(eng, unitBox, 0x22252b, [0.32, 0.03, 0.28], [0, 0.03, 0]); cMesh(eng, unitBox, 0x1a1a1c, [0.2, 0.1, 0.16], [0, 0.13, 0.02]); cMesh(eng, unitBox, chrome, [0.22, 0.04, 0.18], [0, 0.2, 0.02]);
+    const tips = []; for (const sx of [-1, 1]) { part(unitCyl, chrome, 0.07, 1.2, 0.07, sx * 0.58, 0.3, -0.15).rotation.x = PI / 2; tips.push(cMesh(g, unitCone, new THREE.MeshBasicMaterial({ color: 0xff8a1a }), [0.08, 0.22, 0.08], [sx * 0.58, 0.3, -0.85], [-PI / 2, 0, 0])); }
+    part(unitBox, chrome, 0.5, 0.2, 0.04, 0, 0.42, 0.98); for (let i = 0; i < 5; i++) part(unitBox, 0x22252b, 0.02, 0.17, 0.045, -0.2 + i * 0.1, 0.42, 0.985);
+    return (dt, t, moving) => { eng.position.x = sin(t * 60) * (moving ? 0.012 : 0.006); tips.forEach((f, i) => { f.visible = moving; f.scale.y = 0.15 + abs(sin(t * 23 + i * 2)) * 0.25; f.position.z = -0.75 - f.scale.y / 2; }); }; },
+  /* a trolley of shopping that bounces as it goes: a baguette, milk, a watermelon, cereal; the fold-down child seat */
+  'Shopping cart': (g, part) => { const goods = [part(unitCyl, 0xe0b070, 0.12, 0.7, 0.12, 0.3, 0.9, 0.0), part(unitBox, 0xffffff, 0.16, 0.3, 0.16, 0.3, 0.65, 0.4), part(unitBox, 0x3a7aff, 0.17, 0.08, 0.17, 0.3, 0.84, 0.4), part(unitSph, 0x2a8a3a, 0.34, 0.3, 0.42, -0.2, 0.66, -0.4), part(unitBox, 0xff8a1a, 0.22, 0.14, 0.16, -0.05, 0.9, 0.2)];
+    goods[0].rotation.x = 0.9; part(unitBox, 0xc62828, 0.6, 0.04, 0.25, 0, 0.85, -0.66).rotation.x = -0.4;
+    return bounce(goods); },
+  /* a golf bag of clubs on a rack at the back, and a flag on a pin that flaps */
+  'Golf cart': (g, part) => { part(unitBox, 0x8a8f96, 0.5, 0.04, 0.3, 0.1, 0.55, -0.9); part(unitCyl, 0x1a3a8a, 0.26, 0.62, 0.26, 0.22, 0.86, -0.92).rotation.x = -0.25;
+    for (let i = 0; i < 3; i++) { part(unitCyl, 0xc4c9cf, 0.025, 0.4, 0.025, 0.16 + i * 0.06, 1.3, -1.02); part(unitBox, 0x22252b, 0.1, 0.05, 0.06, 0.18 + i * 0.06, 1.5, -1.02); }
+    part(unitCyl, 0xe8e8e8, 0.025, 1.1, 0.025, -0.25, 1.15, -0.95); const flag = cGrp(g, [-0.25, 1.62, -0.95]); cMesh(flag, unitBox, 0xd8182a, [0.02, 0.16, 0.26], [0, 0, -0.13]);
+    return (dt, t, moving) => { flag.rotation.y = sin(t * (moving ? 9 : 3)) * 0.35; }; },
+  /* a dog in goggles riding in the sidecar, its ears blowing back on the move; an exhaust pipe */
+  'Motorbike + sidecar': (g, part) => { const fur = 0xc8904a, dk = 0x5a3a1a;
+    part(unitSph, fur, 0.32, 0.3, 0.4, 0.35, 0.78, -0.2); const head = cGrp(g, [0.35, 1.02, 0.02]);
+    cMesh(head, unitSph, fur, [0.3, 0.28, 0.3], [0, 0, 0]); cMesh(head, unitBox, fur, [0.16, 0.12, 0.16], [0, -0.04, 0.17]); cMesh(head, unitSph, 0x1a1a1a, [0.07, 0.06, 0.06], [0, -0.01, 0.26]); cMesh(head, unitBox, 0xff7a8a, [0.05, 0.08, 0.03], [0.03, -0.14, 0.2]);
+    for (const sx of [-1, 1]) { cMesh(head, unitCyl, 0x3a3a3a, [0.08, 0.04, 0.08], [sx * 0.07, 0.06, 0.14], [PI / 2, 0, 0]); cMesh(head, unitCyl, 0x9ad8ff, [0.06, 0.045, 0.06], [sx * 0.07, 0.06, 0.145], [PI / 2, 0, 0]); }
+    const ears = [-1, 1].map((sx) => { const p = cGrp(head, [sx * 0.13, 0.08, -0.02]); cMesh(p, unitBox, dk, [0.06, 0.2, 0.12], [sx * 0.02, -0.1, 0]); return p; });
+    part(unitCyl, 0xc4c9cf, 0.08, 0.7, 0.08, -0.42, 0.3, -0.3).rotation.x = PI / 2;
+    return (dt, t, moving) => { ears.forEach((e, i) => { e.rotation.x = moving ? 0.9 + sin(t * 18 + i) * 0.35 : sin(t * 2 + i) * 0.1; }); head.rotation.y = moving ? 0 : sin(t * 1.3) * 0.4; }; },
+  /* tracks with road wheels down both sides, a turret that swivels with a hatch, periscope and a whip aerial, sandbags */
+  'Camo tank': (g, part) => { const olive = 0x3a4a2a, dk = 0x1a1a1c; g.updateMatrixWorld(true); const tur = cGrp(g, [0, 1.0, -0.2]); tur.updateMatrixWorld(true);
+    for (const m of byCol(g, 0x2a3a1a).filter((m) => m.position.y > 0.9)) tur.attach(m);
+    cMesh(tur, unitCyl, olive, [0.2, 0.06, 0.2], [0.08, 0.12, -0.08]); cMesh(tur, unitCyl, dk, [0.06, 0.12, 0.06], [-0.1, 0.16, 0.05]); const ant = cGrp(tur, [-0.12, 0.1, -0.2]); cMesh(ant, unitCyl, dk, [0.015, 0.6, 0.015], [0, 0.3, 0]);
+    for (const sx of [-1, 1]) { part(unitBox, dk, 0.16, 0.1, 2.0, sx * 0.56, 0.38, 0); part(unitBox, dk, 0.16, 0.08, 1.7, sx * 0.56, 0.04, 0); for (let i = 0; i < 4; i++) part(unitCyl, 0x3a3a3a, 0.26, 0.08, 0.26, sx * 0.6, 0.2, -0.66 + i * 0.44).rotation.z = PI / 2; }
+    for (let i = 0; i < 3; i++) part(unitSph, 0x8a7a5a, 0.3, 0.12, 0.18, -0.25 + i * 0.25, 0.62, 0.85);
+    return (dt, t, moving) => { tur.rotation.y = sin(t * 0.5) * 0.5; ant.rotation.x = sin(t * (moving ? 9 : 2)) * (moving ? 0.25 : 0.06); }; },
+  /* leaves round the stem, gold curls on the sides, gold window frames, and two lanterns on posts that flicker */
+  'Pumpkin carriage': (g, part) => { const gold = 0xffd24a, leaf = 0x3a8a2a, lamps = [];
+    for (const a of [0.6, 2.2, 4.0]) part(unitBox, leaf, 0.16, 0.03, 0.3, sin(a) * 0.2, 1.2, cos(a) * 0.2).rotation.y = a;
+    for (const sx of [-1, 1]) { cMesh(g, arcG(0.1), gold, [0.4, 0.4, 0.4], [sx * 0.57, 0.75, 0.05], [0, PI / 2, 0]); cMesh(g, arcG(0.1), gold, [0.24, 0.24, 0.24], [sx * 0.55, 0.62, -0.3], [0, PI / 2, PI]); for (const y of [0.63, 0.97]) part(unitBox, gold, 0.36, 0.04, 0.06, sx * 0.4, y, 0.37); }
+    for (const sx of [-1, 1]) { part(unitCyl, 0x22252b, 0.03, 1.0, 0.03, sx * 0.42, 0.8, 0.75); lamps.push(part(unitBox, 0xffd24a, 0.12, 0.16, 0.12, sx * 0.42, 1.38, 0.75)); part(unitCone, 0x22252b, 0.16, 0.1, 0.16, sx * 0.42, 1.51, 0.75); }
+    return (dt, t) => lamps.forEach((m, i) => { const k = 0.6 + sin(t * 9 + i) * 0.12 + sin(t * 23.7 + i * 2) * 0.08; m.material.emissive.setRGB(k, k * 0.55, 0); }); },
+  /* the car wears a ghost sheet: over the roof with eye holes, ragged hems that flap, chains and a ball dragging behind */
+  'Ghost car': (g, part) => { const sheet = 0xf4f6ff, hems = [];
+    part(unitBox, sheet, 0.92, 0.05, 1.08, 0, 0.97, -0.15);
+    for (const sx of [-1, 1]) for (let i = 0; i < 5; i++) { const p = cGrp(g, [sx * 0.46, 0.97, -0.6 + i * 0.22]); cMesh(p, unitBox, sheet, [0.03, 0.3 + (i % 2) * 0.12, 0.2], [0, -0.17 - (i % 2) * 0.06, 0]); hems.push({ p, ax: 'z', s: sx }); }
+    for (let i = 0; i < 4; i++) { const p = cGrp(g, [-0.33 + i * 0.22, 0.97, -0.69]); cMesh(p, unitBox, sheet, [0.2, 0.3 + (i % 2) * 0.1, 0.03], [0, -0.16, 0]); hems.push({ p, ax: 'x', s: 1 }); }
+    for (const sx of [-1, 1]) part(unitSph, 0x1a1a2a, 0.12, 0.18, 0.04, sx * 0.17, 0.78, 0.37);
+    for (let i = 0; i < 6; i++) cMesh(g, linkG(), 0x8a8a9a, [0.07, 0.07, 0.07], [0.2, 0.17 - i * 0.022, -1.02 - i * 0.1], [0, (i % 2) * PI / 2, 0]); part(unitSph, 0x3a3a44, 0.16, 0.16, 0.16, 0.2, 0.08, -1.68);
+    return (dt, t, moving) => hems.forEach((h, i) => { h.p.rotation[h.ax] = h.s * ((moving ? 0.35 : 0.12) + sin(t * (moving ? 12 : 4) + i) * 0.12); }); },
+  /* a little green pilot under a see-through dome, an aerial with a blinking tip, landing legs, lights that chase round */
+  'UFO': (g, part) => { const dome = byCol(g, 0x8ad0ff)[0]; if (dome) { dome.material = dome.material.clone(); Object.assign(dome.material, { transparent: true, opacity: 0.45, depthWrite: false }); }
+    part(unitSph, 0x7dff6a, 0.3, 0.32, 0.28, 0, 0.88, 0); for (const sx of [-1, 1]) part(unitSph, 0x0a0a0a, 0.1, 0.14, 0.05, sx * 0.07, 0.92, 0.12);
+    part(unitCyl, 0x6a7480, 0.02, 0.35, 0.02, 0, 1.2, 0); const tip = part(unitSph, 0xff3a8a, 0.08, 0.08, 0.08, 0, 1.4, 0);
+    for (let i = 0; i < 3; i++) { const a = i / 3 * 2 * PI + 0.5; part(unitCyl, 0x6a7480, 0.04, 0.45, 0.04, cos(a) * 0.6, 0.28, sin(a) * 0.6); part(unitCyl, 0x4a5460, 0.14, 0.03, 0.14, cos(a) * 0.6, 0.04, sin(a) * 0.6); }
+    const lights = []; g.traverse((m) => { if (m.isMesh && m.geometry.type === 'SphereGeometry' && abs(m.position.y - 0.6) < 0.01 && m.scale.x < 0.15) { m.material = m.material.clone(); lights.push(m); } });
+    return (dt, t) => { const n = lights.length || 1, k = Math.floor(t * 8) % n; lights.forEach((m, i) => m.material.emissive.setHex(i === k || i === (k + (n >> 1)) % n ? 0x909090 : 0)); tip.material.emissive.setHex((t * 2) % 1 < 0.5 ? 0xa01060 : 0); }; },
+  /* a covered wagon: a canvas bonnet over wooden hoops, a barrel; the horse gets a mane, shafts, a tail that swishes, a nodding head */
+  'Horse & wagon': (g, part) => { const wood = 0x5a3a22, dark = 0x2a1a10;
+    cMesh(g, halfCylG(), cM(0xf4ecd8, { side: THREE.DoubleSide }), [0.84, 0.9, 1.0], [0, 0.76, -0.5]); for (const z of [-0.95, -0.5, -0.05]) cMesh(g, arcG(0.08), wood, [0.86, 0.9, 0.86], [0, 0.76, z]);
+    part(unitCyl, 0x8a5a3a, 0.2, 0.26, 0.2, 0.5, 0.55, -0.6); for (const sx of [-1, 1]) part(unitBox, wood, 0.04, 0.04, 0.6, sx * 0.28, 0.6, 0.15);
+    for (let i = 0; i < 4; i++) part(unitBox, dark, 0.07, 0.12, 0.08, 0, 1.26, 0.88 + i * 0.07);
+    const tail = cGrp(g, [0, 0.82, 0.1]); cMesh(tail, unitBox, dark, [0.08, 0.42, 0.08], [0, -0.2, -0.06], [0.3, 0, 0]);
+    const head = byCol(g, wood).filter((m) => m.position.y > 1.15)[0], hy = head ? head.position.y : 0;
+    return (dt, t, moving) => { tail.rotation.z = sin(t * 3) * 0.35; if (head) head.position.y = hy + (moving ? sin(t * 8) * 0.03 : 0); }; },
+  /* golden hooves, a horn with spiral ridges, pink cheeks, and sparkles circling the horn */
+  'Unicorn': (g, part) => { const gold = 0xffd24a, sparkles = [];
+    for (const l of byCol(g, 0xe8e8ff)) { const h = new THREE.Mesh(unitBox, cM(gold)); h.scale.set(1.2, 0.18, 1.2); h.position.y = -0.41; l.add(h); }
+    for (let i = 0; i < 4; i++) part(unitCyl, 0xfff0a0, 0.1 - i * 0.02, 0.03, 0.1 - i * 0.02, 0, 1.62 + i * 0.08, 0.65);
+    for (const sx of [-1, 1]) part(unitSph, 0xff9ad8, 0.08, 0.06, 0.04, sx * 0.155, 1.36, 0.85);
+    for (let i = 0; i < 6; i++) sparkles.push(cMesh(g, unitBox, new THREE.MeshBasicMaterial({ color: i % 2 ? 0xfff6c0 : 0xffc0f0 }), [0.06, 0.06, 0.06], [0, 1.7, 0.65], [0.6, 0, 0.6]));
+    return (dt, t) => sparkles.forEach((s, i) => { const a = t * 1.5 + i * PI / 3; s.position.set(cos(a) * 0.35, 1.7 + sin(t * 3 + i) * 0.12, 0.65 + sin(a) * 0.35); s.scale.setScalar(0.03 + 0.05 * (0.5 + 0.5 * sin(t * 7 + i * 2))); s.rotation.y += dt * 4; }); },
+};
 
 /* ---------- little moving details on the aircraft (chained onto the craft's skinAnim, which the games and the menu run) ---------- */
 function chainAnim(g, f) { const prev = g.userData.skinAnim; g.userData.skinAnim = prev ? (dt, t) => { prev(dt, t); f(dt, t); } : f; }
@@ -571,6 +695,123 @@ const SAUCER_BESPOKE = {
       ring(30, (a, i) => K.add('ball', 0, [0xd8b07a, 0x8a6a4a, 0xf4e8d0, 0x5a8ab0][i % 4], [0.14, 0.09, 0.14], [sin(a) * (1.0 + (i % 3) * 0.1), 0.36, cos(a) * (1.0 + (i % 3) * 0.1)]));
       ring(5, (a, i) => K.add('fin', 0, weed, [0.04, 0.5 + (i % 2) * 0.2, 0.14], [sin(a) * 1.15, 0.6, cos(a) * 1.15], { ry: a, sculpt: (v) => { v.z += sin((v.y + 0.5) * 7) * 0.5; } }));
       K.add('box', 0, 0x8a5a2a, [0.26, 0.16, 0.18], [0.7, 0.46, -0.9], { ry: 0.6 }); K.add('box', 0, 0xe8b84a, [0.27, 0.03, 0.19], [0.7, 0.5, -0.9], { ry: 0.6 }); } },
+  /* CAULDRON SAUCER (Halloween): a witch's cauldron: a deep iron pot with a thick lip on three stubby feet, candy corn round
+     the lip, green brew bubbling over the edge, bat wings out the sides */
+  halloween: { hull: 0x2e2a26, prof: [[0, -0.62], [0.8, -0.6], [1.45, -0.44], [1.82, -0.2], [1.94, 0.02], [2.08, 0.1], [2.06, 0.2], [1.9, 0.22], [1.2, 0.28], [0.9, 0.34], [0, 0.36]],
+    detail(K) { const iron = 0x1a1410, brew = 0x7dff3a, wing = 0x2a1a2a;
+      ring(3, (a) => K.add('tube6', 0, iron, [0.36, 0.3, 0.36], [sin(a) * 1.05, -0.66, cos(a) * 1.05], { taper: [0.6, 1] }));
+      ring(16, (a) => { const x = sin(a) * 1.98, z = cos(a) * 1.98; K.add('cone', 0, 0xffd24a, [0.2, 0.12, 0.2], [x, 0.27, z]); K.add('cone', 0, 0xff8a1a, [0.14, 0.1, 0.14], [x, 0.35, z]); K.add('cone', 0, 0xfaf4ea, [0.08, 0.08, 0.08], [x, 0.42, z]); });
+      K.add('disc', 0, brew, [2.5, 0.04, 2.5], [0, 0.3, 0], { glow: 0.5 });
+      ring(9, (a, i) => { const l = 0.18 + (i % 3) * 0.12; K.add('spike', 0, brew, [0.12, l, 0.12], [sin(a) * 2.07, 0.08 - l / 2, cos(a) * 2.07], { rx: PI, glow: 0.7 }); });
+      for (const s of [-1, 1]) { const r0 = [s * 1.95, 0.22, 0], r1 = [s * 2.85, 0.58, -0.2]; strut(K, 'limb', wing, 0.07, r0, r1);
+        for (let k = 0; k < 3; k++) { const t = 0.2 + k * 0.3; K.add('tri', 0, wing, [0.4, 0.44, 0.03], [r0[0] + (r1[0] - r0[0]) * t, r0[1] + (r1[1] - r0[1]) * t - 0.2, r0[2] + (r1[2] - r0[2]) * t], { rz: PI, ry: s * 0.15 }); } } } },
+  /* BIG TOP SAUCER (clown): the hull is a circus drum with straight sides: pennants hanging round it, gold studs and lacing,
+     four bouncy balls underneath for feet */
+  clown: { prof: [[0, -0.36], [1.62, -0.36], [1.76, -0.3], [1.8, 0.08], [1.96, 0.12], [1.98, 0.22], [1.2, 0.28], [0.9, 0.34], [0, 0.36]],
+    detail(K) { const cols = [0xe8202a, 0xffd24a, 0x3ad0ff, 0x7dff3a];
+      ring(16, (a, i) => K.add('tri', 0, cols[i % 4], [0.42, 0.34, 0.03], [sin(a) * 1.84, -0.1, cos(a) * 1.84], { ry: a, rz: PI }));
+      ring(16, (a) => K.add('ball', 0, 0xffd24a, [0.12, 0.12, 0.12], [sin(a + PI / 16) * 1.97, 0.23, cos(a + PI / 16) * 1.97]));
+      ring(4, (a, i) => K.add('ball', 0, cols[(i + 1) % 4], [0.38, 0.38, 0.38], [sin(a + PI / 4) * 1.15, -0.5, cos(a + PI / 4) * 1.15])); } },
+  /* ROTTEN SAUCER (zombie): bones jutting out of the rim, stitched seams across the top, ooze dripping underneath, a hand
+     clawing its way out of the hull */
+  zombie: { detail(K) { const bone = 0xe8e2c8, ink = 0x14140e, ooze = 0x7dff3a, flesh = 0x6a8a4a;
+      ring(7, (a, i) => { const r0 = 1.75, r1 = 2.3 + (i % 3) * 0.15, y1 = 0.18 + (i % 2) * 0.12; strut(K, 'limb', bone, 0.09, [sin(a) * r0, 0.12, cos(a) * r0], [sin(a + 0.08) * r1, y1, cos(a + 0.08) * r1]);
+        for (const d of [-0.07, 0.07]) K.add('ball', 0, bone, [0.13, 0.13, 0.13], [sin(a + 0.08 + d / r1) * r1, y1, cos(a + 0.08 + d / r1) * r1]); });
+      ring(4, (a) => { const b = a + PI / 4; for (let k = 0; k < 5; k++) { const r = 1.25 + k * 0.12, p = [sin(b) * r, hullY(r) + 0.03, cos(b) * r]; K.add('cube', 0, ink, [0.16, 0.03, 0.03], p, { ry: b + PI / 2 + 0.5 }); K.add('cube', 0, ink, [0.16, 0.03, 0.03], p, { ry: b + PI / 2 - 0.5 }); } });
+      ring(10, (a, i) => { const l = 0.16 + (i % 3) * 0.12, r = 1.5 + (i % 2) * 0.3; K.add('spike', 0, ooze, [0.12, l, 0.12], [sin(a) * r, hullYb(r) - l / 2, cos(a) * r], { rx: PI, glow: 0.8 }); });
+      { const a = 2.4, r = 1.45, p = [sin(a) * r, hullY(r), cos(a) * r]; strut(K, 'limb', flesh, 0.13, p, [p[0], p[1] + 0.38, p[2]]); K.add('box', 0, flesh, [0.24, 0.2, 0.09], [p[0], p[1] + 0.46, p[2]], { ry: a });
+        for (let f = 0; f < 4; f++) { const o = (f - 1.5) * 0.055; strut(K, 'limb', flesh, 0.04, [p[0] + cos(a) * o, p[1] + 0.54, p[2] - sin(a) * o], [p[0] + cos(a) * o * 1.4 + sin(a) * 0.05, p[1] + 0.72, p[2] - sin(a) * o * 1.4 + cos(a) * 0.05]); } } } },
+  /* SPOOK SAUCER (ghost): a ragged sheet hanging off the rim all the way round, chains with iron balls dangling underneath */
+  ghost: { detail(K) { const sheet = 0xeef2ff, chain = 0x8a8a9a;
+      ring(14, (a, i) => K.add('slab', 0, sheet, [0.95, 0.5 + (i % 3) * 0.12, 0.04], [sin(a) * 1.98, -0.24 - (i % 3) * 0.06, cos(a) * 1.98], { ry: a, sculpt: (v) => { v.z += sin(v.x * 7 + i) * 1.5 + (0.5 - v.y) * 3; if (v.y < 0) v.y -= abs(sin(v.x * 9 + i)) * 0.35; } }));
+      ring(4, (a) => { const r = 1.45; for (let k = 0; k < 6; k++) K.add(torG(0.3), 0, chain, [0.06, 0.06, 0.06], [sin(a) * r, hullYb(r) - 0.06 - k * 0.09, cos(a) * r], { rx: PI / 2, ry: a + (k % 2) * PI / 2 }); K.add('ball', 0, 0x3a3a44, [0.22, 0.22, 0.22], [sin(a) * r, hullYb(r) - 0.66, cos(a) * r]); }); } },
+  /* S'MORE SAUCER (mallow): a graham cracker sandwich: cracker top and bottom, a chocolate layer, marshmallow squishing out
+     round the middle and dripping, dock holes in the cracker */
+  mallow: { hull: 0xc8904a, prof: [[0, -0.42], [1.62, -0.42], [1.9, -0.32], [1.96, -0.18], [1.7, -0.12], [1.7, -0.02], [1.96, 0.04], [2.0, 0.16], [1.9, 0.26], [1.5, 0.3], [0.9, 0.34], [0, 0.36]],
+    detail(K) { const choc = 0x4a2a14, mm = 0xfff6ea, dock = 0x7a4a1a;
+      K.add('disc', 0, choc, [3.55, 0.1, 3.55], [0, -0.07, 0]);
+      ring(14, (a, i) => K.add('gourd', 0, mm, [0.5, 0.24, 0.42], [sin(a) * 1.82, -0.07 + (i % 2) * 0.02, cos(a) * 1.82], { ry: a + PI / 2 }));
+      ring(5, (a) => K.add('spike', 0, mm, [0.12, 0.3, 0.12], [sin(a + 0.3) * 1.86, -0.3, cos(a + 0.3) * 1.86], { rx: PI }));
+      for (const [r, y, n] of [[1.25, 0.33, 10], [1.62, 0.3, 14]]) ring(n, (a) => K.add('disc', 0, dock, [0.07, 0.03, 0.07], [sin(a) * r, y, cos(a) * r])); } },
+  /* RINGED SAUCER (planet): the hull is a thin wide planet ring of coloured bands, with rocks floating round the edge */
+  planet: { prof: [[0, -0.34], [0.8, -0.34], [1.15, -0.12], [2.1, -0.04], [2.2, 0], [2.1, 0.04], [1.15, 0.12], [0.86, 0.34], [0, 0.38]],
+    detail(K) { const bands = [0xe8c87a, 0xc8a0ff, 0xffd8a0, 0x9a7ad8];
+      for (let i = 0; i < 4; i++) { const q = 1.32 + i * 0.24; K.add(torG(0.07), 0, bands[i], [q, 0.6, q], [0, 0.07 + (2.1 - q) * 0.084, 0]); }
+      for (let i = 0; i < 12; i++) { const a = i * 0.52 + 0.2, r = 2.35 + (i % 3) * 0.18; K.add('ico', 0, i % 2 ? 0x8a7a9a : 0x6a5a7a, [0.14 + (i % 3) * 0.06, 0.12, 0.14], [sin(a) * r, -0.05 + (i % 4) * 0.05, cos(a) * r], { ry: i, rx: i * 0.7 }); } } },
+  /* VORTEX SAUCER (wormhole): a funnel spirals down underneath ringed with light, glowing spiral arms swirl over the top */
+  wormhole: { prof: [[0, -1.0], [0.18, -0.95], [0.4, -0.7], [0.75, -0.45], [1.2, -0.26], [1.86, -0.09], [1.99, -0.06], [2.07, 0.02], [2.0, 0.1], [1.86, 0.13], [1.76, 0.17], [1.22, 0.27], [1.1, 0.31], [0.9, 0.34], [0.82, 0.4], [0.78, 0.42], [0, 0.42]],
+    detail(K) { const v1 = 0xb07aff, v2 = 0x3ad0ff;
+      for (let arm = 0; arm < 3; arm++) for (let k = 0; k < 9; k++) { const t = k / 8, a = arm * 2 * PI / 3 + t * 2.6, r = 0.95 + t * 0.95; K.add('cube', 0, k % 2 ? v1 : v2, [0.08, 0.03, 0.2], [sin(a) * r, hullY(r) + 0.03, cos(a) * r], { ry: a + PI / 2 - 0.5, glow: 0.9 }); }
+      [[-0.3, 1.12], [-0.45, 0.8], [-0.6, 0.58], [-0.75, 0.4], [-0.9, 0.24]].forEach(([y, r], i) => K.add(torG(0.12), 0, i % 2 ? v1 : v2, [r, r, r], [0, y, 0], { glow: 0.8 })); } },
+  /* BLACK HOLE SAUCER (void): a thin sharp-edged disc, black crystal shards flung out round the edge, thin gold rings of light */
+  void: { prof: [[0, -0.32], [0.7, -0.32], [1.5, -0.16], [2.3, -0.01], [2.3, 0.01], [1.5, 0.16], [0.86, 0.34], [0, 0.36]],
+    detail(K) { const shard = 0x14101e, gold = 0xffc82a;
+      ring(16, (a, i) => { const r0 = 1.9, r1 = 2.5 + (i % 3) * 0.2; strut(K, 'spike', shard, 0.16, [sin(a) * r0, 0, cos(a) * r0], [sin(a + 0.15) * r1, i % 2 ? 0.08 : -0.08, cos(a + 0.15) * r1]); });
+      K.add(torG(0.04), 0, gold, [1.6, 1.6, 1.6], [0, 0.19, 0], { glow: 1 }); K.add(torG(0.03), 0, gold, [2.2, 2.2, 2.2], [0, 0.03, 0], { glow: 1 });
+      ring(8, (a) => K.add('cube', 0, gold, [0.02, 0.02, 0.5], [sin(a) * 1.15, 0.28, cos(a) * 1.15], { ry: a, rx: 0.27, glow: 1 })); } },
+  /* WIND-UP SAUCER (toon): a bouncy rounded hull with big bolts, a wind-up key out the back, springs for legs */
+  toon: { prof: [[0, -0.32], [1.1, -0.32], [1.7, -0.22], [2.0, -0.08], [2.1, 0.06], [2.0, 0.2], [1.6, 0.28], [0.95, 0.34], [0.85, 0.4], [0, 0.42]],
+    detail(K) { const ink = 0x111111, yel = 0xffd400, red = 0xff2b22;
+      ring(12, (a) => K.add('ball', 0, yel, [0.16, 0.1, 0.16], [sin(a) * 1.8, 0.25, cos(a) * 1.8]));
+      strut(K, 'limb', ink, 0.08, [0, 0.12, -1.95], [0, 0.12, -2.35]); for (const s of [-1, 1]) K.add('gourd', 0, yel, [0.34, 0.3, 0.08], [s * 0.17, 0.14, -2.42], { rz: s * 0.3 });
+      ring(3, (a) => { const r = 1.0; for (let k = 0; k < 5; k++) K.add(torG(0.25), 0, 0xc4c9cf, [0.12, 0.12, 0.12], [sin(a) * r, -0.36 - k * 0.07, cos(a) * r]); K.add('ball', 0, red, [0.2, 0.2, 0.2], [sin(a) * r, -0.76, cos(a) * r]); }); } },
+  /* FILM REEL SAUCER (noir): an old film reel: five big holes round the hub, a strip of film wound round the rim */
+  noir: { detail(K) { const film = 0x1a1a1c, hole = 0x0a0a0c, white = 0xe6e6ea;
+      ring(5, (a) => { const r = 1.42, y = hullY(r); K.add('disc', 0, hole, [0.46, 0.06, 0.46], [sin(a) * r, y + 0.02, cos(a) * r]); K.add(torG(0.12), 0, 0xb8b8c0, [0.25, 0.4, 0.25], [sin(a) * r, y + 0.04, cos(a) * r]); });
+      ring(30, (a) => { const y = 0.02 + sin(a * 2) * 0.05; K.add('cube', 0, film, [0.44, 0.24, 0.025], [sin(a) * 2.18, y, cos(a) * 2.18], { ry: a }); for (const dy of [-0.08, 0.08]) K.add('cube', 0, white, [0.06, 0.035, 0.03], [sin(a) * 2.19, y + dy, cos(a) * 2.19], { ry: a }); }); } },
+  /* SAW SAUCER (slasher): a giant circular saw: a thin flat steel blade, hooked teeth all round, a bolted hub, blood on it */
+  slasher: { hull: 0x9aa0a8, prof: [[0, -0.3], [0.9, -0.3], [1.3, -0.14], [2.05, -0.04], [2.1, 0], [2.05, 0.04], [1.3, 0.14], [0.9, 0.32], [0, 0.34]],
+    detail(K) { const steel = 0xc8ced4, dark = 0x2a2a2e, red = 0x8a1a1a, top = (r) => 0.04 + (2.05 - r) * 0.1333;
+      ring(28, (a) => K.add('tri', 0, steel, [0.3, 0.34, 0.04], [sin(a) * 2.22, 0, cos(a) * 2.22], { rx: PI / 2, ry: a, rz: 0.5 }));
+      ring(6, (a) => K.add('tube6', 0, dark, [0.16, 0.08, 0.16], [sin(a) * 1.1, 0.25, cos(a) * 1.1]));
+      for (const [a, r, s] of [[0.5, 1.6, 0.34], [2.2, 1.5, 0.22], [4.1, 1.75, 0.28], [5.3, 1.4, 0.18]]) K.add('disc', 0, red, [s, 0.02, s * 0.7], [sin(a) * r, top(r) + 0.015, cos(a) * r], { ry: a });
+      ring(24, (a) => K.add('cube', 0, 0x6a7078, [0.02, 0.015, 0.36], [sin(a) * 1.65, top(1.65) + 0.012, cos(a) * 1.65], { ry: a, rx: 0.13 })); } },
+  /* DANCE FLOOR SAUCER (disco): rows of light-up tiles over the top, spotlights hanging underneath */
+  disco: { detail(K) { const cols = [0xff3bd4, 0x19c3ff, 0xffd24a, 0x7dff3a, 0xb07aff];
+      for (let row = 0; row < 3; row++) { const r = 1.28 + row * 0.2, n = 16 + row * 4; ring(n, (a, i) => K.add('cube', 0, cols[(i + row * 2) % 5], [0.16, 0.03, 0.13], [sin(a) * r, hullY(r) + 0.025, cos(a) * r], { ry: a, rx: 0.18, glow: 0.85 })); }
+      ring(6, (a, i) => { const r = 1.3, y = hullYb(r); K.add('tube6', 0, 0x1a1a1e, [0.18, 0.24, 0.18], [sin(a) * r, y - 0.12, cos(a) * r]); K.add('disc', 0, cols[i % 5], [0.15, 0.02, 0.15], [sin(a) * r, y - 0.25, cos(a) * r], { glow: 1 }); }); } },
+  /* CAT SAUCER (cat): four furry paws with pink toe beans underneath, a collar with a bell, a tail curling up out of the back */
+  cat: { detail(K) { const fur = 0x2a1a3a, pink = 0xff9ad8;
+      ring(4, (a) => { const b = a + PI / 4, r = 1.3, y = hullYb(r) - 0.08; K.add('gourd', 0, fur, [0.55, 0.3, 0.65], [sin(b) * r, y, cos(b) * r], { ry: b }); for (let k = -1; k <= 1; k++) K.add('ball', 0, pink, [0.1, 0.08, 0.1], [sin(b + k * 0.12) * (r + 0.3), y + 0.03, cos(b + k * 0.12) * (r + 0.3)]); });
+      K.add(torG(0.07), 0, 0xff3a5a, [1.0, 1.0, 1.0], [0, 0.4, 0]); K.add('ball', 0, 0xffd24a, [0.2, 0.2, 0.2], [0, 0.32, 1.05], { glow: 0.2 });
+      for (let k = 0; k < 12; k++) { const t = k / 11; K.add('ball', 0, fur, [0.22 * (1 - t * 0.4), 0.22 * (1 - t * 0.4), 0.22 * (1 - t * 0.4)], [0, 0.08 + t * 1.2, -2.0 - sin(t * PI) * 0.45]); } } },
+  /* GOLD COIN SAUCER (cash): a giant gold coin: a raised milled edge, stacks of coins and fat money bags on top */
+  cash: { prof: [[0, -0.26], [1.96, -0.26], [2.05, -0.18], [2.05, 0.12], [1.96, 0.2], [1.72, 0.2], [1.66, 0.14], [1.0, 0.14], [0.9, 0.3], [0, 0.32]],
+    detail(K) { const gold = 0xffc21a, dk = 0xb8860b, sack = 0xc8a870;
+      ring(36, (a) => K.add('cube', 0, dk, [0.05, 0.3, 0.05], [sin(a) * 2.06, -0.03, cos(a) * 2.06], { ry: a }));
+      ring(3, (a, i) => { for (let k = 0; k < 3 + i; k++) K.add('disc', 0, k % 2 ? gold : dk, [0.36, 0.06, 0.36], [sin(a + 0.6) * 1.35, 0.17 + k * 0.06, cos(a + 0.6) * 1.35]); });
+      ring(2, (a) => { const p = [sin(a + 1.6) * 1.33, 0.32, cos(a + 1.6) * 1.33]; K.add('gourd', 0, sack, [0.44, 0.4, 0.44], p); K.add('tube6', 0, 0x8a5a2a, [0.14, 0.08, 0.14], [p[0], 0.54, p[2]]); K.add('ball', 0, sack, [0.14, 0.1, 0.14], [p[0], 0.6, p[2]]); }); } },
+  /* RUBBER DUCK SAUCER (duck): a striped swim ring round the rim, orange webbed feet paddling underneath, a tail tuft */
+  duck: { detail(K) { const red = 0xff5a3a, white = 0xffffff, bill = 0xff9a1a;
+      ring(16, (a, i) => K.add('gourd', 0, i % 4 < 2 ? red : white, [0.46, 0.38, 0.9], [sin(a) * 2.08, 0.02, cos(a) * 2.08], { ry: a + PI / 2 }));
+      for (const s of [-1, 1]) { strut(K, 'limb', bill, 0.07, [s * 0.5, -0.32, -0.1], [s * 0.55, -0.62, -0.05]); K.add('tri', 0, bill, [0.46, 0.42, 0.04], [s * 0.55, -0.64, 0.12], { rx: PI / 2 }); }
+      for (let k = -1; k <= 1; k++) K.add('spike', 0, 0xffd24a, [0.14, 0.4, 0.08], [k * 0.12, 0.3, -2.3], { rx: -0.9, rz: k * 0.35 }); } },
+  /* COW SAUCER (cow): an udder underneath, four legs with hooves to land on, a cowbell at the front, a tail out the back */
+  cow: { detail(K) { const pink = 0xf0a0b0, white = 0xfbfaf6, hoof = 0x2a2a2a, ink = 0x1c1c1e;
+      K.add('gourd', 0, pink, [0.9, 0.5, 0.8], [0, -0.48, 0]); for (const [x, z] of [[-0.18, -0.15], [0.18, -0.15], [-0.18, 0.15], [0.18, 0.15]]) K.add('limb', 0, pink, [0.08, 0.2, 0.08], [x, -0.76, z]);
+      ring(4, (a) => { const b = a + PI / 4, r0 = 1.25, r1 = 1.5; strut(K, 'limb8', white, 0.24, [sin(b) * r0, hullYb(r0), cos(b) * r0], [sin(b) * r1, -0.85, cos(b) * r1]); K.add('tube6', 0, hoof, [0.28, 0.14, 0.28], [sin(b) * r1, -0.9, cos(b) * r1]); });
+      K.add('box', 0, 0x5a3a22, [0.6, 0.06, 0.05], [0, -0.04, 2.06]); K.add('cone', 0, 0xe8b84a, [0.26, 0.3, 0.26], [0, -0.24, 2.12]); K.add('ball', 0, ink, [0.08, 0.08, 0.08], [0, -0.4, 2.12]);
+      strut(K, 'limb', white, 0.05, [0, 0.0, -2.0], [0, -0.45, -2.35]); K.add('ball', 0, ink, [0.16, 0.2, 0.16], [0, -0.52, -2.4]); } },
+  /* SKETCH SAUCER (doodle): three pencils for landing legs, scribbles drawn all over the top, an eraser stuck on the rim */
+  doodle: { detail(K) { const wood = 0xffd24a, tip = 0xf4d8a8, lead = 0x2a2a2a, ink = 0x1c1c22, pinkE = 0xff9ab0, metal = 0xb8bec4;
+      ring(3, (a) => { const A = [sin(a) * 1.0, -0.26, cos(a) * 1.0], B = [sin(a) * 1.45, -0.8, cos(a) * 1.45], d = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], L = sqrt(d[0] ** 2 + d[1] ** 2 + d[2] ** 2), T = B.map((x, j) => x + d[j] / L * 0.18);
+        strut(K, 'tube6', wood, 0.16, A, B); strut(K, 'cone', tip, 0.16, B, T); K.add('ball', 0, lead, [0.06, 0.06, 0.06], T); });
+      for (let i = 0; i < 22; i++) { const a = i * 2.39, r = 1.15 + ((i * 0.37) % 1) * 0.6; K.add('cube', 0, ink, [0.03, 0.04, 0.3 + (i % 3) * 0.1], [sin(a) * r, hullY(r) + 0.03, cos(a) * r], { ry: a * 3.1 }); }
+      K.add('box', 0, pinkE, [0.3, 0.2, 0.44], [1.9, 0.12, -0.6], { ry: 0.4, rz: 0.3 }); K.add('box', 0, metal, [0.31, 0.21, 0.1], [1.83, 0.12, -0.38], { ry: 0.4, rz: 0.3 }); } },
+  /* GLITCH SAUCER (glitch): chunks of hull knocked out of line, loose pixel blocks round the rim, glowing scan lines */
+  glitch: { detail(K) { const c = [0xff2ad0, 0x2af0ff, 0x2a6aff, 0xffffff, 0xffe12a];
+      ring(16, (a, i) => { const b = a + (i % 3) * 0.1, r = 1.95 + (i % 3) * 0.2, y = -0.12 + (i % 4) * 0.09; K.add('cube', 0, c[i % 5], [0.18 + (i % 2) * 0.16, 0.1, 0.18], [sin(b) * r, y, cos(b) * r], { ry: a, glow: 0.8 }); });
+      for (let k = 0; k < 3; k++) { const r = 1.25 + k * 0.22; K.add(torG(0.02), 0, c[k % 2], [r, 0.8, r], [0, hullY(r) + 0.02, 0], { glow: 1 }); }
+      K.add('cube', 0, 0x1a1a3a, [1.0, 0.24, 0.5], [1.2, 0.18, 0.9], { ry: 0.7 }); K.add('cube', 0, 0x1a1a3a, [0.8, 0.2, 0.4], [-1.5, -0.08, -0.8], { ry: -0.5 }); } },
+  /* GRID SAUCER (grid, keeps its see-through wire hull): glowing circuit traces across the top, four pylons with lights */
+  grid: { keep: true, detail(K) { const c = 0x3af0ff, m = 0xff2ad0;
+      ring(12, (a, i) => { const r0 = 1.0, r1 = 1.75, rm = (r0 + r1) / 2; K.add('cube', 0, c, [0.03, 0.03, r1 - r0], [sin(a) * rm, hullY(rm) + 0.03, cos(a) * rm], { ry: a, rx: 0.18, glow: 1 }); K.add('cube', 0, i % 2 ? m : c, [0.09, 0.06, 0.09], [sin(a) * r1, hullY(r1) + 0.04, cos(a) * r1], { glow: 1 }); });
+      ring(4, (a) => { const b = a + PI / 4, r = 1.55, y = hullY(r); strut(K, 'tube6', 0x0a1a22, 0.08, [sin(b) * r, y, cos(b) * r], [sin(b) * r, y + 0.55, cos(b) * r]); K.add('cube', 0, m, [0.14, 0.14, 0.14], [sin(b) * r, y + 0.62, cos(b) * r], { glow: 1, ry: 0.8 }); }); } },
+  /* 8-BIT SAUCER (bit, keeps its stepped pixel hull): pixel lights on the first step, blocky legs, pixel teeth round the rim */
+  bit: { keep: true, detail(K) { const c = [0x3ad8ff, 0xff3a8a, 0xffd21a, 0x7dff3a];
+      ring(12, (a, i) => K.add('cube', 0, c[i % 4], [0.14, 0.14, 0.14], [sin(a) * 1.85, 0.17, cos(a) * 1.85], { ry: a, glow: 0.9 }));
+      ring(3, (a) => { for (let k = 0; k < 3; k++) K.add('cube', 0, 0x1a2ad8, [0.2, 0.2, 0.2], [sin(a) * (1.0 + k * 0.1), -0.32 - k * 0.2, cos(a) * (1.0 + k * 0.1)]); K.add('cube', 0, 0xffd21a, [0.3, 0.1, 0.3], [sin(a) * 1.2, -0.82, cos(a) * 1.2]); });
+      ring(8, (a) => K.add('cube', 0, 0x5a9aff, [0.18, 0.18, 0.18], [sin(a) * 2.2, -0.08, cos(a) * 2.2], { ry: a })); } },
 };
 export const saucerBespoke = (key) => !!SAUCER_BESPOKE[key];
 
@@ -602,6 +843,59 @@ const WALKER_BESPOKE = {
   easter: (K, sh) => { const shell = 0xfaf4ea; for (let i = 0; i < 14; i++) { const a = i / 14 * 2 * PI, h = 0.16 + (i % 3) * 0.09, p = onShell(sh, a, 1.0, 1.0); K.add('tri', 0, shell, [0.22, h, 0.04], [p[0], p[1] + h / 2, p[2]], { ry: a, rx: -0.3 }); } },
   /* LIBERTY LEGS: a crown of rays round the top */
   july4: (K, sh) => { const gold = 0xe8c84a; K.add('tube6', 0, gold, [1.1, 0.08, 1.1], [0, 0.8 + sh[1] * 0.86, 0]); for (let i = 0; i < 7; i++) { const a = (i - 3) * 0.4, p = onShell(sh, a, 1.05, 0.98); K.add('spike', 0, gold, [0.12, 0.5, 0.12], [p[0], p[1] + 0.2, p[2]], { rx: 0.5 * cos(a), rz: -0.5 * sin(a) }); } },
+  /* PUMPKIN STILTS (Halloween): ribbed like a real pumpkin (the carved face stays clear), leaves round the stem, bat wings */
+  halloween: (K, sh) => { const rib = 0xe8701a, leaf = 0x3a8a2a, wing = 0x2a1a2a;
+    for (const th of [0.8, 1.4, 2.0, 2.6, PI, -0.8, -1.4, -2.0, -2.6]) K.add('gourd', 0, rib, [0.34, sh[1] * 1.9, 0.34], onShell(sh, th, 0, 0.86), { ry: th, sculpt: (v) => { v.z -= (1 - sqrt(max(0, 1 - 4 * v.y * v.y))) * 2.3; } });
+    for (const a of [0.5, 2.6, 4.4]) K.add('slab', 0, leaf, [0.22, 0.03, 0.42], [sin(a) * 0.28, 0.8 + sh[1] * 0.97, cos(a) * 0.28], { ry: a, rx: 0.3, sculpt: (v) => { v.x *= 1 - abs(v.z) * 1.4; } });
+    for (const s of [-1, 1]) { const r0 = onShell(sh, s * 2.3, 0.25, 0.95), r1 = [r0[0] + s * 1.0, r0[1] + 0.45, r0[2] - 0.35]; strut(K, 'limb', wing, 0.06, r0, r1);
+      for (let k = 0; k < 3; k++) { const t = 0.25 + k * 0.28; K.add('tri', 0, wing, [0.36, 0.4, 0.03], [r0[0] + (r1[0] - r0[0]) * t, r0[1] + (r1[1] - r0[1]) * t - 0.18, r0[2] + (r1[2] - r0[2]) * t], { rz: PI, ry: s * 0.3 }); } } },
+  /* CANDY STILTS (Christmas): white icing poured over the top and dripping down, gumdrops round the middle */
+  christmas: (K, sh) => { const icing = 0xfffaf4, cols = [0xff3a5a, 0x3ad0ff, 0x7dff3a, 0xffe14a, 0xb07aff];
+    K.add('dome', 0, icing, [sh[0] * 1.6, 0.5, sh[2] * 1.6], [0, 0.8 + sh[1] * 0.68, 0]);
+    for (let i = 0; i < 20; i++) { const th = i / 20 * 2 * PI, l = 0.12 + ((i * 7) % 5) * 0.06, p = onShell(sh, th, 0.62, 1.0); K.add('gourd', 0, icing, [0.24, l * 2, 0.16], [p[0], p[1] - l * 0.5, p[2]], { ry: th, rx: -0.5 }); }
+    for (let i = 0; i < 14; i++) { const th = i / 14 * 2 * PI + 0.2; K.add('dome', 0, cols[i % 5], [0.24, 0.22, 0.24], onShell(sh, th, -0.1, 0.98), { ry: th, rx: PI / 2 + 0.1, glow: 0.15 }); } },
+  /* CLOWN STILTS (clown): a frilly ruff round the middle, a big red nose, pom-pom buttons, tufts of orange hair */
+  clown: (K, sh) => { const cols = [0xe8202a, 0xffd24a, 0x3ad0ff, 0x7dff3a];
+    for (let i = 0; i < 18; i++) { const th = i / 18 * 2 * PI; K.add('cone', 0, cols[i % 4], [0.3, 0.34, 0.14], onShell(sh, th, -0.35, 1.0), { ry: th, rx: PI / 2 + 0.5 }); }
+    K.add('ball', 0, 0xff1a2a, [0.3, 0.28, 0.26], onShell(sh, 0, -0.12, 1.08), { glow: 0.15 });
+    for (const [th, ph] of [[0.5, 0.35], [-0.5, 0.35], [0.0, -0.62]]) K.add('ball', 0, 0xffffff, [0.18, 0.18, 0.18], onShell(sh, th, ph, 1.04));
+    for (const s of [-1, 1]) { const p = onShell(sh, s * 1.57, 0.25, 1.02); for (let k = 0; k < 5; k++) K.add('ball', 0, 0xff8a1a, [0.2, 0.2, 0.2], [p[0] + s * 0.08, p[1] - 0.1 + (k % 3) * 0.1, p[2] - 0.1 + (k >> 1) * 0.1]); } },
+  /* ZOMBIE STILTS (zombie): wrapped in bandages, stitched up the front, bones sticking out of its back */
+  zombie: (K, sh) => { const band = 0xd8d0b0, ink = 0x14140e, bone = 0xe8e2c8;
+    for (const [ph, tilt] of [[-0.45, 0.12], [0.15, -0.18]]) { const r = cos(ph); K.add(torG(0.06), 0, band, [sh[0] * r + 0.03, 1.4, sh[2] * r + 0.03], [0, 0.8 + sin(ph) * sh[1], 0], { rz: tilt }); }
+    { const p = onShell(sh, 1.2, -0.45, 1.03); K.add('slab', 0, band, [0.14, 0.4, 0.03], [p[0], p[1] - 0.22, p[2]], { ry: 1.2, rz: 0.2 }); }
+    for (let i = 0; i < 6; i++) { const ph = -0.25 + i * 0.13, th = 0.55 + i * 0.06, p = onShell(sh, th, ph, 1.0); K.add('cube', 0, ink, [0.2, 0.03, 0.04], p, { ry: th, rz: 0.6 }); K.add('cube', 0, ink, [0.2, 0.03, 0.04], p, { ry: th, rz: -0.6 }); }
+    for (const [th, ph] of [[PI - 0.4, 0.3], [PI + 0.3, 0.0], [PI, 0.55]]) { const a = onShell(sh, th, ph, 0.9), b = onShell(sh, th, ph + 0.15, 1.45); strut(K, 'limb', bone, 0.08, a, b); K.add('ball', 0, bone, [0.14, 0.12, 0.14], b); } },
+  /* GHOST STILTS (ghost): a ragged sheet hem hanging round its middle, chains with iron balls on its hips */
+  ghost: (K, sh) => { const sheet = 0xe8fff2, chain = 0x7a8a8a;
+    for (let i = 0; i < 12; i++) { const th = i / 12 * 2 * PI, l = 0.5 + (i % 3) * 0.16, p = onShell(sh, th, -0.3, 1.02); K.add('slab', 0, sheet, [0.5, l, 0.04], [p[0], p[1] - l / 2 + 0.05, p[2]], { ry: th, sculpt: (v) => { v.z += sin(v.x * 7 + i) * 1.5 + (0.5 - v.y) * 3; if (v.y < 0) v.y -= abs(sin(v.x * 9 + i)) * 0.35; } }); }
+    for (const s of [-1, 1]) { const p = onShell(sh, s * 1.4, -0.5, 1.05); for (let k = 0; k < 5; k++) K.add(torG(0.3), 0, chain, [0.06, 0.06, 0.06], [p[0], p[1] - k * 0.09, p[2]], { rx: PI / 2, ry: (k % 2) * PI / 2 }); K.add('ball', 0, 0x3a3a44, [0.2, 0.2, 0.2], [p[0], p[1] - 0.55, p[2]]); } },
+  /* S'MORE STILTS (mallow): run through with a toasting stick, chocolate melting over the top, crackers for shoulder pads */
+  mallow: (K, sh) => { const wood = 0x8a5a2a, choc = 0x4a2a14, crack = 0xc8904a;
+    strut(K, 'limb', wood, 0.07, [-1.6, 0.95, -0.3], [1.5, 0.75, 0.25]); strut(K, 'spike', wood, 0.07, [1.5, 0.75, 0.25], [1.68, 0.72, 0.28]);
+    K.add('dome', 0, choc, [sh[0] * 1.5, 0.42, sh[2] * 1.5], [0, 0.8 + sh[1] * 0.74, 0]);
+    for (let i = 0; i < 14; i++) { const th = i / 14 * 2 * PI + 0.1, l = 0.1 + ((i * 5) % 4) * 0.06, p = onShell(sh, th, 0.7, 1.0); K.add('gourd', 0, choc, [0.18, l * 2, 0.12], [p[0], p[1] - l * 0.5, p[2]], { ry: th, rx: -0.6 }); }
+    for (const s of [-1, 1]) K.add('box', 0, crack, [0.48, 0.06, 0.48], onShell(sh, s * 1.25, 0.5, 1.03), { ry: s * 1.25, rx: PI / 2 - 0.5 }); },
+  /* PLANET STILTS (planet): craters all over, a little flag planted near the top */
+  planet: (K, sh) => { const crater = 0x14307a, rim = 0x5a8ae8;
+    for (let i = 0; i < 10; i++) { const th = 0.9 + i * 0.5, ph = -0.5 + ((i * 0.41) % 1) * 1.1, p = onShell(sh, th, ph, 1.0), s = 0.14 + (i % 3) * 0.06; K.add(torG(0.3), 0, rim, [s, s * 0.8, s], p, { ry: th, rx: PI / 2 - ph }); K.add('disc', 0, crater, [s * 1.6, 0.02, s * 1.6], p, { ry: th, rx: PI / 2 - ph }); }
+    { const p = onShell(sh, 0.9, 0.75, 0.98); strut(K, 'limb', 0xc4c9cf, 0.03, p, [p[0], p[1] + 0.6, p[2]]); K.add('box', 0, 0xd8182a, [0.03, 0.2, 0.3], [p[0], p[1] + 0.48, p[2] + 0.15]); K.add('cube', 0, 0xffffff, [0.035, 0.06, 0.3], [p[0], p[1] + 0.48, p[2] + 0.15]); } },
+  /* WORMHOLE STILTS (wormhole): two glowing spiral arms wound round the body, a bright core at the back */
+  wormhole: (K, sh) => { const v1 = 0xb05aff, v2 = 0x5ad8ff;
+    for (let arm = 0; arm < 2; arm++) for (let k = 0; k < 16; k++) { const th = arm * PI + k * 0.42, ph = -0.65 + k * 0.085; K.add('cube', 0, k % 2 ? v1 : v2, [0.16, 0.05, 0.1], onShell(sh, th, ph, 1.01), { ry: th, rx: PI / 2 - ph, rz: 0.5, glow: 0.9 }); }
+    K.add('ball', 0, 0xffffff, [0.18, 0.18, 0.18], onShell(sh, PI, 0.1, 1.04), { glow: 1 }); },
+  /* GRID STILTS (grid): glowing circuit traces running up the body, an antenna with a light on top */
+  grid: (K, sh) => { const c = 0x3af0ff, m = 0xff2ad0;
+    for (let i = 0; i < 8; i++) { const th = 0.6 + i * 0.68; for (let k = 0; k < 4; k++) { const ph = -0.5 + k * 0.28; K.add('cube', 0, c, [0.025, 0.25, 0.025], onShell(sh, th + (k % 2) * 0.1, ph, 1.01), { ry: th, rx: -ph, glow: 1 }); } K.add('cube', 0, m, [0.07, 0.07, 0.07], onShell(sh, th, 0.5, 1.02), { glow: 1 }); }
+    { const p = onShell(sh, -0.7, 0.8, 0.98); strut(K, 'limb', 0x0a1a22, 0.04, p, [p[0], p[1] + 0.5, p[2]]); K.add('ball', 0, m, [0.12, 0.12, 0.12], [p[0], p[1] + 0.55, p[2]], { glow: 1 }); } },
+  /* VOID STILTS (void): black crystal shards growing out of it, cracks glowing purple between them */
+  void: (K, sh) => { const shard = 0x0c0a14, glowC = 0x8a3aff;
+    for (let i = 0; i < 9; i++) { const th = 0.9 + i * 0.55, ph = -0.3 + ((i * 0.37) % 1) * 0.9; strut(K, 'spike', shard, 0.2, onShell(sh, th, ph, 0.85), onShell(sh, th + 0.1, ph + 0.15, 1.35 + (i % 3) * 0.12)); }
+    for (let i = 0; i < 7; i++) { const th = 0.5 + i * 0.8, ph = -0.4 + (i % 3) * 0.35; K.add('cube', 0, glowC, [0.02, 0.3, 0.02], onShell(sh, th, ph, 1.01), { ry: th, rx: -ph, rz: (i % 2) * 0.8 - 0.4, glow: 1 }); } },
+  /* GLITCH STILTS (glitch): pixel blocks knocked loose and stuck back in the wrong places, scan lines across it */
+  glitch: (K, sh) => { const c = [0xff2ad0, 0x2af0ff, 0x2a6aff, 0xffffff, 0xffe12a];
+    for (let i = 0; i < 14; i++) { const th = i * 2.1, ph = -0.6 + ((i * 0.29) % 1) * 1.3; K.add('cube', 0, c[i % 5], [0.16 + (i % 2) * 0.12, 0.12, 0.14], onShell(sh, th, ph, 1.04 + (i % 3) * 0.04), { ry: th, glow: 0.7 }); }
+    for (const ph of [-0.3, 0.05, 0.4]) { const r = cos(ph); K.add(torG(0.03), 0, c[1], [sh[0] * r + 0.02, 0.6, sh[2] * r + 0.02], [0, 0.8 + sin(ph) * sh[1], 0], { glow: 1 }); } },
 };
 export function walkerBespoke(head, key, sh) { const B = WALKER_BESPOKE[key]; if (!B) return null; const old = head.getObjectByName('v2wbody'); if (old) old.parent.remove(old);
   const m = new THREE.Mesh(once('wb:' + key + sh.join(','), () => { const K = kit(); B(K, sh); return K.build(); }), vMat({})); m.name = 'v2wbody'; head.add(m); return m; }

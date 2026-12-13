@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { STORM_ITEMS as I } from './tornado.js';
 import { recolor } from './air/craft.js';
-import { VSCULPT, sculptSaucer, peppermints, lavaJoints, walkerBespoke } from './vehicle2.js';
+import { VSCULPT, sculptSaucer, saucerBespoke, peppermints, lavaJoints, walkerBespoke } from './vehicle2.js';
 
 const TAU = Math.PI * 2, PI = Math.PI;
 const css = (c) => '#' + c.toString(16).padStart(6, '0');
@@ -288,7 +288,7 @@ export function styleSaucer(body, key, kit) { const st = SAUCER[key]; if (!st) r
   if (st.lava) { const lv = lavaT([3, 1]); hm.map = lv.map; hm.emissiveMap = lv.glow; }
   if (st.wire) { hm.emissiveMap = gridT([12, 6]); Object.assign(hm, { transparent: true, opacity: 0.9 }); }
   if (hull) { if (st.hullGeo) hull.geometry = st.hullGeo(); hull.material = hm; } u.hullMat = hm;
-  { const od = body.getObjectByName('v2detail'); if (od) od.parent.remove(od); } if (VSCULPT && hull && !st.hullGeo && !st.wire) sculptSaucer(body, hull, hm, key); /* the sculpted hull and its detail, in this skin's paint */
+  { const od = body.getObjectByName('v2detail'); if (od) od.parent.remove(od); } if (VSCULPT && hull && ((!st.hullGeo && !st.wire) || saucerBespoke(key))) sculptSaucer(body, hull, hm, key); /* the sculpted hull and its detail, in this skin's paint */
   recolor(body, [[0x3a2260, st.under], [0xc9a6ff, st.band], [0xff5ae0, st.pods]]);
   const rg = u.ring; rg.geometry = st.rimGeo ? st.rimGeo() : RIM; const rt = rimT(st.rim).clone(); rt.needsUpdate = true; rg.material = BM(0xffffff, { map: rt });
   u.eye.material = BM(st.eye ?? st.pods); u.shield.material = u.shield.material.clone(); u.shield.material.color.setHex(st.shield ?? st.pods);
