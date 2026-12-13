@@ -5,6 +5,7 @@
 // units: the body sits WALK_Y above the street. userData carries the names the saucer's model has (ring, pods, pilot,
 // dome, eye, shield) so the game's look code drives both, plus the legs, arms and the searchlight.
 import * as THREE from 'three';
+import { VSCULPT, heavyLegs } from '../vehicle2.js';
 
 export const WALK_Y = 4.6; // the body's height above the street (the hips)
 const HIP_R = 0.6, FOOT_R = 2.1; // how far out the hips sit, and where the feet come down (from the middle)
@@ -60,6 +61,7 @@ export function makeWalker(pal = WALKER_PAL.base) { const [cBody, cLeg, cGlow, c
     legs.push({ a, hip, thigh, knee, shin, foot, at: new THREE.Vector3(), from: new THREE.Vector3(), to: new THREE.Vector3(), t: 1, i }); }
   g.userData = { walker: true, head, dome, driver, ring, pilot, eye, pods, shield, legs, arms, searchlight, lamp, beamM, phase: 0, look: pal,
     shell, bands, fins, skirt, collar, eyeRim, lamps, mats: { legM, bodyM, glowM, darkM } }; /* (the parts a skin repaints: craftLooks.js dressWalker) */
+  if (VSCULPT) heavyLegs(g); /* armoured legs, rams, joint housings, three-toed feet (vehicle2.js) */
   return g; }
 
 const v = new THREE.Vector3(), w = new THREE.Vector3(), DOWN = new THREE.Vector3(0, -1, 0), q = new THREE.Quaternion();
@@ -68,13 +70,13 @@ function poseLeg(l, hipL, footL) { const d = footL.clone().sub(hipL), len = d.le
   const knee = hipL.clone().addScaledVector(d, 0.4).addScaledVector(out, 0.35).add(w.set(0, Math.max(0.6, 2.4 - len * 0.25), 0)); l.hip.position.copy(hipL);
   const a1 = knee.clone().sub(hipL), a2 = footL.clone().sub(knee);
   l.thigh.quaternion.setFromUnitVectors(DOWN, a1.clone().normalize()); sizePart(l.thigh, a1.length(), 0.11);
-  l.knee.position.copy(a1); l.shin.quaternion.setFromUnitVectors(DOWN, a2.clone().normalize()); sizePart(l.shin, a2.length(), 0.085); l.foot.position.copy(footL); }
+  l.knee.position.copy(a1); l.shin.quaternion.setFromUnitVectors(DOWN, a2.clone().normalize()); sizePart(l.shin, a2.length(), 0.085); l.foot.position.copy(footL); if (l.heavy) l.foot.rotation.y = Math.atan2(out.x, out.z); }
 
 // walking: the body turns to face the way it goes, and so do the hips; each leg in turn lifts and steps to its spot round
 // the body, a little ahead. Returns the feet that came down this frame (world positions) so the game can stomp what is under
 export function walkerTick(g, dt, x, z, y, vx, vz, face) { const u = g.userData, sp = Math.hypot(vx, vz), planted = [];
   u.head.rotation.y = face; u.head.position.y = Math.sin(u.phase * 2) * 0.05 * Math.min(1, sp) + 0.15;
-  u.phase += dt * (sp > 0.3 ? 2.4 : 0.5);
+  u.phase += dt * (sp > 0.3 ? 2.4 : 0.5); if (u.legs[0] && u.legs[0].heavy) u.ring.rotation.z += dt * (0.6 + sp * 0.4); /* the band of lights turns round the waist */
   for (const A of u.arms) A.chain.forEach((seg, i) => { seg.rotation.x = Math.sin(u.phase * 1.3 + i * 0.6 + A.s) * 0.18 + (i ? 0.08 : 0.25) + sp * 0.02; seg.rotation.z = A.s * (i ? 0.06 : 0.35) + Math.sin(u.phase + i) * 0.05; });
   const stepT = 0.42, busy = u.legs.some((o) => o.t < 0.55);
   for (const l of u.legs) { const ang = l.a + face, hipL = v.set(Math.sin(ang) * HIP_R, 0, Math.cos(ang) * HIP_R).clone(), home = new THREE.Vector3(x + Math.sin(ang) * FOOT_R + vx * 0.3, 0, z + Math.cos(ang) * FOOT_R + vz * 0.3);

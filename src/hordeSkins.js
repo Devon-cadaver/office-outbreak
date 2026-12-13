@@ -8,6 +8,8 @@
 //   hordeGiant(id)       a Grave Giant in the horde's look, built like makeGiant (horde.js)
 //   hordePreview(id)     a shop picture: three zombies and a glooper shambling on the spot
 import * as THREE from 'three';
+import { makeFigure, SCULPT, crowdGeo, sculptCrowdShader } from './figure2.js';
+import { animateWalk } from './poster/characters.js';
 import { mergeParts } from './perf.js';
 import { getEquipped, townShare, townSkin, CHAR_SKINS } from './skins.js';
 import { HORDE_SKINS } from './hordeSkinData.js';
@@ -121,33 +123,36 @@ export const hordeOf = (id) => LOOKS[id] || LOOKS.classic;
 // ---------- the round's own zombies (Zombie Air Raid sets them as a round starts; the other games leave them alone) ----------
 // base: this level's default zombies, what every zombie outside the worn hordes is (null: the classic green).
 // carry: the horde beaten in the last round won: it is a quarter of this one too, while the worn hordes leave it room
-let baseLook = null, carryLook = null; const wornIds = () => (getEquipped().horde || []).map((x) => String(x).split(':')[1]).filter((k) => LOOKS[k]), okLook = (k) => (k && k !== 'classic' && LOOKS[k] ? k : null);
+let baseLook = null, carryLook = null, pickLook = null;
+/* the whole horde in one skin, picked on Zombie Air Raid's start screen (zombiePick.js): null = the shop mix as before */
+export function setHordePick(id) { pickLook = id === 'classic' ? 'classic' : LOOKS[id] ? id : null; }
+const pickNow = () => (pickLook === 'classic' ? null : pickLook); const wornIds = () => (getEquipped().horde || []).map((x) => String(x).split(':')[1]).filter((k) => LOOKS[k]), okLook = (k) => (k && k !== 'classic' && LOOKS[k] ? k : null);
 export function setHordeRound(base, carry) { baseLook = okLook(base); carryLook = okLook(carry); if (carryLook === baseLook) carryLook = null; }
 // what the horde is made of this round: [{ id, share }] (id 'classic' for the green ones), the shares adding up to 1
-export function hordeMix() { const l = wornIds(), s = townShare(l.length), out = l.map((id) => ({ id, share: s / l.length })); let rest = 1 - s;
+export function hordeMix() { if (pickLook) return [{ id: pickLook, share: 1 }]; const l = wornIds(), s = townShare(l.length), out = l.map((id) => ({ id, share: s / l.length })); let rest = 1 - s;
   if (carryLook && !l.includes(carryLook) && rest > 1e-6) { const c = Math.min(rest, townShare(l.length + 1) - s); out.push({ id: carryLook, share: c }); rest -= c; } if (rest > 1e-6) out.push({ id: baseLook || 'classic', share: rest }); return out; }
 // which horde a new zombie joins: one of the hordes worn (a quarter of the horde each), then the one carried over from the last round, and the level's own default for the rest; null for the classic green
-export function hordeLook() { const l = wornIds(), r = Math.random(), s = townShare(l.length); if (l.length && r < s) return l[(Math.random() * l.length) | 0]; if (carryLook && !l.includes(carryLook) && r < townShare(l.length + 1)) return carryLook; return baseLook; }
+export function hordeLook() { if (pickLook) return pickNow(); const l = wornIds(), r = Math.random(), s = townShare(l.length); if (l.length && r < s) return l[(Math.random() * l.length) | 0]; if (carryLook && !l.includes(carryLook) && r < townShare(l.length + 1)) return carryLook; return baseLook; }
 // a Grave Giant's look: every giant wears one of the hordes worn (no share roll); with none worn, the level's own zombies or the ones carried over (null: the classic giant)
-export function hordeAny() { const l = wornIds(), pool = l.length ? l : [baseLook, carryLook].filter(Boolean); return pool.length ? pool[(Math.random() * pool.length) | 0] : null; }
+export function hordeAny() { if (pickLook) return pickNow(); const l = wornIds(), pool = l.length ? l : [baseLook, carryLook].filter(Boolean); return pool.length ? pool[(Math.random() * pool.length) | 0] : null; }
 // two neighbouring colours of a horde's fall puff (the effect fades from one to the other)
 export function puffPair(id) { const p = hordeOf(id).puff, i = (Math.random() * p.length) | 0; return [p[i], p[(i + 1) % p.length]]; }
 // the townsfolk outfits that would look like a horde being worn (Air Raid's townsfolk leave these off)
-export function hordeClashes() { return [...wornIds(), baseLook, carryLook].filter(Boolean).map((k) => LOOKS[k]).filter((L) => L && L.clash).map((L) => L.clash); }
+export function hordeClashes() { return [pickNow(), ...wornIds(), baseLook, carryLook].filter(Boolean).map((k) => LOOKS[k]).filter((L) => L && L.clash).map((L) => L.clash); }
 // Air Raid's townsfolk outfit, leaving off any that would look like a horde being worn
 export function airTownSkin() { const bad = hordeClashes(); if (!bad.length) return townSkin(); const l = (getEquipped().npc || []).filter((id) => !bad.includes(String(id).split(':')[1] || id)), era = getEra();
   const s = l.length && Math.random() < townShare(l.length) ? CHAR_SKINS[String(l[(Math.random() * l.length) | 0]).split(':')[1]] || null : null; return era === 'past' || era === 'future' ? s || CHAR_SKINS[era === 'past' ? 'cowpoke' : 'neon'] : s; }
 // a full-size zombie in a horde's look (poster/characters.js makeCharacter's horde option): the matching townsfolk outfit's
 // shapes where there is one (Skeleton, Vampire, Mummy...), the horde's colours otherwise, and its eye glow
 export function hordeBody(id) { const L = LOOKS[id]; if (!L || id === 'classic') return null; const cs = L.clash && CHAR_SKINS[L.clash], c = L.cols();
-  return { outfit: { shirt: c[0], pants: c[1], skin: c[2], hair: c[3], tie: null }, dress: cs ? shareSheet(cs.dress) : null, eye: L.eye }; } /* (the horde's own colours: a borrowed outfit gives only its shapes) */
+  return { id, gland: L.gland, outfit: { shirt: c[0], pants: c[1], skin: c[2], hair: c[3], tie: null }, dress: cs ? shareSheet(cs.dress) : null, eye: L.eye }; } /* (the horde's own colours: a borrowed outfit gives only its shapes) */
 // an outfit's see-through parts (the Ghost's sheet) share one material per colour instead of one each
 const sheets = new Map(); function shareSheet(dress) { return dress && ((p) => { dress(p); p.g.traverse((m) => { const t = m.material; if (!m.isMesh || !t || !t.transparent || t.type !== 'MeshLambertMaterial') return; const k = t.color.getHex() + ':' + t.opacity; if (!sheets.has(k)) sheets.set(k, t); else if (sheets.get(k) !== t) { t.dispose(); m.material = sheets.get(k); } }); }); }
 export const hordeCols = (id, spit = false) => { const L = hordeOf(id); return spit ? L.spit : L.cols(); };
 
 // ---------- the stand-in figure ----------
 const m4 = new THREE.Matrix4(), eu = new THREE.Euler(), tc = new THREE.Color(), figs = {};
-export function hordeFigure(id) { const L = hordeOf(id); if (figs[L.id]) return figs[L.id]; const parts = [];
+export function hordeFigure(id, mut = null) { const L = hordeOf(id); if (SCULPT) return crowdGeo(mut ? 'mutant' : 'horde', { look: L.id, eye: L.eye, gland: L.gland, seed: 1, mut: mut || undefined }); if (figs[L.id]) return figs[L.id]; const parts = [];
   L.fig((g, sx, sy, sz, x, y, z, slot, limb = 0, col = 0, rx = 0, rz = 0) => { const p = g.index ? g.toNonIndexed() : g.clone(); for (const a of Object.keys(p.attributes)) if (a !== 'position' && a !== 'normal') p.deleteAttribute(a);
     p.scale(sx, sy, sz); if (rx || rz) p.applyMatrix4(m4.makeRotationFromEuler(eu.set(rx, 0, rz))); p.translate(x, y, z);
     const n = p.attributes.position.count, ap = new Float32Array(n * 2), ac = new Float32Array(n * 3); tc.setHex(col); for (let i = 0; i < n; i++) { ap[i * 2] = slot; ap[i * 2 + 1] = limb; ac[i * 3] = tc.r; ac[i * 3 + 1] = tc.g; ac[i * 3 + 2] = tc.b; }
@@ -155,7 +160,7 @@ export function hordeFigure(id) { const L = hordeOf(id); if (figs[L.id]) return 
   const out = new THREE.BufferGeometry(); for (const [k, n] of [['position', 3], ['normal', 3], ['aPart', 2], ['aCol', 3]]) { let len = 0; for (const p of parts) len += p.attributes[k].array.length; const arr = new Float32Array(len); let o = 0; for (const p of parts) { arr.set(p.attributes[k].array, o); o += p.attributes[k].array.length; } out.setAttribute(k, new THREE.BufferAttribute(arr, n)); }
   for (const p of parts) p.dispose(); return (figs[L.id] = out); }
 // the crowd's shader (crowd.js) plus slot 5 (aCol) and limb 5 (a gentle sway from the shoulders)
-export function patchCrowdShader(sh) { sh.vertexShader = sh.vertexShader
+export function patchCrowdShader(sh) { if (SCULPT) return sculptCrowdShader(sh); sh.vertexShader = sh.vertexShader
   .replace('#include <common>', '#include <common>\nattribute vec2 aPart; attribute vec3 aCol; attribute vec3 iShirt; attribute vec3 iPants; attribute vec3 iSkin; attribute vec3 iHair; attribute vec3 iAnim;')
   .replace('#include <begin_vertex>', `#include <begin_vertex>
     if (aPart.y > 0.5) { bool leg = aPart.y < 2.5; float pivot = leg ? 0.95 : 1.68, sw = sin(iAnim.x) * iAnim.y;
@@ -195,18 +200,11 @@ export function hordeGiant(id, k = 0, { size: G_SIZE = 1.45, hip: G_HIP = 2.2 } 
 
 // ---------- the shop picture: three of the horde and a glooper, shambling on the spot, turning slowly ----------
 let pvMat = null; const pvMade = new Map();
-export function hordePreview(id) { if (pvMade.has(hordeOf(id).id)) return pvMade.get(hordeOf(id).id); const L = hordeOf(id), grp = new THREE.Group(), geo = hordeFigure(L.id).clone(), A = {};
-  for (const k of ['iShirt', 'iPants', 'iSkin', 'iHair', 'iAnim']) { A[k] = new THREE.InstancedBufferAttribute(new Float32Array(12), 3); geo.setAttribute(k, A[k]); }
-  if (!pvMat) { pvMat = new THREE.MeshLambertMaterial({ vertexColors: true }); pvMat.onBeforeCompile = patchCrowdShader; }
-  const mesh = new THREE.InstancedMesh(geo, pvMat, 4); mesh.frustumCulled = false;
-  const glow = (geom, n) => { const m = new THREE.InstancedMesh(geom, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }), n); m.frustumCulled = false; m.renderOrder = 2; return m; };
-  const eyes = glow(new THREE.SphereGeometry(1, 6, 4), 8), sac = glow(new THREE.IcosahedronGeometry(1, 1), 1); grp.add(mesh, eyes, sac);
-  const mob = [[-1.3, -0.35, 0], [-0.05, -1.0, 0], [0.15, 0.75, 0], [1.3, -0.1, 1]].map(([x, z, spit]) => ({ x, z, spit, cols: spit ? L.spit : L.cols(), ph: Math.random() * 6 }));
-  const v = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3(), mm = new THREE.Matrix4(), m2 = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0), lin = (hex) => tc.setHex(hex);
-  grp.userData.tick = (dt, t) => { const yaw = 0.45 + Math.sin(t * 0.5) * 0.75, c = Math.cos(yaw), sn = Math.sin(yaw); let en = 0;
-    mob.forEach((m, i) => { const sc = m.spit ? 1.11 : 1, x = m.x * c + m.z * sn, z = -m.x * sn + m.z * c, y = L.bob ? 0.12 + Math.sin(t * 2.4 + i) * 0.07 : 0; q.setFromAxisAngle(UP, yaw); mm.compose(v.set(x, y, z), q, s.setScalar(sc)); mesh.setMatrixAt(i, mm);
-      ['iShirt', 'iPants', 'iSkin', 'iHair'].forEach((k, j) => { lin(m.cols[j]); A[k].setXYZ(i, tc.r, tc.g, tc.b); }); A.iAnim.setXYZ(i, m.ph + t * 4.2, 0.42, 1);
-      const k = sc / 0.35; for (const g of L.glows) { v.set(g[0], g[1], g[2]).applyMatrix4(mm); eyes.setMatrixAt(en, m2.compose(v, q, s.set(g[3] * k, g[4] * k, g[5] * k))); eyes.setColorAt(en++, tc.setHex(L.eye)); }
-      if (m.spit) { v.set(0, 1.25, -0.05).applyMatrix4(mm); sac.setMatrixAt(0, m2.compose(v, q, s.setScalar(0.17 * k * (1 + Math.sin(t * 5) * 0.15)))); sac.setColorAt(0, tc.setHex(L.gland).multiplyScalar(0.75)); } });
-    mesh.instanceMatrix.needsUpdate = true; for (const a in A) A[a].needsUpdate = true; eyes.count = en; eyes.instanceMatrix.needsUpdate = true; eyes.instanceColor.needsUpdate = true; sac.instanceMatrix.needsUpdate = true; sac.instanceColor.needsUpdate = true; };
+/* the Skin Shop's card: three of the horde and one of its specials (a different one per skin) in the sculpted style (figure2.js) */
+const PV_MUT = ['spitter', 'exploder', 'giant', 'screamer', 'crawler', 'charger', 'stinker', 'shocker', 'party', 'reanimator', 'lobber', 'sticky'];
+export function hordePreview(id) { const L = hordeOf(id); if (pvMade.has(L.id)) return pvMade.get(L.id); const grp = new THREE.Group(), ids = Object.keys(LOOKS), mut = PV_MUT[Math.max(0, ids.indexOf(L.id) - 1) % PV_MUT.length];
+  const figs = [[-1.3, -0.35, 0], [-0.05, -1.0, 0], [0.15, 0.75, 0], [1.3, -0.1, 1]].map(([x, z, sp], i) => { const c = L.cols(), v = { look: L.id, shirt: c[0], pants: c[1], skin: c[2], hairC: c[3], eye: L.eye, gland: L.gland, seed: i % 3 };
+    const f = sp ? makeFigure('mutant', { ...v, mut }) : makeFigure('horde', v); f.scale.setScalar(sp && mut === 'giant' ? 1.35 : 1); grp.add(f); return { f, x, z }; });
+  grp.userData.tick = (dt, t) => { const yaw = 0.45 + Math.sin(t * 0.5) * 0.75, c = Math.cos(yaw), sn = Math.sin(yaw);
+    figs.forEach(({ f, x, z }, i) => { f.position.set(x * c + z * sn, L.bob ? 0.12 + Math.sin(t * 2.4 + i) * 0.07 : 0, -x * sn + z * c); f.rotation.y = yaw; animateWalk(f, Math.min(dt || 0.016, 0.05), 0.55); }); };
   grp.scale.setScalar(0.72); grp.userData.tick(0, 0); pvMade.set(L.id, grp); return grp; }

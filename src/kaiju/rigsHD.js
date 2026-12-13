@@ -6,16 +6,25 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { KSET } from './kaijuStyle.js';
 
 const mats = new Map();
 // smooth-shaded matte (skin), shiny (metal) or glowing (eyes, plates)
 const M = (c, kind = 'skin') => { const k = c + kind; if (!mats.has(k)) mats.set(k, kind === 'glow' ? new THREE.MeshBasicMaterial({ color: c }) : kind === 'metal' ? new THREE.MeshPhongMaterial({ color: c, shininess: 60, specular: 0x555555 }) : new THREE.MeshLambertMaterial({ color: c })); return mats.get(k); };
-const geos = new Map(); const geo = (k, make) => { if (!geos.has(k)) geos.set(k, make()); return geos.get(k); };
-const SPH = () => geo('sph', () => new THREE.SphereGeometry(0.5, 14, 9));
-const CAP = () => geo('cap', () => new THREE.CapsuleGeometry(0.5, 1, 3, 10));
+const geos = new Map(); const geo = (k, make) => { k += KSET.sculpt ? '+' : ''; if (!geos.has(k)) geos.set(k, make()); return geos.get(k); };
+/* the sculpted shapes (Dec 2026 overhaul, KSET.sculpt): fewer, bigger facets, pushed in and out a little so every limb and
+   belly is lumpy and hand-carved instead of machine-smooth; a capsule bulges in the middle like a muscle. The same
+   position always moves the same way, so seams never crack. */
+const _lv = new THREE.Vector3();
+function lumpy(g, amt, bulge = 0) { const P = g.attributes.position, N = g.attributes.normal;
+  for (let i = 0; i < P.count; i++) { _lv.fromBufferAttribute(P, i); const h = Math.sin(_lv.x * 37.1 + _lv.y * 91.7 + _lv.z * 53.3) * 43758.5453, r = (h - Math.floor(h)) - 0.5;
+    const b = bulge ? 1 + bulge * Math.cos(Math.min(1, Math.abs(_lv.y) / 0.5) * Math.PI / 2) : 1; P.setXYZ(i, _lv.x * b + N.getX(i) * r * amt, _lv.y + N.getY(i) * r * amt, _lv.z * b + N.getZ(i) * r * amt); }
+  g.computeVertexNormals(); return g; }
+const SPH = () => geo('sph', () => KSET.sculpt ? lumpy(new THREE.SphereGeometry(0.5, 10, 7), 0.045) : new THREE.SphereGeometry(0.5, 14, 9));
+const CAP = () => geo('cap', () => KSET.sculpt ? lumpy(new THREE.CapsuleGeometry(0.5, 1, 2, 8), 0.04, 0.09) : new THREE.CapsuleGeometry(0.5, 1, 3, 10));
 const CON = () => geo('con', () => new THREE.ConeGeometry(0.5, 1, 6));
-const CYL = () => geo('cyl', () => new THREE.CylinderGeometry(0.5, 0.5, 1, 12));
-const RBX = () => geo('rbx', () => new RoundedBoxGeometry(1, 1, 1, 2, 0.12));
+const CYL = () => geo('cyl', () => new THREE.CylinderGeometry(0.5, 0.5, 1, KSET.sculpt ? 8 : 12));
+const RBX = () => geo('rbx', () => KSET.sculpt ? new RoundedBoxGeometry(1, 1, 1, 1, 0.17) : new RoundedBoxGeometry(1, 1, 1, 2, 0.12)); /* sculpted: one bevel facet on every edge */
 const TOR = () => geo('tor', () => new THREE.TorusGeometry(0.5, 0.12, 6, 16));
 const PLATE = () => geo('plate', () => { const s = new THREE.Shape(); s.moveTo(-0.5, 0); s.lineTo(-0.32, 0.38); s.lineTo(-0.18, 0.3); s.lineTo(0, 1); s.lineTo(0.18, 0.3); s.lineTo(0.32, 0.38); s.lineTo(0.5, 0); s.lineTo(-0.5, 0);
   const g = new THREE.ExtrudeGeometry(s, { depth: 0.12, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.03, bevelSegments: 1 }); g.translate(0, 0, -0.06); return g; });

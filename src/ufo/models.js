@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { makeSaucer } from '../ally/foeModels.js';
 import { mergeParts } from '../perf.js';
+import { VSCULPT, sculptSaucer } from '../vehicle2.js';
 
 const L = (c) => new THREE.MeshLambertMaterial({ color: c });
 const bx = new THREE.BoxGeometry(1, 1, 1), sph = new THREE.SphereGeometry(0.5, 12, 8);
@@ -27,7 +28,8 @@ export function makeShip() {
   part(pilot, sph, L(0x5a3a8a), 0.5, 0.3, 0.42, 0, -0.06, 0); part(pilot, sph, skin, 0.5, 0.46, 0.46, 0, 0.26, 0);
   for (const x of [-0.11, 0.11]) { const e = part(pilot, sph, dark, 0.15, 0.2, 0.08, x, 0.28, 0.19); e.rotation.z = x > 0 ? -0.5 : 0.5; }
   part(pilot, bx, skin, 0.025, 0.24, 0.025, 0, 0.58, 0); part(pilot, sph, new THREE.MeshBasicMaterial({ color: 0xffd24a }), 0.09, 0.09, 0.09, 0, 0.71, 0);
-  mergeParts(shell); mergeParts(pods); mergeParts(pilot); // (the glowing hull is left out of the merge on its own: merged parts can't glow)
+  mergeParts(shell); mergeParts(pods); mergeParts(pilot);
+  if (VSCULPT) { let h = null; g.traverse((m) => { if (m.isMesh && m.geometry.type === 'LatheGeometry' && !h) h = m; }); if (h) { h.material = h.material.clone(); sculptSaucer(g, h, h.material); } } /* the sculpted hull (vehicle2.js) */ // (the glowing hull is left out of the merge on its own: merged parts can't glow)
   u.pilot = pilot; u.dome = dome; u.pods = pods; return g;
 }
 

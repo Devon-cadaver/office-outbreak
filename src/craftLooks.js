@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { STORM_ITEMS as I } from './tornado.js';
 import { recolor } from './air/craft.js';
+import { VSCULPT, sculptSaucer, peppermints, lavaJoints, walkerBespoke } from './vehicle2.js';
 
 const TAU = Math.PI * 2, PI = Math.PI;
 const css = (c) => '#' + c.toString(16).padStart(6, '0');
@@ -287,6 +288,7 @@ export function styleSaucer(body, key, kit) { const st = SAUCER[key]; if (!st) r
   if (st.lava) { const lv = lavaT([3, 1]); hm.map = lv.map; hm.emissiveMap = lv.glow; }
   if (st.wire) { hm.emissiveMap = gridT([12, 6]); Object.assign(hm, { transparent: true, opacity: 0.9 }); }
   if (hull) { if (st.hullGeo) hull.geometry = st.hullGeo(); hull.material = hm; } u.hullMat = hm;
+  { const od = body.getObjectByName('v2detail'); if (od) od.parent.remove(od); } if (VSCULPT && hull && !st.hullGeo && !st.wire) sculptSaucer(body, hull, hm, key); /* the sculpted hull and its detail, in this skin's paint */
   recolor(body, [[0x3a2260, st.under], [0xc9a6ff, st.band], [0xff5ae0, st.pods]]);
   const rg = u.ring; rg.geometry = st.rimGeo ? st.rimGeo() : RIM; const rt = rimT(st.rim).clone(); rt.needsUpdate = true; rg.material = BM(0xffffff, { map: rt });
   u.eye.material = BM(st.eye ?? st.pods); u.shield.material = u.shield.material.clone(); u.shield.material.color.setHex(st.shield ?? st.pods);
@@ -333,9 +335,9 @@ const WALKER = {
       M(X.head, G.c, st, [0.1, 0.34, 0.1], 0.03, h + 0.12, 0, 0, 0, -0.2); M(X.head, new THREE.TorusGeometry(0.15, 0.026, 6, 18, PI * 1.6), PH(0x3a8a2a), 1, -0.18, h + 0.06, 0.06, 0.3, 0.6, 0); M(X.head, G.s2, PH(0x3a8a2a), [0.2, 0.03, 0.11], 0.22, h + 0.04, -0.06, 0, 0.5, -0.35);
       X.anim((dt, t) => { X.shell.material.emissiveIntensity = 0.8 + Math.sin(t * 11) * 0.08 + Math.sin(t * 23.7) * 0.07; }); } },
   christmas: { body: 0xffffff, map: () => sprinkT(0xffb8e0, [0xff3a5a, 0xffffff, 0x3ad0ff, 0x7dff3a, 0xffe14a], 'cs'), legs: 0xffffff, legMap: (w) => candyT(0xe8202a, 0xffffff, [1, w === 'shin' ? 12 : 4]), joint: 0xe8202a, feet: 0xe8202a, collar: 0xffffff, lights: 0xff3a5a, glowC: 0xff5a7a, bulb: [0xffd8f0, 0x3a1a2a, 0.4], beam: 0xffe0ee,
-    build(X) { candyCanes(X, 0xe8202a, 0xffffff); } },
+    build(X) { candyCanes(X, 0xe8202a, 0xffffff); if (VSCULPT) X.anim(peppermints(X.g)); } },
   fire: { body: 0xffffff, lava: true, shine: 30, legs: 0xffffff, legMap: (w) => { const l = lavaT([1, w === 'shin' ? 4 : 1.4]); return { map: l.map, glow: l.glow, e: 0xff6a14 }; }, joint: 0xff7a1a, jg: true, feet: 0xff7a1a, fg: true, collar: 0x1a0604, lights: 0xff6a1a, glowC: 0xffa02a, bulb: [0xff9a2a, 0xa83a00, 0.6], beam: 0xffb06a,
-    build(X) { X.anim((dt, t) => { X.shell.material.emissiveIntensity = 0.85 + Math.sin(t * 3) * 0.15; }); } },
+    build(X) { X.anim((dt, t) => { X.shell.material.emissiveIntensity = 0.85 + Math.sin(t * 3) * 0.15; }); if (VSCULPT) X.anim(lavaJoints(X.g)); } },
   shark: { body: 0xffffff, map: () => sharkT(), shine: 110, legs: 0xe4ecf4, joint: 0x1a2a4a, feet: 0x1a2a4a, collar: 0x14203a, lights: 0x6ac8ff, glowC: 0x7ad8ff, bulb: [0xbfe8ff, 0x1a3a5a, 0.35], beam: 0xbfe8ff,
     build(X) { M(X.head, G.k, PH(0x2a6ad8, { shininess: 90 }), [0.07, 0.75, 0.5], 0, X.sh[1] + 0.5, -0.5, -0.6, 0, 0); } },
   easter: { body: 0xffffff, map: () => eggT(), shine: 90, legs: 0xffffff, legMap: (w) => candyT(0xff7ad0, 0xffffff, [1, w === 'shin' ? 12 : 4]), joint: 0xff7ad0, feet: 0xb4a0f0, collar: 0xb4a0f0, lights: 0xfff09a, glowC: 0xfff09a, bulb: [0xfff0fa, 0x3a2a3a, 0.4], beam: 0xfff4c0,
@@ -367,14 +369,14 @@ const WALKER = {
 
 // a walker in its skin (or as it was, for keys without one)
 export function dressWalker(g, key) { const st = key && WALKER[key]; if (!st) return g; const u = g.userData, sh = st.shape || [0.92, 0.84, 0.88];
-  u.shell.scale.set(sh[0], sh[1], sh[2]); u.pilot.position.z = sh[2] - 0.72; for (const b of u.bands) b.visible = false; for (const f of u.fins) f.visible = false;
+  u.shell.scale.set(sh[0], sh[1], sh[2]); if (VSCULPT) walkerBespoke(u.head, key, sh); /* a body of its own (vehicle2.js) */ u.pilot.position.z = sh[2] - 0.72; for (const b of u.bands) b.visible = false; for (const f of u.fins) f.visible = false;
   for (const A of u.arms) { A.root.position.x = A.s * sh[0] * 0.97; A.root.visible = !!st.arms; }
   const bm = PH(st.body, { emissive: st.be || 0, shininess: st.shine ?? 80, specular: st.spec ?? 0x505050 }); if (st.map) bm.map = st.map(); if (st.glow) { const [gt, gc] = st.glow(); bm.emissiveMap = gt; bm.emissive.setHex(gc); }
   if (st.lava) { const lv = lavaT([2, 1]); bm.map = lv.map; bm.emissiveMap = lv.glow; bm.emissive.setHex(0xff6a14); }
   if (st.wire) { bm.emissiveMap = gridT([8, 4]); Object.assign(bm, { transparent: true, opacity: 0.9 }); M(u.shell, u.shell.geometry, BM(0x3af0ff, { wireframe: true, transparent: true, opacity: 0.5 }), 1.01); }
   u.shell.material = bm;
   const lm = legMats(st), jm = st.jg ? BM(st.joint) : PH(st.joint, { shininess: 90 }), fm = st.fg ? BM(st.feet) : PH(st.feet ?? st.body, { shininess: 80 });
-  for (const l of u.legs) { l.thigh.userData.tube.material = lm.thigh; l.shin.userData.tube.material = lm.shin; l.hip.children[0].material = jm; l.knee.children[0].material = jm; for (const r of [...l.thigh.userData.rings, ...l.shin.userData.rings]) r.material = jm; l.foot.material = fm; }
+  for (const l of u.legs) { l.thigh.userData.tube.material = lm.thigh; l.shin.userData.tube.material = lm.shin; l.hip.children[0].material = jm; l.knee.children[0].material = jm; for (const r of [...l.thigh.userData.rings, ...l.shin.userData.rings, ...(l.pistons || [])]) r.material = jm; l.foot.material = fm; }
   const am = PH(st.arm ?? st.legs, { shininess: 50 }); for (const A of u.arms) for (const s of A.chain) s.children[0].material = am;
   const cm = PH(st.collar, { shininess: 70 }); u.skirt.material = st.skirtMap ? PH(0xffffff, { map: st.skirtMap(), shininess: 60 }) : cm; u.collar.material = cm; u.eyeRim.material = cm;
   u.mats.glowM.color.setHex(st.glowC); u.ring.material.color.setHex(st.lights); u.shield.material = u.shield.material.clone(); u.shield.material.color.setHex(st.shield ?? st.glowC); u.beamM.color.setHex(st.beam ?? 0xfff2b0);

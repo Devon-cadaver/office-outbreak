@@ -4,6 +4,7 @@
 // swinging in step. The moment it comes near, or the game does anything else with it, the real body is back.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { SCULPT, crowdGeo, sculptCrowdShader } from './figure2.js';
 
 // the stand-in figure, in the same proportions as poster/characters.js. aPart = (colour slot, limb):
 // slot 0 shirt, 1 trousers, 2 skin, 3 hair, 4 dark. limb 0 none, 1 left leg, 2 right leg, 3 left arm, 4 right arm
@@ -19,10 +20,10 @@ function figure() {
 }
 // opt (the horde skins, hordeSkins.js): geo, a figure of its own (its fixed colours in aCol); shader, its own shader patch
 export function createCrowd(scene, max = 420, opt = {}) {
-  const geo = opt.geo ? opt.geo.clone() : figure(), mk = (n) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(max * n), n); a.setUsage(THREE.DynamicDrawUsage); return a; };
+  const geo = opt.geo ? opt.geo.clone() : SCULPT ? crowdGeo('civilian', { hair: 'short', face: 'surprise', seed: 1 }).clone() : figure(), mk = (n) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(max * n), n); a.setUsage(THREE.DynamicDrawUsage); return a; };
   const A = { iShirt: mk(3), iPants: mk(3), iSkin: mk(3), iHair: mk(3), iAnim: mk(3) }; for (const k in A) geo.setAttribute(k, A[k]);
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
-  mat.onBeforeCompile = opt.shader || ((sh) => { sh.vertexShader = sh.vertexShader
+  mat.onBeforeCompile = opt.shader || (SCULPT && !opt.geo ? sculptCrowdShader : null) || ((sh) => { sh.vertexShader = sh.vertexShader
     .replace('#include <common>', '#include <common>\nattribute vec2 aPart; attribute vec3 iShirt; attribute vec3 iPants; attribute vec3 iSkin; attribute vec3 iHair; attribute vec3 iAnim; // iAnim: step phase, stride, arms (0 swinging, 1 held out in front, 2 up in the air)')
     .replace('#include <begin_vertex>', `#include <begin_vertex>
       if (aPart.y > 0.5) { bool leg = aPart.y < 2.5; float pivot = leg ? 0.95 : 1.68, sw = sin(iAnim.x) * iAnim.y;

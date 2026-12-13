@@ -6,7 +6,8 @@
 // 'ko') plays a one-shot over the top. rig.mouth / rig.hand / rig.chest are anchors for spells and throws.
 import * as THREE from 'three';
 import { HD, gripPose } from './rigsHD.js';
-import { styleKaiju, KAIJU_STYLE } from './kaijuStyle.js';
+import { styleKaiju, KAIJU_STYLE, KSET } from './kaijuStyle.js';
+import { sculptPumpkin, sculptHat } from './sculptSkins.js';
 
 const box = new THREE.BoxGeometry(1, 1, 1), cone = new THREE.ConeGeometry(0.5, 1, 4), cone8 = new THREE.ConeGeometry(0.5, 1, 8), ball = new THREE.IcosahedronGeometry(0.5, 1), cyl = new THREE.CylinderGeometry(0.5, 0.5, 1, 8), oct = new THREE.OctahedronGeometry(0.5, 0);
 const mats = new Map();
@@ -102,7 +103,7 @@ for (const [id, [name, spell, pal]] of Object.entries(RING_GEAR)) if (KAIJU_SKIN
 const NO_HEAD = new Set(['squid', 'blob', 'plant', 'crab', 'spider', 'ptero']);
 const glowMats = new Map(); const glowOf = (c) => { if (!glowMats.has(c)) glowMats.set(c, new THREE.MeshBasicMaterial({ color: c })); return glowMats.get(c); };
 // a jack-o'-lantern where the head was (size: the head's size), with flames licking up out of it
-function pumpkinHead(head, fx, size) {
+function pumpkinHead(head, fx, size) { if (KSET.sculpt) return sculptPumpkin(head, fx, size); /* the carved one (sculptSkins.js) */
   const p = grp(head, 0, 0.02, 0.04); p.scale.setScalar(size / 0.6); const pm = (col) => new THREE.MeshLambertMaterial({ color: col, emissive: 0x7a2a00 }); part(p, ball, 0xff7a1a, 0.62, 0.52, 0.58, 0, 0, 0).material = pm(0xff8a1a); part(p, ball, 0xe8661a, 0.5, 0.56, 0.62, 0, 0, 0).material = pm(0xf0701a); part(p, cyl, 0x2a6a1a, 0.07, 0.16, 0.07, 0, 0.32, 0);
   for (const x of [-0.12, 0.12]) part(p, cone, 0xffe24a, 0.1, 0.1, 0.04, x, 0.06, 0.29, 0, 0, Math.PI, true);
   part(p, box, 0xffe24a, 0.24, 0.05, 0.04, 0, -0.1, 0.29, 0, 0, 0, true); for (const x of [-0.06, 0.06]) part(p, box, 0xff7a1a, 0.04, 0.03, 0.05, x, -0.08, 0.3, 0, 0, 0, true);
@@ -124,7 +125,7 @@ function flamingSkull(head, fx, size) {
   fx.push((t) => { fl.forEach((f, i) => { f.scale.y = 0.7 + 0.2 * Math.sin(t * 12 + i * 1.7); f.position.y = 0.42 + 0.05 * Math.sin(t * 8 + i); }); tongues.forEach((f, i) => { f.scale.y = 0.32 + 0.14 * Math.sin(t * 15 + i * 2.3); }); jaw.rotation.x = Math.max(0, Math.sin(t * 2.2)) * 0.15; });
 }
 // a pointy witch's hat with an orange band, and a few little bats flapping round it
-function witchHat(parent, at, fx, size) {
+function witchHat(parent, at, fx, size) { if (KSET.sculpt) return sculptHat(parent, at, fx, size);
   const h = grp(parent, at.x, at.y, at.z); h.scale.setScalar(size); h.rotation.z = 0.15;
   part(h, cyl, 0x14101a, 0.95, 0.05, 0.95, 0, 0, 0); part(h, cone8, 0x14101a, 0.55, 0.85, 0.55, 0, 0.44, 0); part(h, cyl, 0xff7a1a, 0.58, 0.1, 0.58, 0, 0.08, 0, 0, 0, 0, true);
   const tip = grp(h, 0, 0.82, 0); part(tip, cone8, 0x14101a, 0.2, 0.3, 0.2, 0.08, 0.08, 0, 0, 0, -0.6);
@@ -145,7 +146,7 @@ export function buildKaiju(id, skin = false, lowDetail = false) {
   if (sk && sk.pumpkin) { g.updateMatrixWorld(true); const head = rig.mouth && rig.mouth.parent, o = K.opt || {};
     if (head && head !== body && !NO_HEAD.has(K.kind) && !o.ed && !o.pod) { const sz = new THREE.Box3().setFromObject(head).getSize(new THREE.Vector3()); head.traverse((m) => { if (m.isMesh) m.visible = false; }); pumpkinHead(head, fx, Math.min(0.7, Math.max(0.42, Math.max(sz.x, sz.z) * 1.05))); }
     else { const bb = new THREE.Box3().setFromObject(g), top = new THREE.Vector3((bb.min.x + bb.max.x) / 2, bb.max.y - 0.05, (bb.min.z + bb.max.z) / 2), par = rig.chest ? rig.chest.parent : body; witchHat(par, par.worldToLocal(top), fx, Math.min(0.9, (bb.max.x - bb.min.x) * 0.32)); } }
-  if (KAIJU_STYLE) styleKaiju({ g, body, mouth: rig.mouth, shadow: null }, KAIJU_STYLE); /* the cartoon finish: outlines, joints, cartoon eyes (kaijuStyle.js) */
+  g.userData.skin = look; if (KAIJU_STYLE) styleKaiju({ g, body, mouth: rig.mouth, shadow: null }, KAIJU_STYLE); /* the cartoon finish: outlines, joints, cartoon eyes (kaijuStyle.js) */
   const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.9, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.32, depthWrite: false })); shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.03; g.add(shadow);
   let t = Math.random() * 10, ft = t, actK = null, actT = 0, mt = 0; /* mt: how long it has been walking, counted by how fast (the sum of move * dt): the walk cycles run on this, so a change of speed never jumps the legs */
   return { id, def: K, g, body, shadow, fly: !!K.fly, tint: sk ? sk.spell : K.spellC != null ? K.spellC : K.borrow ? K.pal[4] : null, wrestler: K.kind === 'wrestler', mouth: rig.mouth, hand: rig.hand, chest: rig.chest, hammer: rig.hammer,

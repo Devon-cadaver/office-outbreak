@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { ghostify } from './skins.js';
 import { isFuture, isPast, hoverize, buildWagon } from './era.js';
+import { VSCULPT, sculptCar, carTrim, carExtras } from './vehicle2.js';
 
 const box = new THREE.BoxGeometry(1, 1, 1);
 const cyl = new THREE.CylinderGeometry(0.5, 0.5, 1, 10);
@@ -22,7 +23,10 @@ export function makeCar(color = 0x3f6fd8, skin = null) {
   part(box, body, 0.86, 0.06, 1.02, 0, 0.93, -0.15);
   for (const [wx, wz] of [[-0.47, 0.6], [0.47, 0.6], [-0.47, -0.6], [0.47, -0.6]]) { const w = part(cyl, dark, 0.36, 0.16, 0.36, wx, 0.18, wz); w.rotation.z = Math.PI / 2; }
   for (const hx of [-0.32, 0.32]) { part(box, head, 0.18, 0.1, 0.05, hx, 0.44, 0.96); part(box, tail, 0.18, 0.08, 0.05, hx, 0.44, -0.96); }
+  if (VSCULPT) carTrim(partC, color); /* bumpers, grille, mirrors (vehicle2.js) */
   if (skin) skin.dress(partC, 'car'); }
+  const anim = VSCULPT && skin ? carExtras(g, skin, partC) : null; /* bespoke ride parts and moving bits (vehicle2.js) */
+  if (VSCULPT) sculptCar(g); /* chamfered panels, real tyres (vehicle2.js) */
   if (skin && skin.ghost) ghostify(g);
   // headlight beams on the road ahead
   const beam = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 3.2), new THREE.MeshBasicMaterial({ color: 0xfff2b0, transparent: true, opacity: 0.14, depthWrite: false }));
@@ -30,7 +34,7 @@ export function makeCar(color = 0x3f6fd8, skin = null) {
   // smoke puffs appear as damage mounts
   const smokeMat = new THREE.MeshLambertMaterial({ color: 0x2a2a2e, transparent: true, opacity: 0.55, depthWrite: false });
   const smokes = []; for (let i = 0; i < 4; i++) { const s = new THREE.Mesh(box, smokeMat); s.visible = false; g.add(s); smokes.push({ m: s, t: Math.random() }); }
-  g.userData = { smokes, body, hp: 5, maxHp: 5, t: 0 };
+  g.userData = { smokes, body, hp: 5, maxHp: 5, t: 0, anim };
   if (isFuture()) hoverize(g);
   return g;
 }
@@ -50,7 +54,7 @@ export function rollVehicle(car, dist) {
   if (mo.legs.length) { mo.phase += dist * 3.2; mo.legs.forEach((L, i) => { const a = Math.sin(mo.phase + ((i % 2) ^ (L.z > 0 ? 1 : 0) ? Math.PI : 0)) * 0.55 * Math.min(1, dist * 30); const top = L.y + L.h / 2; L.m.rotation.x = a; L.m.position.y = top - Math.cos(a) * L.h / 2; L.m.position.z = L.z - Math.sin(a) * L.h / 2; }); }
 }
 export function animateCar(g, dt, moving) {
-  const u = g.userData; u.t += dt; if (moving) rollVehicle(g, 6.5 * dt);
+  const u = g.userData; u.t += dt; if (moving) rollVehicle(g, 6.5 * dt); if (u.anim) u.anim(dt, u.t, moving);
   // engine shake and damage smoke
   g.position.y = moving ? Math.sin(u.t * 40) * 0.01 : 0;
   const dmg = 1 - u.hp / u.maxHp; const n = Math.round(dmg * 4);

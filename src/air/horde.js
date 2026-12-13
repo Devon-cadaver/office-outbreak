@@ -15,7 +15,8 @@ import * as THREE from 'three';
 import { CELL, toWorld } from '../city.js';
 import { OUTFITS } from '../poster/characters.js';
 import { createCrowd } from '../crowd.js';
-import { hordeLook, hordeAny, hordeCols, hordeOf, hordeFigure, patchCrowdShader, hordeGiant, puffPair } from '../hordeSkins.js';
+import { hordeLook, hordeAny, hordeCols, hordeOf, hordeFigure, patchCrowdShader, hordeGiant, puffPair } from '../hordeSkins.js'
+import { SCULPT, lumpy, sculptBake, makeFigure } from '../figure2.js';
 import { mergeParts } from '../perf.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
@@ -50,7 +51,8 @@ export const TUNE = { zv: [0.5, 0.75], sv: [0.45, 0.6], smell: 3, fv: [2.0, 2.4]
 const GSKIN = 0x80a06c, GSKIN2 = 0x5c7650, GBOOT = 0x1c1e18, WOUND = 0x8a1010, GRAGS = [[0x3c4c7c, 0x282a3a], [0x7c3630, 0x30241f], [0x6c5032, 0x2c241c], [0x60666e, 0x2a2c32]]; // grey-green skin and dark rags (navy, maroon, brown, grey: never purple, so nothing about it says a certain green comic-book giant): a rotting body that stands out from the pale streets
 export const G_HIP = 2.2, G_SIZE = 1.45, G_R = 1.75; // hip height and overall scale (about 7.3 tall, hunched over: above all but the towers); G_R: how wide it is, for hits
 const gMats = new Map(), gMat = (c) => { let m = gMats.get(c); if (!m) gMats.set(c, (m = new THREE.MeshLambertMaterial({ color: c }))); return m; };
-const gBall = new THREE.IcosahedronGeometry(0.5, 1), gCap = new THREE.CapsuleGeometry(0.5, 1, 2, 7), gBox = new THREE.BoxGeometry(1, 1, 1); // low-poly and flat-shaded, like the kaiju: the facets give it a shape you can read from the air
+const gBall0 = new THREE.IcosahedronGeometry(0.5, 1), gCap0 = new THREE.CapsuleGeometry(0.5, 1, 2, 7), gBox = new THREE.BoxGeometry(1, 1, 1);
+const gBall = SCULPT ? lumpy(gBall0, 0.07) : gBall0, gCap = SCULPT ? lumpy(gCap0, 0.06, 0.1) : gCap0; /* sculpted: lumpy, and a capsule bulges like a muscle */ // low-poly and flat-shaded, like the kaiju: the facets give it a shape you can read from the air
 // the eyes: a hot core and a soft halo each, glowing, so they show from high up (one draw for all four)
 const gEyes = (() => { const parts = []; for (const s of [-1, 1]) for (const [r, c] of [[0.15, 0xf2ffc0], [0.26, 0x4a9a1a]]) { const g = new THREE.SphereGeometry(r, 10, 8).translate(s * 0.22, 0.4, 0.47), n = g.attributes.position.count, a = new Float32Array(n * 3), cc = new THREE.Color(c); for (let i = 0; i < n; i++) { a[i * 3] = cc.r; a[i * 3 + 1] = cc.g; a[i * 3 + 2] = cc.b; } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); parts.push(g); } return mergeGeometries(parts); })();
 const gEyeMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
@@ -59,15 +61,28 @@ const gShadow = new THREE.CircleGeometry(1, 20).rotateX(-Math.PI / 2), gShadowMa
 const gLineMat = new THREE.MeshBasicMaterial({ color: 0x0a1208, side: THREE.BackSide, fog: false });
 const gOutline = (geo, w) => { const g = new THREE.BufferGeometry(), P = geo.attributes.position, N = geo.attributes.normal, a = new Float32Array(P.count * 3); for (let i = 0; i < P.count; i++) { a[i * 3] = P.getX(i) + N.getX(i) * w; a[i * 3 + 1] = P.getY(i) + N.getY(i) * w; a[i * 3 + 2] = P.getZ(i) + N.getZ(i) * w; } g.setAttribute('position', new THREE.BufferAttribute(a, 3)); if (geo.index) g.setIndex(geo.index); return g; };
 // a horde skin's giant (hordeSkins.js hordeGiant) gets the same finish as makeGiant's: flat, unfogged paint and the outline
-function paintGiant(m) { const mat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x0e120c, flatShading: true, fog: false }), limbs = []; m.root.traverse((o) => { if (o.isMesh && o.material && o.material.vertexColors && !o.material.transparent) { o.material = mat; limbs.push(o); } });
+export function paintGiant(m) { if (SCULPT) sculptBake(m.root); const mat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x0e120c, flatShading: true, fog: false }), limbs = []; m.root.traverse((o) => { if (o.isMesh && o.material && o.material.vertexColors && !o.material.transparent) { o.material = mat; limbs.push(o); } });
   for (const o of limbs) { const l = new THREE.Mesh(gOutline(o.geometry, 0.07), gLineMat); l.position.copy(o.position); l.quaternion.copy(o.quaternion); l.scale.copy(o.scale); o.parent.add(l); } m.mat.dispose(); m.mat = mat; return m; }
+/* the sculpted Grave Giant (Dec 2026 overhaul): the same hulking Giant the horde skins have in Horde Havoc! (figure2.js
+   'mutant' giant), in the worn horde's look, scaled up to a Grave Giant's height. Its bones stand in for the old parts:
+   poseGiant moves them when m.fig is set. */
+export function figGiant(look = 'classic', k = 0) { const L = hordeOf(look), c = hordeCols(look), root = new THREE.Group(); root.rotation.order = 'YXZ';
+  const fig = makeFigure('mutant', { look, shirt: c[0], pants: c[1], skin: c[2], hairC: c[3], eye: L.eye, gland: L.gland, seed: (k % 3) + 1, mut: 'giant' }); fig.scale.setScalar(3.85); root.add(fig); const u = fig.userData;
+  const arms = [u.armL, u.armR]; for (const [i, el] of [u.elL, u.elR].entries()) { const hand = new THREE.Object3D(); hand.position.set(0, -0.36, 0.05); el.add(hand); arms[i].userData.hand = hand; }
+  const mat = u.mesh.material; mat.emissive = new THREE.Color(0x0e120c); mat.fog = false;
+  const shadow = new THREE.Mesh(gShadow, gShadowMat); shadow.scale.setScalar(2.3); shadow.position.y = 0.06; shadow.renderOrder = 1;
+  /* torso and head: holders in the old giant's units, for what a mini boss carries (the Digger's tombstone and hat) */
+  const sc = G_SIZE / 3.85, torso = new THREE.Group(); torso.position.y = 0.95; torso.scale.setScalar(sc); u.body.add(torso); const head = new THREE.Group(); head.position.set(0, 0.12, -0.04); head.scale.setScalar(sc); u.head.add(head);
+  return { root, body: fig, fig: true, u, torso, head, arms, legs: [u.legL, u.legR], mat, shadow }; }
 export function makeGiant(k = 0) { const [shirt, pants] = GRAGS[k % GRAGS.length], root = new THREE.Group(); root.rotation.order = 'YXZ'; /* it topples forward, whichever way it faces */
   const P = (par, geo, c, sx, sy, sz, x, y, z, rx = 0, rz = 0) => { const m = new THREE.Mesh(geo, gMat(c)); m.scale.set(sx, sy, sz); m.position.set(x, y, z); m.rotation.set(rx, 0, rz); par.add(m); return m; };
   const grp = (par, x, y, z) => { const g = new THREE.Group(); g.position.set(x, y, z); par.add(g); return g; }, wob = () => Math.random() - 0.5;
   const body = grp(root, 0, 0, 0); body.scale.setScalar(G_SIZE); const hips = grp(body, 0, G_HIP, 0);
   const legs = [-1, 1].map((s) => { const L = grp(hips, s * 0.56, 0, 0); P(L, gCap, pants, 0.74, 0.62, 0.74, 0, -0.62, 0); P(L, gCap, GSKIN2, 0.56, 0.48, 0.56, 0, -1.5, 0.03); /* a bare shin under the torn trouser leg */
     for (let i = 0; i < 3; i++) P(L, gBox, pants, 0.22, 0.34 + Math.random() * 0.2, 0.1, (i - 1) * 0.24, -1.2, 0.34 - Math.abs(i - 1) * 0.1, 0.2, wob() * 0.6); /* rags round the hem */
-    P(L, gBox, GBOOT, 0.64, 0.32, 1.0, 0, -2.04, 0.2); return L; });
+    P(L, gBox, GBOOT, 0.64, 0.32, 1.0, 0, -2.04, 0.2);
+    if (SCULPT) { P(L, gBox, GBOOT, 0.7, 0.1, 1.06, 0, -2.18, 0.2); P(L, gCap, 0xe8e0c8, 0.12, 0.3, 0.12, s * 0.22, -1.62, 0.24, 0.5, s * 0.6); for (let i = 0; i < 3; i++) P(L, gBox, 0x1a1a14, 0.18, 0.04, 0.05, s * 0.05, -0.8 - i * 0.14, 0.38, 0, 0.3); } /* a thick sole, a bone through the shin, stitches */
+    return L; });
   const torso = grp(hips, 0, 0, 0);
   P(torso, gCap, shirt, 2.1, 0.76, 1.45, 0, 1.18, 0); P(torso, gBall, shirt, 2.35, 1.2, 1.5, 0, 1.95, -0.22); /* a broad, hunched back */
   P(torso, gBall, GSKIN, 1.05, 0.85, 0.42, 0.26, 0.86, 0.62); P(torso, gBall, GSKIN2, 0.62, 0.48, 0.3, -0.52, 1.52, 0.66); /* skin through the torn shirt */
@@ -77,11 +92,14 @@ export function makeGiant(k = 0) { const [shirt, pants] = GRAGS[k % GRAGS.length
   const head = grp(torso, 0, 2.42, 0.56);
   P(head, gBall, GSKIN, 1.02, 0.94, 1.02, 0, 0.32, 0.04); P(head, gBox, GSKIN2, 0.9, 0.17, 0.3, 0, 0.56, 0.4); P(head, gBox, GSKIN2, 0.68, 0.28, 0.52, 0, 0.0, 0.3); P(head, gBox, WOUND, 0.48, 0.11, 0.14, 0, 0.12, 0.53); /* a heavy brow, a slack jaw, a gaping mouth */
   for (let i = 0; i < 4; i++) P(head, gBox, 0x2a2e22, 0.17, 0.24, 0.17, -0.3 + i * 0.2, 0.8, -0.05 + (i % 2) * 0.16, wob() * 0.7, wob() * 0.7);
+  if (SCULPT) { for (let i = 0; i < 5; i++) P(head, gBox, 0xe8dcb4, 0.075, 0.1 + (i % 2) * 0.05, 0.06, -0.18 + i * 0.09, 0.19, 0.58, 0, wob() * 0.5); /* crooked teeth */
+    for (let i = 0; i < 3; i++) P(torso, gCap, 0xd8d0b4, 0.09, 0.34, 0.09, 0.26, 1.0 - i * 0.16, 0.8, 0, 1.45 + wob() * 0.1); /* ribs through the torn shirt */
+    P(head, gBall, GSKIN2, 0.36, 0.22, 0.3, -0.34, 0.62, 0.38); P(head, gBox, 0x1a1a14, 0.3, 0.035, 0.04, 0.3, 0.7, 0.46, 0, 0.5); P(head, gBox, 0x1a1a14, 0.04, 0.1, 0.04, 0.24, 0.72, 0.47); P(head, gBox, 0x1a1a14, 0.04, 0.1, 0.04, 0.36, 0.66, 0.47); } /* a lump over one eye, stitches over the other */
   const eyes = new THREE.Mesh(gEyes, gEyeMat); eyes.renderOrder = 2; head.add(eyes);
   const arms = [-1, 1].map((s) => { const A = grp(torso, s * 1.16, 1.96, 0.1); P(A, gCap, shirt, 0.64, 0.46, 0.64, 0, -0.52, 0); P(A, gCap, GSKIN, 0.52, 0.76, 0.52, 0, -1.34, 0); P(A, gCap, GSKIN, 0.48, 0.72, 0.48, 0, -2.24, 0.04); P(A, gBall, GSKIN2, 0.74, 0.6, 0.64, 0, -2.96, 0.08);
     for (let i = 0; i < 3; i++) P(A, gBox, GSKIN2, 0.13, 0.42, 0.15, (i - 1) * 0.21, -3.3, 0.18, 0.3); /* long fingers */
     const hand = new THREE.Object3D(); hand.position.set(0, -3.05, 0.12); A.add(hand); A.userData.hand = hand; A.rotation.z = s * 0.12; return A; });
-  mergeParts(root); const mat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x0e120c, flatShading: true, fog: false }); /* (no haze on it: it stands out from the town in every season) */ const limbs = []; root.traverse((m) => { if (m.isMesh && m.material && m.material.vertexColors && !m.material.transparent) { m.material = mat; limbs.push(m); } }); // its own paint, so a hit can flash it
+  mergeParts(root); if (SCULPT) sculptBake(root); const mat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x0e120c, flatShading: true, fog: false }); /* (no haze on it: it stands out from the town in every season) */ const limbs = []; root.traverse((m) => { if (m.isMesh && m.material && m.material.vertexColors && !m.material.transparent) { m.material = mat; limbs.push(m); } }); // its own paint, so a hit can flash it
   for (const m of limbs) { const o = new THREE.Mesh(gOutline(m.geometry, 0.07), gLineMat); o.position.copy(m.position); o.quaternion.copy(m.quaternion); o.scale.copy(m.scale); m.parent.add(o); }
   const shadow = new THREE.Mesh(gShadow, gShadowMat); shadow.scale.setScalar(2.3); shadow.position.y = 0.06; shadow.renderOrder = 1;
   return { root, body, hips, torso, head, legs, arms, mat, shadow };
@@ -295,7 +313,7 @@ export function createHorde(E) { // E: { scene, fx, popup, collide(o), craft(), 
   // hold (it overhead, while the game aims), throw, recover, fall (brought down), dead. Arm angles are measured from
   // straight down (forward is negative), whatever the hunch ----------
   const GI = [], gv = new THREE.Vector3(), gv2 = new THREE.Vector3();
-  function addGiant(x, z, hp) { const gk = GI.length + ((Math.random() * 4) | 0), hs = hordeAny(), m = hs ? paintGiant(hordeGiant(hs, gk, { size: G_SIZE, hip: G_HIP })) : makeGiant(gk), G = { m, root: m.root, st: 'rise', t: 0, hp, max: hp, live: true, ph: Math.random() * 6, wd: null, tx: x, tz: z, v: 0.75, cd: 3, flash: 0, burn: 0, step: 0, face: 0, hold: 1, bld: null, aim: null };
+  function addGiant(x, z, hp) { const gk = GI.length + ((Math.random() * 4) | 0), hs = hordeAny(), m = SCULPT ? figGiant(hs || 'classic', gk) : hs ? paintGiant(hordeGiant(hs, gk, { size: G_SIZE, hip: G_HIP })) : makeGiant(gk), G = { m, root: m.root, st: 'rise', t: 0, hp, max: hp, live: true, ph: Math.random() * 6, wd: null, tx: x, tz: z, v: 0.75, cd: 3, flash: 0, burn: 0, step: 0, face: 0, hold: 1, bld: null, aim: null };
     m.root.position.set(x, -6.5, z); m.root.rotation.y = Math.random() * 6.28; scene.add(m.root); m.shadow.position.set(x, 0.06, z); scene.add(m.shadow); GI.push(G); poseGiant(G, 0.55, -2.4, -2.4, 0, G_HIP, 0, 0); return G; }
   function dropGiant(G) { const i = GI.indexOf(G); if (i >= 0) GI.splice(i, 1); scene.remove(G.root); scene.remove(G.m.shadow); G.root.traverse((m) => { if (m.isMesh && m.geometry !== gEyes) m.geometry.dispose(); }); G.m.mat.dispose(); }
   // a hit: returns true when it brings the giant down
@@ -304,7 +322,9 @@ export function createHorde(E) { // E: { scene, fx, popup, collide(o), craft(), 
   function giantGrab(G, b, hold) { if (!G.live || G.st !== 'walk') return false; G.st = 'reach'; G.t = 0; G.bld = b; G.hold = hold; G.ripped = G.thrown = false; G.face = Math.atan2(b.pos.x - G.root.position.x, b.pos.z - G.root.position.z); return true; }
   // where its two hands are now (the middle of them)
   function handsOf(G, out) { const [a, b] = G.m.arms; a.userData.hand.getWorldPosition(gv); b.userData.hand.getWorldPosition(gv2); return out.copy(gv).add(gv2).multiplyScalar(0.5); }
-  function poseGiant(G, lean, aL, aR, legA, hipY, sway, headX) { const M = G.m; M.torso.rotation.x = lean; M.arms[0].rotation.x = aL - lean; M.arms[1].rotation.x = aR - lean; M.head.rotation.x = -lean * 0.8 + headX; M.head.rotation.z = Math.sin(G.ph * 0.5) * 0.12;
+  function poseGiant(G, lean, aL, aR, legA, hipY, sway, headX) { const M = G.m;
+    if (M.fig) { const u = M.u, l = lean * 0.7; u.body.position.y = (hipY - G_HIP) / G_HIP * 0.95; u.body.rotation.x = l; u.body.rotation.z = sway; u.legL.rotation.x = legA - l; u.legR.rotation.x = -legA - l; u.knL.rotation.x = 0.1 + Math.max(0, -legA) * 0.9; u.knR.rotation.x = 0.1 + Math.max(0, legA) * 0.9;
+      u.armL.rotation.x = aL - lean; u.armR.rotation.x = aR - lean; u.elL.rotation.x = u.elR.rotation.x = -0.3; u.head.rotation.x = -lean * 0.8 + headX; u.head.rotation.z = Math.sin(G.ph * 0.5) * 0.12; u.jaw.rotation.x = 0.25 + 0.15 * Math.sin(G.ph * 2); G.root.updateMatrixWorld(true); return; } M.torso.rotation.x = lean; M.arms[0].rotation.x = aL - lean; M.arms[1].rotation.x = aR - lean; M.head.rotation.x = -lean * 0.8 + headX; M.head.rotation.z = Math.sin(G.ph * 0.5) * 0.12;
     M.hips.position.y = hipY; M.hips.rotation.z = sway; M.legs[0].rotation.x = legA; M.legs[1].rotation.x = -legA; G.root.updateMatrixWorld(true); }
   // along the streets: toward the aircraft when it is about, otherwise on the way it was going, turning now and then
   function giantNext(G) { const P = G.root.position, i = cellOf(P.x, P.z); if (i < 0) { G.tx = 0; G.tz = 0; return; } const opts = []; for (let k = 0; k < 4; k++) { const j = nbr(i, k); if (j >= 0 && walk[j]) opts.push([k, j]); } if (!opts.length) { G.tx = cx0(i); G.tz = cz0(i); return; }
@@ -341,7 +361,7 @@ export function createHorde(E) { // E: { scene, fx, popup, collide(o), craft(), 
 
   // ---------- drawing: the crowd gets only who is on screen; the eyes, glands and acid are one batch each ----------
   const visZ = [], visC = [], visB = [], visD = [], lists = [[visZ, 1], [visC, 0], [visB, 0], [visD, 0]], hv = {}; // hv: each horde skin's [walkers, burning, fallen]
-  const part = (l, j) => { let w = 0; for (let i = 0; i < l.length; i++) { const o = l[i], h = o.userData.hs; if (h && o.userData.kind !== 'c') (hv[h] || (hv[h] = [[], [], []]))[j].push(o); else l[w++] = o; } l.length = w; };
+  const part = (l, j) => { let w = 0; for (let i = 0; i < l.length; i++) { const o = l[i], u = o.userData, h = u.hs || (SCULPT ? 'classic' : null); if (h && u.kind !== 'c') (hv[h] || (hv[h] = [[], [], [], []]))[j === 0 && u.spit ? 3 : j].push(o); else l[w++] = o; } l.length = w; }; /* sculpted (figure2.js): the classic green ones get their own zombie figure too, and the gloopers each skin's Spitter */
   const glowMat = (c) => new THREE.MeshBasicMaterial({ color: c, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
   const eyes = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 6, 4), glowMat(0xb4ff5a), CROWD_MAX), sacs = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), glowMat(0xffffff), 160), acid = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), glowMat(0xc8ff4a), MAXB);
   for (const m of [eyes, sacs, acid]) { m.frustumCulled = false; m.count = 0; m.renderOrder = 2; scene.add(m); } sacs.setColorAt(0, new THREE.Color(0));
@@ -352,13 +372,14 @@ export function createHorde(E) { // E: { scene, fx, popup, collide(o), craft(), 
     const { r, u } = view, vis = (P) => { const dx = P.x - view.x, dy = P.y - view.y, dz = P.z - view.z; return Math.abs(dx * r.x + dy * r.y + dz * r.z) < view.hw && Math.abs(dx * u.x + dy * u.y + dz * u.z) < view.hh; };
     visZ.length = visC.length = visB.length = visD.length = 0;
     for (const o of Z) if (vis(o.position)) visZ.push(o); for (const o of C) if (vis(o.position)) visC.push(o); for (const o of B) if (vis(o.position)) visB.push(o); for (const o of D) if (vis(o.position)) visD.push(o);
-    if (skinned) { for (const k in hv) for (const l of hv[k]) l.length = 0; part(visZ, 0); part(visB, 1); part(visD, 2); } /* the horde skins' figures go to their own batches */
+    if (skinned || SCULPT) { for (const k in hv) for (const l of hv[k]) l.length = 0; part(visZ, 0); part(visB, 1); part(visD, 2); } /* the horde skins' figures go to their own batches */
     crowd.sync(lists, 1e6, 1e6, 0);
-    for (const k in hv) { const H = hv[k]; let cr = hordeCrowds[k]; if (!H[0].length && !H[1].length && !H[2].length && (!cr || !cr.count)) continue; if (!cr) cr = hordeCrowds[k] = createCrowd(scene, 720, { geo: hordeFigure(k), shader: patchCrowdShader }); cr.sync([[H[0], 1], [H[1], 0], [H[2], 0]], 1e6, 1e6, 0); } // everyone is far from (1e6, 1e6): nobody needs a body of their own
+    for (const k in hv) { const H = hv[k]; let cr = hordeCrowds[k]; if (!H[0].length && !H[1].length && !H[2].length && (!cr || !cr.count)) continue; if (!cr) cr = hordeCrowds[k] = createCrowd(scene, 720, { geo: hordeFigure(k), shader: patchCrowdShader }); cr.sync([[H[0], 1], [H[1], 0], [H[2], 0]], 1e6, 1e6, 0);
+      if (H[3] && (H[3].length || hordeCrowds[k + ':s'])) { let cs = hordeCrowds[k + ':s']; if (!cs) cs = hordeCrowds[k + ':s'] = createCrowd(scene, 120, { geo: hordeFigure(k, 'spitter'), shader: patchCrowdShader }); cs.sync([[H[3], 1]], 1e6, 1e6, 0); } } // everyone is far from (1e6, 1e6): nobody needs a body of their own
     let n = 0, s = 0; for (const o of visZ) { if (n >= CROWD_MAX) break; v3.copy(EYE).applyMatrix4(o.matrix); m4.compose(v3, o.quaternion, EYE_S); eyes.setMatrixAt(n++, m4); /* (the crowd has just worked out o.matrix) */
       const uu = o.userData; if (uu.spit && s < 160) { const k = uu.charge > 0 ? 1.4 + uu.charge * 1.6 : 1 + Math.sin(clock * 5 + uu.ox * 9) * 0.15; v3.set(0, 1.25, -0.05).applyMatrix4(o.matrix); m4.compose(v3, o.quaternion, s3.setScalar(0.17 * k)); sacs.setMatrixAt(s, m4); sacs.setColorAt(s, col.setHex(0x6aff2a).multiplyScalar(uu.charge > 0 ? 1 : 0.7)); s++; } }
     eyes.count = n; eyes.instanceMatrix.needsUpdate = true;
-    if (skinned || hEyes) { let hn = 0; for (const k in hv) { const HL = hordeOf(k); for (const o of hv[k][0]) { for (const g of HL.glows) { if (hn >= CROWD_MAX) break; v3.set(g[0], g[1], g[2]).applyMatrix4(o.matrix); m4.compose(v3, o.quaternion, s3.set(g[3], g[4], g[5])); if (!hEyes) hEyes = hBatch(eyes.geometry, CROWD_MAX); hEyes.setMatrixAt(hn, m4); hEyes.setColorAt(hn++, HL.eyeC); }
+    if (skinned || hEyes || SCULPT) { let hn = 0; for (const k in hv) { const HL = hordeOf(k), H3 = hv[k][3]; for (const o of H3 && H3.length ? hv[k][0].concat(H3) : hv[k][0]) { for (const g of HL.glows) { if (hn >= CROWD_MAX) break; v3.set(g[0], g[1], g[2]).applyMatrix4(o.matrix); m4.compose(v3, o.quaternion, s3.set(g[3], g[4], g[5])); if (!hEyes) hEyes = hBatch(eyes.geometry, CROWD_MAX); hEyes.setMatrixAt(hn, m4); hEyes.setColorAt(hn++, HL.eyeC); }
         const uu = o.userData; if (uu.spit && s < 160) { const kk = uu.charge > 0 ? 1.4 + uu.charge * 1.6 : 1 + Math.sin(clock * 5 + uu.ox * 9) * 0.15; v3.set(0, 1.25, -0.05).applyMatrix4(o.matrix); m4.compose(v3, o.quaternion, s3.setScalar(0.17 * kk)); sacs.setMatrixAt(s, m4); sacs.setColorAt(s, col.copy(HL.glandC).multiplyScalar(uu.charge > 0 ? 1 : 0.7)); s++; } } }
       if (hEyes) { hEyes.count = hn; for (const a of [hEyes.instanceMatrix, hEyes.instanceColor]) { a.clearUpdateRanges(); a.addUpdateRange(0, Math.max(1, hn) * a.itemSize); a.needsUpdate = true; } } sacs.count = s; if (s) { sacs.instanceMatrix.needsUpdate = true; sacs.instanceColor.needsUpdate = true; } } /* (the horde skins' eyes, and their gloopers' glands in their colour) */ sacs.count = s; if (s) { sacs.instanceMatrix.needsUpdate = true; sacs.instanceColor.needsUpdate = true; }
     let a = 0; for (const b of blobs) { if (b.hs) continue; m4.compose(b.p, q4.identity(), s3.setScalar(0.2 + Math.sin(clock * 20 + a) * 0.03)); acid.setMatrixAt(a++, m4); } acid.count = a; if (a) acid.instanceMatrix.needsUpdate = true;

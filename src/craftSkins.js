@@ -12,6 +12,7 @@ import { STORM_ITEMS as I } from './tornado.js';
 import { mergeParts } from './perf.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { recolor, makeBomber, makeHeli } from './air/craft.js';
+import { reshapeBomber, reshapeHeli, ownDesign } from './vehicle2.js';
 import { makeShip, makeBeam } from './ufo/models.js';
 import { makeWalker, walkerTick, WALKER_PAL, WALK_Y } from './ufo/walker.js';
 import { WALKER_LOOKS } from './walkerSkins.js';
@@ -281,7 +282,7 @@ const fxTag = (o) => { o.userData.skinFx = true; return o; };
 // remove the skin's see-through extras (glowing edges, colour ghosts) before a model is broken up
 export function stripSkin(g) { const out = []; g.traverse((o) => { if (o.userData.skinFx) out.push(o); }); for (const o of out) if (o.parent) o.parent.remove(o); }
 function applyLook(g, look) { const meshes = []; g.traverse((m) => { if (m.isMesh && !m.isInstancedMesh && !m.userData.skinFx) { let x = m; while (x && x !== g) { if (x.name === 'xray') return; x = x.parent; } meshes.push(m); } });
-  if (look.ghost) for (const m of meshes) { if (m.material.transparent) continue; m.material = m.material.clone(); m.material.transparent = true; m.material.opacity = look.ghost; }
+  if (look.ghost) for (const m of meshes) { if (m.material.transparent) continue; if (m.material.userData.uCol) { m.material.transparent = true; m.material.opacity = look.ghost; continue; } /* (a sculpted craft's own paint: cloning would lose its slots) */ m.material = m.material.clone(); m.material.transparent = true; m.material.opacity = look.ghost; }
   if (look.edges) { const mat = new THREE.LineBasicMaterial({ color: look.edges[0], transparent: true, opacity: look.edges[1] }); for (const m of meshes) { if (m.material.transparent || m.material.wireframe) continue; m.add(fxTag(new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry, 25), mat))); } }
   if (look.glitch) { const copies = []; for (const [c, dx] of [[0xff2a4a, 0.1], [0x2a6aff, -0.1]]) { const mat = new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false }); for (const m of meshes) { if (m.parent !== g || !m.geometry.attributes.color) continue; const k = fxTag(new THREE.Mesh(m.geometry, mat)); k.position.copy(m.position); k.scale.copy(m.scale); k.visible = false; k.userData.dx = dx; g.add(k); copies.push(k); } }
     let gt = 0; addAnim(g, (dt) => { gt -= dt; if (gt > 0) return; gt = 0.05 + Math.random() * 0.16; const on = Math.random() < 0.35; for (const k of copies) { k.visible = on; k.position.x = on ? k.userData.dx * (1 + Math.random() * 1.5) : 0; } const vis = Math.random() > 0.06, xr = g.getObjectByName('xray'); for (const m of meshes) if (m.parent === g) m.visible = vis; if (xr) xr.visible = vis; }); } }
@@ -289,10 +290,10 @@ function addAnim(o, f) { const prev = o.userData.skinAnim; o.userData.skinAnim =
 let ghostXray = null; const GHOST_XRAY = () => ghostXray || (ghostXray = new THREE.MeshBasicMaterial({ color: 0x765a16, blending: THREE.AdditiveBlending, depthTest: true, depthFunc: THREE.GreaterDepth, depthWrite: false }));
 // the bomber or heli in a skin (g from makeBomber/makeHeli)
 export function dressCraft(g, kind, key) { const L = LOOK[key], s = L && L[kind === 'heli' ? 'h' : 'b']; if (!s) return g;
-  recolor(g, pairsOf(kind === 'heli' ? HELI : BOMBER, s.paint));
-  const d = new THREE.Group(); d.name = 'skinDeco'; g.add(d); if (s.deco) parts(d, s.deco);
+  if (g.userData.v2) (g.userData.v2.kind === 'heli' ? reshapeHeli : reshapeBomber)(g, key, s.paint || {}); /* sculpted: the skin's own design where it has one, and its paint in the slots */ else recolor(g, pairsOf(kind === 'heli' ? HELI : BOMBER, s.paint));
+  const d = new THREE.Group(); d.name = 'skinDeco'; g.add(d); if (s.deco && !(g.userData.v2 && ownDesign(kind, key))) parts(d, s.deco);
   const pl = pilot(s.pilot); if (kind === 'heli') { pl.scale.setScalar(0.2); pl.position.set(0, 0.3, 0.8); } else { pl.scale.setScalar(0.17); pl.position.set(0, 0.34, 0.72); } d.add(pl); mergeParts(d);
-  if (kind === 'heli') { const blur = g.userData.strip && g.userData.strip[0]; if (blur) { blur.material = blur.material.clone(); if (s.blurMap) { blur.material.map = TEX[s.blurMap](); blur.material.color.setHex(0xffffff); blur.material.opacity = 0.42; } else if (s.blur != null) { blur.material.color.setHex(s.blur); blur.material.opacity = 0.32; } blur.material.needsUpdate = true; if (s.spinBlur) addAnim(g, (dt) => { blur.rotation.z += dt * 6; }); }
+  if (kind === 'heli') { const blur = g.userData.strip && g.userData.strip[0]; if (blur) { blur.material = blur.material.clone(); if (s.blurMap) { blur.material.map = TEX[s.blurMap](); blur.material.color.setHex(0xffffff); blur.material.opacity = 0.42; } else if (s.blur != null) { blur.material.color.setHex(s.blur); blur.material.opacity = 0.32; } if (g.userData.v2) blur.material.opacity = Math.min(blur.material.opacity, 0.14); /* sculpted: only a faint ring at the tips, never a hoop over the heli */ blur.material.needsUpdate = true; if (s.spinBlur) addAnim(g, (dt) => { blur.rotation.z += dt * 6; }); }
     if (s.orbit) { const o = new THREE.Group(); o.name = 'skinOrbit'; o.position.set(0, 0.62, 0.1); g.add(o); const pl = new THREE.Group(); for (let i = 0; i < 3; i++) { const p = fit(I.planet(i + 1), 0.22); p.position.set(Math.cos(i * 2.1) * 0.5, 0.05 * i, Math.sin(i * 2.1) * 0.5); pl.add(p); } o.add(flatten(pl)); /* (the three planets baked together: a few draws) */ addAnim(g, (dt) => { o.rotation.y += dt * 2.2; }); } }
   else if (g.userData.pods) { const c = canister(key); if (c) { g.userData.pods.geometry = c.geo; g.userData.pods.material = c.mat; } }
   if (s.look) applyLook(g, s.look); g.userData.skinKey = key;
@@ -457,11 +458,12 @@ export function craftPreview(kind, key, { fitTo = 2.7, y = 0, tilt = 0 } = {}) {
   const o = new THREE.Group(), stage = new THREE.Group(); o.add(stage); o.position.y = y; o.rotation.x = tilt; let g, beam = null;
   if (kind === 'ufo') { g = makeShip(); if (key) dressShip(g, key); g.scale.setScalar(fitTo / 4.1); beam = makeBeam(); if (key) skinBeam(beam, key); beam.g.position.y = -0.45 * fitTo / 4.1; stage.add(beam.g); }
   else { g = kind === 'heli' ? makeHeli() : makeBomber(); if (key) dressCraft(g, kind, key); const bb = new THREE.Box3().setFromObject(g), sz = bb.getSize(new THREE.Vector3()); g.scale.multiplyScalar(fitTo / Math.max(sz.x, sz.z)); bb.setFromObject(g); g.position.sub(bb.getCenter(new THREE.Vector3())); }
+  if (g.userData.v2 && kind === 'heli' && g.userData.strip) g.userData.strip[0].visible = false; /* in the menu the rotor turns slowly: no blur ring, the blades show */
   stage.add(g); const rig = key ? makeRig({ root: stage, kind, key, size: fitTo / 2, model: g }) : null;
   const L = key && LOOK[key], ray = kind === 'ufo' && key ? rayColors(key) : null, drop = { m: null, t: 0, cd: 1.2 }, F = new THREE.Vector3(0, 0, 1), O = new THREE.Vector3();
   const flashM = new THREE.MeshBasicMaterial({ color: L && L.fire ? L.fire[1] : 0xff8a2a, transparent: true, opacity: 0.8, depthWrite: false }), flash = new THREE.Mesh(GEO.s, flashM); flash.visible = false; stage.add(flash);
   o.userData.tick = (dt, t) => { stage.rotation.y = 0.6 + t * 0.5; stage.rotation.z = Math.sin(t * 0.9) * 0.06; stage.position.y = Math.sin(t * 1.6) * 0.06;
-    for (const p of g.userData.props || []) { if (kind === 'heli') p.rotation.y += dt * 25; else p.rotation.z += dt * 40; } if (g.userData.tail) g.userData.tail.rotation.x += dt * 30;
+    for (const p of g.userData.props || []) { if (kind === 'heli') p.rotation.y += dt * (g.userData.v2 ? 3.5 : 25); else p.rotation.z += dt * (g.userData.v2 ? 9 : 40); } if (g.userData.tail) g.userData.tail.rotation.x += dt * (g.userData.v2 ? 8 : 30); /* sculpted: slow in the menu, so the blades can be seen */
     if (kind === 'ufo') { const u = g.userData; u.ring.material.map.offset.x += dt * 0.8; u.pilot.rotation.y = Math.sin(t * 0.7) * 0.9; beam.update(dt, 1.9 * fitTo / 2.7, 1.1 * fitTo / 2.7, Math.sin(t * 0.9) > -0.3); }
     if (rig) rig.tick(dt, O, F, true); else if (g.userData.skinAnim) g.userData.skinAnim(dt, t);
     // now and then: a canister falls, a rocket shoots out, the death ray flashes

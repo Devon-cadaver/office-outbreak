@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { mergeParts } from '../perf.js';
 import { makePlane } from '../ally/units.js';
 import { makeGunship } from '../ally/foeModels.js';
+import { VSCULPT, sculptBomber, sculptHeli } from '../vehicle2.js';
 
 const box = new THREE.BoxGeometry(1, 1, 1), cyl = new THREE.CylinderGeometry(0.5, 0.5, 1, 16);
 const L = (c) => new THREE.MeshLambertMaterial({ color: c }), B = (c) => new THREE.MeshBasicMaterial({ color: c });
@@ -38,6 +39,7 @@ const canGeo = new THREE.CylinderGeometry(0.075, 0.075, 0.46, 8).rotateX(Math.PI
 export function makeCanister() { const m = new THREE.Mesh(canGeo, canMat); m.scale.setScalar(1.3); return m; }
 
 export function makeBomber() {
+  if (VSCULPT) { const g = sculptBomber('default'); g.scale.setScalar(1.22); addPods(g); addXray(g); return g; } /* the sculpted bomber (vehicle2.js) */
   const g = makePlane(); g.scale.setScalar(1.22);
   recolor(g, [[0xf2f2f2, 0x56653a], [0xf07a28, 0x3b4828], [0x5a86a8, 0x7ab0d0]]); // army olive, darker wings, a lighter canopy
   // the propellers keep spinning, so each one sits in a group of its own and is left out of the merge
@@ -45,12 +47,13 @@ export function makeBomber() {
   const sand = L(0xc8b070), dark = L(0x2a3020);
   put(g, box, sand, 0.44, 0.44, 0.1, 0, 0, 0.92); put(g, box, sand, 0.08, 0.3, 0.3, 0, 0.32, -1.05); // a sand band round the nose and one on the tail fin, so it reads against the town
   put(g, box, dark, 0.3, 0.2, 1.1, 0, -0.27, 0.05); // a belly pannier the canisters are fed from
-  mergeParts(g);
-  // the canisters under the wings: one batch; as many are drawn as are left (see setPods)
+  mergeParts(g); addPods(g); addXray(g); return g;
+}
+// the canisters under the wings: one batch; as many are drawn as are left (see setPods)
+function addPods(g) {
   const pods = new THREE.InstancedMesh(canGeo, canMat, POD_X.length), m4 = new THREE.Matrix4(); let i = 0;
   for (const x of POD_X) { m4.makeTranslation(x, x > -0.2 && x < 0.2 ? -0.38 : -0.14, 0.12); pods.setMatrixAt(i++, m4); }
   pods.instanceMatrix.needsUpdate = true; pods.frustumCulled = false; g.add(pods); g.userData.pods = pods;
-  addXray(g); return g;
 }
 // show n canisters still hanging under the plane (the outermost go first, the two under the belly last)
 const POD_X = [-1.32, -1.12, -0.5, -0.32, -0.1, 0.1, 0.32, 0.5, 1.12, 1.32], POD_ORDER = [0, 9, 1, 8, 2, 7, 3, 6, 4, 5];
@@ -58,6 +61,7 @@ export function setPods(g, n) { const pods = g.userData.pods; if (!pods) return;
   const keep = POD_ORDER.slice(N - Math.max(0, Math.min(N, n))); let k = 0; for (const j of keep) { const x = POD_X[j]; m4.makeTranslation(x, x > -0.2 && x < 0.2 ? -0.38 : -0.14, 0.12); pods.setMatrixAt(k++, m4); } pods.count = k; pods.instanceMatrix.needsUpdate = true; }
 
 export function makeHeli() {
+  if (VSCULPT) { const g = sculptHeli('default'); g.scale.setScalar(1.3 * 0.95); addXray(g); return g; } /* the sculpted heli (vehicle2.js) */
   const g = makeGunship(); g.scale.setScalar(1.3);
   recolor(g, [[0x6a7c8c, 0x55643c], [0x3a4650, 0x2c3422], [0xf0c020, 0xc8b070], [0xc23b3b, 0x46552e], [0x9fe8ff, 0xff8a3a]]); // army olive, sand bands, orange rocket tips
   addXray(g); return g;
