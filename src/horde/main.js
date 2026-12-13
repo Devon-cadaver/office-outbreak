@@ -5,21 +5,21 @@
 // can fall; the real army (Blob Unleashed! and Beam 'Em Up! enemy types) comes at step 11.
 // The town is Beam 'Em Up!'s copy of the Tornado Time! town (src/ufo/town.js); nothing in the other games is changed.
 import * as THREE from 'three';
-import { toWorld, CELL } from '../city.js';
+import { toWorld, toCell, CELL } from '../city.js';
 import { makeCharacter, animateWalk } from '../poster/characters.js';
 import { makeCar } from '../car.js';
 import { createTwisters } from '../tornado.js';
 import { createFires } from '../fire.js';
 import { unlockAudio, setMusicDuck, setSfxPaused, sfx as gs, stopMusic, playSongs, isMuted, firstSong, soundToggle, skipSongBtn, gameMusic, SONGS_ALL, soundsMenu, readySfx, setHorde, crowdHit, keepAwake } from '../audio.js';
-import { skinnedCarArgs, addCoins, getOwned, CAR_SKINS } from '../skins.js';
+import { skinnedCarArgs, addCoins, getOwned, CAR_SKINS, grantSkin, equipWon, hhAll, hhSet } from '../skins.js';
+import { LOST, goChance } from '../chests.js';
 import { showPrizes } from '../prizes.js';
 import { showHowTo, clearTips } from '../howto.js';
 import { markWon, levelKey, bestKey, quickLevel, saveLast } from '../progress.js';
 import { playerButton } from '../player.js';
 import { radioButton } from '../radioBox.js';
 import { eraPicker, isFuture, isPast, hoverize, buildWagon } from '../era.js';
-import { HORDE_SKINS } from '../hordeSkinData.js'
-import { zombiePick, savedPick } from '../zombiePick.js';
+import { HORDE_SKINS, HORDE_IDS } from '../hordeSkinData.js'
 import { forceSeason, seasonChoice, seasonPicker } from '../season.js';
 import { stampVersion } from '../version.js';
 import { initFullscreen } from '../fullscreen.js';
@@ -31,7 +31,7 @@ import { endCard, endClear } from '../endFx.js';
 import { sweeper } from '../sweep.js';
 import { goalBtn } from '../goalBtn.js';
 import { createCrowd } from '../crowd.js';
-import { hordeLook, hordeBody } from '../hordeSkins.js';
+import { hordeBody } from '../hordeSkins.js';
 import { figureGeo } from '../figure2.js';
 import { createArmy } from '../ufo/army.js';
 import { createFoes } from '../blob/foes.js';
@@ -79,7 +79,7 @@ const NOTICE = [1.7, 2.4, 3.2, 4.0, 5.0];      // how close a zombie gets before
 const zLevel = (n) => (n >= 40 ? 5 : n >= 30 ? 4 : n >= 20 ? 3 : n >= 10 ? 2 : 1);
 const HORDE_MAX = 400; const CIV = { walk: 0.8, run: 1.65, tired: 1.05 }, ZHP = 2, PEOPLE_MAX = 320;
 let level = 1, noSave = false, memOpen = 0, reserve = 0, wear = null;
-wear = savedPick('hhWear'); /* the zombies you picked last time on the start screen */ const L = () => LEVELS[level - 1], CAP = isLite() ? 110 : 150;
+/* wear: the pause menu's skin for this round only (null: your zombies, as set in the Skin Shop: skins.js hhSet) */ const L = () => LEVELS[level - 1], CAP = isLite() ? 110 : 150;
 const unlocked = () => { let n = 1; try { n = +localStorage.getItem(levelKey('hh')) || 1; } catch { n = 1; } return max(1, min(LEVELS.length, max(n, memOpen))); };
 
 // ---------- the world ----------
@@ -91,6 +91,11 @@ function addPerson(x, z, outfit, skin) { const o = outfit || OUTFITS[(Math.rando
 function addCop(x, z, riot) { const c = makeCharacter('worker', { skin: { outfit: riot ? { shirt: 0x23262e, pants: 0x15171c, tie: null, cap: 0x15171c } : { shirt: 0x2a4a9a, pants: 0x1c2238, tie: null, cap: 0x1c2238 } } });
   c.scale.setScalar(0.25); c.position.set(x, 0, z); if (riot) { const sh = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.5, 0.08), new THREE.MeshLambertMaterial({ color: 0x9fd0ff, transparent: true, opacity: 0.75 })); sh.position.set(0, 1.0, 0.55); c.add(sh); c.userData.shieldM = sh; c.userData.riot = true; c.userData.shield = 3; } Object.assign(c.userData, { outfit: 'worker', cop: true, mode: 'cop', t: 0, hunters: 0, scanT: 0, threat: null, shootT: rnd(0.6, 1.4) }); scene.add(c); people.push(c); return c; }
 const roadW = (c) => toWorld(c[0], c[1], T.cols, T.rows);
+/* is any of your zombie's puddle over a raised sidewalk (the curbs are 0.1 tall)? Then the puddle is lifted just over them, else it went
+   under the sidewalk (Dec 13 2026, Sean). Out in the road it stays down at the zombie's feet */
+const kerbAt = (x, z) => { const { cx, cy } = toCell(x, z, T.cols, T.rows), m = T.maze, op = (a, b) => !!m[b] && m[b][a] === false; if (!op(cx, cy)) return true; if (m.park && m.park(cx, cy)) return false;
+  const w = toWorld(cx, cy, T.cols, T.rows), lx = x - w.x, lz = z - w.z, e = CELL / 2 - 0.6; return (lx > e && !op(cx + 1, cy)) || (lx < -e && !op(cx - 1, cy)) || (lz > e && !op(cx, cy + 1)) || (lz < -e && !op(cx, cy - 1)) || (Math.abs(lx) > e && Math.abs(lz) > e && !op(cx + Math.sign(lx), cy + Math.sign(lz))); };
+const KERB_PTS = [[0, 0], [0.46, 0], [-0.46, 0], [0, 0.46], [0, -0.46], [0.33, 0.33], [-0.33, 0.33], [0.33, -0.33], [-0.33, -0.33]], onKerb = (x, z) => KERB_PTS.some(([a, b]) => kerbAt(x + a, z + b));
 const isRoad = (cx, cy) => cx > 0 && cy > 0 && cx < T.cols - 1 && cy < T.rows - 1 && T.maze[cy][cx] === false;
 /* open ground is street, park or plaza; cars keep to the street (city.js draws no road through a park) and only leave it to get away from the horde */
 const isDrive = (cx, cy) => isRoad(cx, cy) && !(T.maze.park && T.maze.park(cx, cy));
@@ -150,9 +155,14 @@ function edgeArrow(el, pos, show) { const v = pos.clone().project(cam), off = ab
 
 // ---------- the horde ----------
 // every zombie is its own character: z.g is its body, off is its own place in the crowd round the leader
-function addZombie(x, z, outfit, rising) { const hs = wear === 'classic' ? null : wear || hordeLook(), hb = hs ? hordeBody(hs) : null, g = makeCharacter(outfit || 'worker', { zombie: true, horde: hb });
+/* which skin a new zombie wears: one of your zombies (hhSet: a mix of every zombie skin you have, or only the ones you picked in the Skin
+   Shop), shared out evenly: the one with the fewest in the horde right now (Dec 13 2026, Sean). lookSet: read once a round */
+let lookSet = null;
+function nextLook() { const S = lookSet || (lookSet = hhSet()); if (S.length === 1) return S[0]; const n = new Map(S.map((k) => [k, 0])); for (const Z of horde) if (n.has(Z.look)) n.set(Z.look, n.get(Z.look) + 1);
+  let best = [], lo = 1e9; for (const [k, c] of n) { if (c < lo) { lo = c; best = [k]; } else if (c === lo) best.push(k); } return best[(Math.random() * best.length) | 0]; }
+function addZombie(x, z, outfit, rising) { const hs = wear === 'classic' ? null : wear || nextLook(), hb = hs ? hordeBody(hs) : null, g = makeCharacter(outfit || 'worker', { zombie: true, horde: hb });
   g.scale.setScalar(0.25); g.position.set(x, 0, z); g.rotation.y = rnd(0, 6.28); scene.add(g);
-  const Z = { g, slime: slimeCol(hb && hb.outfit.skin), hp: ZHP, offA: rnd(0, 6.28), offR: 0.5 + sqrt(horde.length) * 0.42 * rnd(0.8, 1.15), spdK: rnd(0.88, 1.1), mode: rising ? 'rise' : 'go', t: 0, prey: null, scanT: rnd(0, 0.35), job: null, jobU: 0, jobT: 0, pound: false, lungeT: 0, lungeCd: 0, side: Math.random() < 0.5 ? 1 : -1, sideT: 0, stuckT: 0, lostT: 0, px: x, pz: z, sp: 0, idle: rnd(0, 6), outfit: outfit || 'worker', slowT: 0, dashT: 0, actT: 0, tripT: 0, cheerT: 0, baseS: 0.25, pow: 1, climb: 0, fd: rnd(0.1, 1), lagK: rnd(0, 1), brk: rnd(0, 1), sightK: rnd(0.8, 1.25), react: rnd(0.05, 0.5), turn: rnd(5, 9), carA: rnd(0, 6.28), wanT: 0, wx: null, wz: 0, rgT: 0, ffT: 0, joinT: 0, buddy: null, stuckL: 0, vx: 0, vz: 0, los: true, st: 'follow', dtx: x, dtz: z };
+  const Z = { g, look: hs, slime: slimeCol(hb && hb.outfit.skin), hp: ZHP, offA: rnd(0, 6.28), offR: 0.5 + sqrt(horde.length) * 0.42 * rnd(0.8, 1.15), spdK: rnd(0.88, 1.1), mode: rising ? 'rise' : 'go', t: 0, prey: null, scanT: rnd(0, 0.35), job: null, jobU: 0, jobT: 0, pound: false, lungeT: 0, lungeCd: 0, side: Math.random() < 0.5 ? 1 : -1, sideT: 0, stuckT: 0, lostT: 0, px: x, pz: z, sp: 0, idle: rnd(0, 6), outfit: outfit || 'worker', slowT: 0, dashT: 0, actT: 0, tripT: 0, cheerT: 0, baseS: 0.25, pow: 1, climb: 0, fd: rnd(0.1, 1), lagK: rnd(0, 1), brk: rnd(0, 1), sightK: rnd(0.8, 1.25), react: rnd(0.05, 0.5), turn: rnd(5, 9), carA: rnd(0, 6.28), wanT: 0, wx: null, wz: 0, rgT: 0, ffT: 0, joinT: 0, buddy: null, stuckL: 0, vx: 0, vz: 0, los: true, st: 'follow', dtx: x, dtz: z };
   g.userData.limp = rnd(0.4, 1); g.userData.phase = rnd(0, 6.28); if (rising) { g.rotation.x = -1.45; g.position.y = 0.05; } horde.push(Z); return Z; }
 function setPrey(Z, p) { if (Z.prey === p) return; if (Z.prey) Z.prey.userData.hunters = max(0, Z.prey.userData.hunters - 1); Z.prey = p; if (p) p.userData.hunters++; }
 // the slime under the zombies: a wet splat with drips, a dark rim and a shine, drawn once in white and tinted to each zombie's skin
@@ -774,7 +784,7 @@ function hud() { const n = horde.length, zl = zLevel(n), lo = [1, 10, 20, 30, 40
 
 // ---------- a round ----------
 const fsMode = initFullscreen(() => state === 'play' || state === 'outro');
-function start() { setTimeout(SWEEP.sweep, 0); /* (once this round is built: free the last one) */ endClear(); goalBtn.hide(); bossBar(null); comboHud(1, 0); fsMode.play(); unlockAudio(); roundId++; timers.length = 0; bot = false;
+function start() { lookSet = null; view = viewFor(1) * zoom; /* (a new round starts close in, not where the last round's big horde left it) */ setTimeout(SWEEP.sweep, 0); /* (once this round is built: free the last one) */ endClear(); goalBtn.hide(); bossBar(null); comboHud(1, 0); fsMode.play(); unlockAudio(); roundId++; timers.length = 0; bot = false;
   buildWorld(); setupPoiHud(); clearBits(); topZ = 1; stampT = raveT = nukeT = hordeSlowT = 0; haltT = 0; revived = 0; mutsGot = 0; pickT = 10; for (const A of ABIL) A.t = 0; hemi.color.set(0xcfe8c8);
   if (!noSave) saveLast('hh', level); reserve = 0; RK = roundK('hh'); score = 0; tLeft = round(L().time * RK.time); played = 0; stats = {}; recruits = 0; zWas = 1; topN = 1; siege = null; needT = -9; copT = 6; move = null; moveTo = null; press = null; outro = null; jobSeq = 0;
   for (const s of ['taStart', 'taEnd', 'taPaused', 'taPrize']) $(s).classList.add('hidden'); $('ta').classList.remove('hidden');
@@ -798,8 +808,15 @@ function finishNow() { state = 'over'; stopMusic(); army.clear(); foes.clear(); 
   if (testing) { $('taEnd').classList.remove('hidden'); return; }
   const goes = min(3, 1 + (won ? 1 : 0) + floor(done.length / 2)), lost = roundLost(won, 1);
   /* prize games after the round: the skins they pay are zombie skins, the ones this game wears */
-  showPrizes($('taChests'), goes, '1 go, +1 for overrunning the town, +1 for every 2 big targets (max 3)', () => { location.href = 'store.html?from=horde'; }, null, () => { $('taPrize').classList.add('hidden'); $('taEnd').classList.remove('hidden'); }, undefined, (x) => x.cat === 'horde', lost);
+  showPrizes($('taChests'), goes, '1 go, +1 for overrunning the town, +1 for every 2 big targets (max 3)', () => { location.href = 'store.html?from=horde'; }, hordePrize(!lost, goes), () => { $('taPrize').classList.add('hidden'); $('taEnd').classList.remove('hidden'); }, undefined, (x) => x.cat === 'horde', lost);
   $('taPrize').classList.remove('hidden'); }
+/* YOUR OWN SKIN (Dec 13 2026, Sean: a beaten level should have a high chance of a zombie skin, as the other games pay theirs): one go of
+   the prize game pays a zombie skin you don't own yet 3 times in 4 after a won round (as Zombie Air Raid and Beam 'Em Up! pay their
+   craft skins), 1 in 20 after a lost one (chests.js LOST). It is on for your next round */
+function hordePrize(won, goes) { let n = 0, got = false; const P = won ? 0.75 : LOST.main, go = Math.random() < P ? (Math.random() * goes) | 0 : -1;
+  return (q) => { const i = n++; if (got || !(q ? Math.random() < goChance(P, goes, q, !won) : i === go)) return null; const own = getOwned(), cl = HORDE_IDS.filter((k) => HORDE_SKINS[k] && !HORDE_SKINS[k].free && !HORDE_SKINS[k].bonus && !own.includes('horde:' + k));
+    if (!cl.length) return null; const k = cl[(Math.random() * cl.length) | 0]; grantSkin('horde:' + k); equipWon('horde:' + k); wear = null; drawWear(); got = true; /* (it joins your zombies: skins.js hhSet) */
+    return { kind: 'skin', text: 'NEW ZOMBIES: ' + HORDE_SKINS[k].name.toUpperCase() + '! They join your horde next round.' }; }; }
 function loadThen(fn) { if (window.__bootTip) window.__bootTip(); document.body.classList.add('booting'); requestAnimationFrame(() => requestAnimationFrame(() => { try { fn(); } finally { document.body.classList.remove('booting'); } })); }
 const playNow = () => { fsMode.play(); unlockAudio(); loadThen(start); };
 $('taPlay').addEventListener('click', playNow); $('taAgain').addEventListener('click', playNow);
@@ -820,11 +837,14 @@ const HOWTO = [['🧟', 'Patient Zero', 'You start as one slow zombie. Drag anyw
   ['🎯', 'Winning', 'Overrun the big targets marked at the top (most of them is enough). In the last town, bring down the machine too.']];
 $('taHow').addEventListener('click', () => showHowTo(HOWTO));
 // one skin for the whole horde, changed in the pause menu: the horde is re-dressed where it stands
-function redress(id) { wear = id; for (const Z of horde) { const old = Z.g, g = makeCharacter(Z.outfit, { zombie: true, horde: id && id !== 'classic' ? hordeBody(id) : null }); g.position.copy(old.position); g.rotation.copy(old.rotation); g.scale.copy(old.scale); g.userData.limp = old.userData.limp; if (Z.mut && g.userData.mesh) g.userData.mesh.geometry = figureGeo('mutant', { ...g.userData.fv, mut: Z.mut }); for (const m of Z.mparts || []) g.userData.body.add(m); scene.remove(old); scene.add(g); Z.g = g; fx.shock(V3(g.position.x, 0.08, g.position.z), 0.5, 0x7dff3a, 0.3); } }
-{ const b = document.createElement('button'); b.className = 'ghost'; const opts = () => [null, 'classic', ...getOwned().filter((s) => String(s).startsWith('horde:')).map((s) => String(s).slice(6)).filter((k) => HORDE_SKINS[k])], label = () => '🧟 HORDE SKIN: ' + (wear == null ? 'SHOP MIX' : wear === 'classic' ? 'CLASSIC GREEN' : HORDE_SKINS[wear].name.toUpperCase());
-  b.textContent = label(); b.addEventListener('click', () => { const o = opts(), i = o.indexOf(wear); const nx = o[(i + 1) % o.length]; if (nx == null) { wear = null; b.textContent = label(); drawWear(); return; } redress(nx); b.textContent = label(); drawWear(); }); $('taPaused').insertBefore(b, $('taRestart')); }
-/* the start screen: pick which zombies you turn people into (zombiePick.js) */
-const drawWear = zombiePick(document.querySelector('#taStart .blSkins'), 'hhWear', () => wear, (id) => { if (id && horde.length) redress(id); else wear = id; }, 'horde');
+function redress(id) { wear = id; const S = id ? null : (lookSet = hhSet()); let i = 0; /* (id null: back to your zombies, shared out evenly) */ for (const Z of horde) { const k = S ? S[i++ % S.length] : id === 'classic' ? null : id, hb = k ? hordeBody(k) : null; Z.look = k; Z.slime = slimeCol(hb && hb.outfit.skin); const old = Z.g, g = makeCharacter(Z.outfit, { zombie: true, horde: hb }); g.position.copy(old.position); g.rotation.copy(old.rotation); g.scale.copy(old.scale); g.userData.limp = old.userData.limp; if (Z.mut && g.userData.mesh) g.userData.mesh.geometry = figureGeo('mutant', { ...g.userData.fv, mut: Z.mut }); for (const m of Z.mparts || []) g.userData.body.add(m); scene.remove(old); scene.add(g); Z.g = g; fx.shock(V3(g.position.x, 0.08, g.position.z), 0.5, 0x7dff3a, 0.3); } }
+{ const b = document.createElement('button'); b.className = 'ghost'; const opts = () => [null, 'classic', ...getOwned().filter((s) => String(s).startsWith('horde:')).map((s) => String(s).slice(6)).filter((k) => HORDE_SKINS[k])], label = () => '🧟 HORDE SKIN: ' + (wear == null ? 'YOUR ZOMBIES' : wear === 'classic' ? 'CLASSIC GREEN' : HORDE_SKINS[wear].name.toUpperCase());
+  b.textContent = label(); b.addEventListener('click', () => { const o = opts(), i = o.indexOf(wear); const nx = o[(i + 1) % o.length]; if (nx == null) { redress(null); b.textContent = label(); return; } redress(nx); b.textContent = label(); }); $('taPaused').insertBefore(b, $('taRestart')); }
+/* the start screen: no list of zombie skins (more are coming, Dec 13 2026, Sean), one button to the Skin Shop's zombies, where you pick a mix
+   of all of them or your own set (skins.js hhSet), saying which it is now */
+function drawWear() { const host = document.querySelector('#taStart .blSkins'); if (!host) return; const S = hhSet().filter(Boolean), what = !S.length ? 'CLASSIC GREEN' : hhAll() ? 'MIX OF ALL (' + S.length + ')' : S.length === 1 ? HORDE_SKINS[S[0]].name.toUpperCase() : S.length + ' PICKED';
+  host.innerHTML = '<button class="ghost hhZBtn">🧟 YOUR ZOMBIES: ' + what + ' ▶</button>'; host.firstChild.addEventListener('click', () => { location.href = 'store.html?from=horde'; }); }
+drawWear();
 $('taPause').addEventListener('click', togglePause); $('taResume').addEventListener('click', togglePause);
 { const rb = $('taRestart'); let armT = 0; const reset = () => { armT = 0; rb.textContent = '↺ RESTART LEVEL'; rb.classList.remove('armed'); };
   rb.addEventListener('click', () => { if (!armT || performance.now() - armT > 3000) { armT = performance.now(); rb.textContent = '↺ SURE? TAP AGAIN TO RESTART'; rb.classList.add('armed'); setTimeout(() => { if (armT && performance.now() - armT >= 2900) reset(); }, 3000); return; } reset(); $('taPaused').classList.add('hidden'); playNow(); }); }
@@ -842,8 +862,12 @@ function idle(dt) { played += dt; runTimers(dt); if (!leader) return; autoTick(d
 
 // ---------- the camera: the town at an angle from above, stepping back a little as the horde grows ----------
 const look = V3(); let view = 5;
-function placeCam(dt) { const n = horde.length, want = (4.4 + min(6.5, sqrt(n) * 0.7)) * zoom; view += (want - view) * min(1, dt * 1.2); const a = innerWidth / innerHeight;
-  if (leader) { const lp = leader.g.position; look.lerp(V3(lp.x + (leader.vx || 0) * 0.3, 0, lp.z + (leader.vz || 0) * 0.3), min(1, dt * 3.2)); mark.position.lerp(V3(lp.x, 0, lp.z), min(1, dt * 14)); const u = mark.userData; u.tip.position.y = 0.92 + sin(played * 5) * 0.06; u.tip.rotation.y += dt * 3; u.ring.scale.set(1 + sin(played * 5) * 0.08, 1 + cos(played * 4.3) * 0.06, 1); /* (a gooey wobble) */ if (u.col !== leader.slime) { u.col = leader.slime; u.ring.material.color.setHex(leader.slime || 0x6cff3a); } }
+/* how much of the town the camera shows for a horde of n (Dec 13 2026, Sean: like Tornado Time!, start close in and pull back as the horde grows).
+   One zombie sees a few houses round it (it was 5.1, now 3.4); it widens quickly while the horde is small, then more slowly, out to 12 at a
+   full horde of 150 (it was 10.9, reached at 86). Your own zoom (buttons, pinch, wheel) still scales it */
+const viewFor = (n) => 3 + 9 * Math.pow(min(1, max(0, n) / 150), 0.6);
+function placeCam(dt) { const n = horde.length, want = viewFor(n) * zoom; view += (want - view) * min(1, dt * 1.2); const a = innerWidth / innerHeight;
+  if (leader) { const lp = leader.g.position; look.lerp(V3(lp.x + (leader.vx || 0) * 0.3, 0, lp.z + (leader.vz || 0) * 0.3), min(1, dt * 3.2)); mark.position.lerp(V3(lp.x, 0, lp.z), min(1, dt * 14)); const u = mark.userData; u.tip.position.y = 0.92 + sin(played * 5) * 0.06; { const ky = onKerb(mark.position.x, mark.position.z) ? 0.112 : 0.04; u.ring.position.y += (ky - u.ring.position.y) * min(1, dt * 14); } u.tip.rotation.y += dt * 3; u.ring.scale.set(1 + sin(played * 5) * 0.08, 1 + cos(played * 4.3) * 0.06, 1); /* (a gooey wobble) */ if (u.col !== leader.slime) { u.col = leader.slime; u.ring.material.color.setHex(leader.slime || 0x6cff3a); } }
   const hw = a >= 1 ? view * a : view * 0.85, hh = a >= 1 ? view : view * 0.85 / a;
   cam.left = -hw; cam.right = hw; cam.top = hh; cam.bottom = -hh; cam.updateProjectionMatrix(); cam.position.copy(look).addScaledVector(isoDir, CAM_D); cam.lookAt(look.x, look.y, look.z);
   if (shake > 0) { shake = max(0, shake - dt * 2.2); const k = shake * shake * 0.5 * min(2, hh / 12); cam.position.x += (Math.random() - 0.5) * k; cam.position.y += (Math.random() - 0.5) * k; cam.position.z += (Math.random() - 0.5) * k; }
@@ -886,4 +910,4 @@ window.__hh = { get T() { return T; }, get cars() { return cars; }, get bossNow(
   gaps2: () => { const ob = T.city.obstacles.filter((o) => o.hw > 0.45 && o.hd > 0.45), h = [0, 0, 0, 0, 0, 0]; let touch = 0; for (let i = 0; i < ob.length; i++) for (let j = i + 1; j < ob.length; j++) { const a = ob[i], b = ob[j], gx = abs(a.x - b.x) - a.hw - b.hw, gz = abs(a.z - b.z) - a.hd - b.hd; let gp = -9; if (gz < -0.3 && gx < 1.2) gp = gx; else if (gx < -0.3 && gz < 1.2) gp = gz; if (gp === -9) continue; if (gp <= 0.01) touch++; else h[min(5, floor(gp / 0.1))]++; } let pad = 0, pn = 0, sm = []; for (const b of blds) { const o = T.city.obstacles.find((q) => abs(q.x - b.pos.x) < 0.3 && abs(q.z - b.pos.z) < 0.3); if (o) { pad += o.hw - b.w / 2; pn++; if (sm.length < 4) sm.push([+o.hw.toFixed(2), +(b.w / 2).toFixed(2), +o.hd.toFixed(2), +(b.d / 2).toFixed(2)].join('/')); } } return JSON.stringify({ touch, binsBy0_1: h, padAvg: +(pad / (pn || 1)).toFixed(3), pn, sm, cell: CELL }); },
   gaps: () => { const ob = T.city.obstacles.filter((o) => o.hw > 0.45 && o.hd > 0.45), h = { slit: 0, tight: 0, ok: 0 }; for (let i = 0; i < ob.length; i++) for (let j = i + 1; j < ob.length; j++) { const a = ob[i], b = ob[j], gx = abs(a.x - b.x) - a.hw - b.hw, gz = abs(a.z - b.z) - a.hd - b.hd; let gp = -1; if (gx > 0.01 && gz < -0.3) gp = gx; else if (gz > 0.01 && gx < -0.3) gp = gz; if (gp > 0 && gp < 1.2) { if (gp < 0.5) h.slit++; else if (gp < 0.8) h.tight++; else h.ok++; } } return JSON.stringify({ obstacles: T.city.obstacles.length, big: ob.length, ...h }); }, prof: () => { const o = { frames: pfFrames, spikes: pfSpike, worst: Math.round(pfWorst), n: horde.length, people: people.length, calls: renderer.info.render.calls }; for (const k in PF) { o[k] = +(PF[k].s / PF[k].n).toFixed(2) + '/' + Math.round(PF[k].m); delete PF[k]; } pfFrames = pfSpike = pfWorst = 0; return JSON.stringify(o); }, carCheck: () => { const out = []; for (const k of Object.keys(CAR_SKINS)) { const sk = CAR_SKINS[k], g = makeCar(sk.color, sk); g.updateMatrixWorld(true); const b1 = new THREE.Box3().setFromObject(g); let n1 = 0; g.traverse((m) => { if (m.isMesh) n1++; }); mergeParts(g); g.updateMatrixWorld(true); const b2 = new THREE.Box3().setFromObject(g); let n2 = 0; g.traverse((m) => { if (m.isMesh) n2++; }); const d = Math.max(b1.min.distanceTo(b2.min), b1.max.distanceTo(b2.max)); out.push(k + ' ' + n1 + '>' + n2 + (d > 0.01 ? ' MOVED ' + d.toFixed(2) : '')); } return out.join(', '); }, doors: () => { const out = []; let n = 0, small = 0; for (const [x, l] of doorRec) { if (x.done) continue; const d = l.map(([m, a, b, c]) => { const e = m.matrixWorld.elements; return [e[12] - a, e[13] - b, e[14] - c]; }), w = d[0]; for (let i = 1; i < d.length; i++) { const r = hypot(d[i][0] - w[0], d[i][1] - w[1], d[i][2] - w[2]); if (r > 0.08) { n++; if (out.length < 8) out.push([x.kind, x.freed ? 'freed' : 'baked', x === siege ? 'siege' : '', 'par:' + (l[i][0].parent ? (l[i][0].parent.isChunk ? 'chunk' : 'cg') : 'none'), d[i].map((v) => +v.toFixed(2)).join('/'), 'wall ' + w.map((v) => +v.toFixed(2)).join('/')].join(' ')); } else if (r > 0.004) small++; } } return JSON.stringify({ n, small, out }); }, start: (lv) => { if (lv) level = lv; start(); }, bot: (on) => { bot = !!on; }, add: (n = 1) => { const lp = leader.g.position; for (let i = 0; i < n; i++) { const a = rnd(0, 6.28), r = rnd(0.4, 1.6), Z = addZombie(lp.x + cos(a) * r, lp.z + sin(a) * r, OUTFITS[(Math.random() * 8) | 0], true); collide(Z.g.position, 0.14); } },
   kill: () => { if (leader) killZombie(leader); }, info: () => ({ state, n: horde.length, z: zLevel(horde.length), people: people.length, cops: copsAlive(), score, t: round(tLeft), played: round(played), pois: poisDone() + '/' + poiGoal(), siege: siege ? siege.kind + ' ' + round(siege.zhp) : null, stats, lead: leader ? [round(leader.g.position.x * 10) / 10, round(leader.g.position.z * 10) / 10] : null, heights: blds.reduce((a, b) => { a[b.kind] = (a[b.kind] || 0) + 1; return a; }, {}) }),
-  get horde() { return horde; }, redress, get reserve() { return reserve; }, get leader() { return leader; }, go: (x, z) => { goTo(x, z); }, cops: () => { copT = 0; stats.copsCame = 1; }, mutate: (k) => { if (k) { const Z = horde.find((q) => !q.mut && q !== leader); if (Z) dress(Z, k); } else mutate(); }, pow: (k) => startPower(POW.find((q) => q[0] === k) || POW[0]), abil: (i) => { topZ = 5; ABIL[i].t = 0; haltT = 0; doAbility(i); }, pick: (k) => addPick(k), army: () => { topZ = max(topZ, 4); played = max(played, 31); }, boss: (lv) => spawnBoss(lv || level), air: (k) => (k === 'heli' ? startHeli() : startBomber()), poi: (k) => { const P = pois[k || poiOrder[0]]; if (P && !P.done) wreckPoi(P.solid); return Object.keys(pois); }, nuke: () => goNuke(leader.g.position), bossKill: () => { if (boss && !boss.done) bossDown(boss); }, muts: MUT_KEYS, pows: POW.map((q) => q[0]) };
+  get horde() { return horde; }, redress, get reserve() { return reserve; }, get leader() { return leader; }, go: (x, z) => { goTo(x, z); }, win: () => finish('win'), cops: () => { copT = 0; stats.copsCame = 1; }, mutate: (k) => { if (k) { const Z = horde.find((q) => !q.mut && q !== leader); if (Z) dress(Z, k); } else mutate(); }, pow: (k) => startPower(POW.find((q) => q[0] === k) || POW[0]), abil: (i) => { topZ = 5; ABIL[i].t = 0; haltT = 0; doAbility(i); }, pick: (k) => addPick(k), army: () => { topZ = max(topZ, 4); played = max(played, 31); }, boss: (lv) => spawnBoss(lv || level), air: (k) => (k === 'heli' ? startHeli() : startBomber()), poi: (k) => { const P = pois[k || poiOrder[0]]; if (P && !P.done) wreckPoi(P.solid); return Object.keys(pois); }, nuke: () => goNuke(leader.g.position), bossKill: () => { if (boss && !boss.done) bossDown(boss); }, muts: MUT_KEYS, pows: POW.map((q) => q[0]) };

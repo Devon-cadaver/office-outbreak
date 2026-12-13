@@ -22,7 +22,7 @@ export function fmtCoins(c = getCoins()) { const v = Math.round(c * 100) / 100; 
 { try { const own = JSON.parse(localStorage.getItem('oo_skins_owned') || '[]'); const fix = (x) => (typeof x === 'string' && /^kaiju:[a-z0-9]+$/.test(x) ? x + ':skeleton' : x); if (own.some((x) => fix(x) !== x)) localStorage.setItem('oo_skins_owned', JSON.stringify(own.map(fix)));
   const eq = JSON.parse(localStorage.getItem('oo_skins_equip') || '{}'); let ch = false; for (const k in eq) if (fix(eq[k]) !== eq[k]) { eq[k] = fix(eq[k]); ch = true; } if (ch) localStorage.setItem('oo_skins_equip', JSON.stringify(eq)); } catch { /* ignore */ } }
 // put on a skin you just won (the slot comes from its id: tornado:<k>, kaiju:<id>:<look>, or the shop's own category)
-export function equipWon(id) { const s = SKINS.find((x) => x.id === id); const slot = id.startsWith('kaiju:') ? 'kj_' + id.split(':')[1] : id.startsWith('craft:') ? 'cr_' + id.split(':')[1] : s ? s.cat : null; if (slot === 'horde') { const e = getEquipped(), l = e.horde || (e.horde = []); if (!l.includes(id)) { while (l.length >= NPC_MAX) l.shift(); l.push(id); set(K.equip, e); } return; } /* zombies won join the horde at once (the oldest worn makes room if the list is full) */ if (slot && slot !== 'npc') equip(slot, id); }
+export function equipWon(id) { const s = SKINS.find((x) => x.id === id); const slot = id.startsWith('kaiju:') ? 'kj_' + id.split(':')[1] : id.startsWith('craft:') ? 'cr_' + id.split(':')[1] : s ? s.cat : null; if (slot === 'horde') { const e = getEquipped(), l = e.horde || (e.horde = []); if (!l.includes(id)) { while (l.length >= HORDE_LIST_MAX) l.shift(); l.push(id); set(K.equip, e); } return; } /* zombies won join the horde at once (the oldest worn makes room if the list is full) */ if (slot && slot !== 'npc') equip(slot, id); }
 // the pause menu's CHOOSE SKIN button: opens its own little menu listing Default plus the skins you own for that slot;
 // tapping one puts it on and onPick swaps it in live (onPick returns false to refuse, e.g. mid-Nukular)
 export function pauseSkinRow(host, icon, slot, opts, onPick) { let b = host.querySelector('.psBtn'); if (!b) { b = document.createElement('button'); b.className = 'ghost psBtn'; host.insertBefore(b, host.querySelector('.soundRow')); }
@@ -49,8 +49,18 @@ export function getOwned() { const o = get(K.owned, []).filter((x) => typeof x =
 export function getEquipped() { const e = { player: null, npc: [], car: null, horde: [], fx: null, tornado: null, blob: null, ...get(K.equip, {}) }; for (const k of ['npc', 'car', 'horde']) { if (typeof e[k] === 'string') e[k] = [e[k]]; if (!Array.isArray(e[k])) e[k] = []; e[k] = e[k].filter((x) => typeof x === 'string'); }
     for (const k in e) if (!['npc', 'car', 'horde'].includes(k) && typeof e[k] !== 'string') e[k] = null; /* (one skin per slot: an id or nothing) */ /* townsfolk and cars: a list (older saves had one car) */ return e; }
 export const NPC_MAX = 10;
+/* HORDE HAVOC!'s horde (Dec 13 2026, Sean): MIX OF ALL MY ZOMBIES (the default) wears every zombie skin you have won or bought, shared out
+   evenly (the classic green while you have none); or, once you tap zombies in the Skin Shop, only the ones picked there (the worn list,
+   e.horde), shared out evenly. A zombie skin won joins the worn list too (equipWon), so it is worn either way. The worn list holds up to
+   HORDE_LIST_MAX (more zombie skins are coming); townsfolk and cars keep NPC_MAX */
+export const HORDE_LIST_MAX = 60;
+export const listMax = (cat) => (cat === 'horde' ? HORDE_LIST_MAX : NPC_MAX);
+export function hhAll() { return get(K.equip, {}).hhAll !== 'pick'; } /* (kept as text: getEquipped clears any slot that is not) */
+export function setHhAll(v) { const e = getEquipped(); e.hhAll = v ? 'all' : 'pick'; set(K.equip, e); }
+export function hhSet(all = hhAll()) { const keys = (l) => [...new Set(l.map((x) => String(x)).filter((x) => x.startsWith('horde:')).map((x) => x.slice(6)).filter((k) => HORDE_SKINS[k]))];
+  const l = all ? keys(get(K.owned, []).filter((x) => typeof x === 'string')) : keys(getEquipped().horde); return l.length ? l : [null]; }
 export const LIST_CATS = ['npc', 'car', 'horde']; // the ones you can wear several of, each a share of the town (or the horde)
-export function equip(cat, id) { const e = getEquipped(); if (LIST_CATS.includes(cat)) { const list = e[cat]; if (id == null) e[cat] = []; else if (list.includes(id)) e[cat] = list.filter((x) => x !== id); else if (list.length < NPC_MAX) list.push(id); } else e[cat] = id; set(K.equip, e); }
+export function equip(cat, id) { const e = getEquipped(); if (LIST_CATS.includes(cat)) { const list = e[cat]; if (id == null) e[cat] = []; else if (list.includes(id)) e[cat] = list.filter((x) => x !== id); else if (list.length < listMax(cat)) list.push(id); } else e[cat] = id; set(K.equip, e); }
 export function isEquipped(cat, id) { const e = getEquipped(); return LIST_CATS.includes(cat) ? e[cat].includes(id) : e[cat] === id; }
 // how much of the town wears the skins you picked: a quarter for each one, all of it from four; past four they share it evenly
 export const townShare = (n) => Math.min(1, n * 0.25);
