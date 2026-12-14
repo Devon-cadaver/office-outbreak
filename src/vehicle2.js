@@ -145,11 +145,13 @@ export function propGeo(tip = 0xf2c430, blade = 0x2a2e33, hub = 0xc4c9cf) { retu
     K.add('box', 0, tip, [0.06, 0.08, 0.024], [-s * 0.43, c * 0.43, 0], { rz: a, ry: 0.35 }); }
   return K.build(); }); }
 
+/* the faint blur of the turning blades: a disc in front of each engine, so the propellers read as spinning at any frame rate */
+const PROP_DISC = new THREE.CircleGeometry(0.46, 20); let discM = null; const propDiscMat = () => discM || (discM = new THREE.MeshBasicMaterial({ color: 0x2a2e33, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide }));
 export const BOMBER_PAINT = { body: 0x56653a, wing: 0x46552e, glass: 0x5a8aa8, sand: 0xc8b070, dark: 0x2a3020 };
 /* a whole sculpted bomber (body + two propellers in their own groups), in a key's design and the given paint */
 export function sculptBomber(key = 'default', paint = BOMBER_PAINT) { const g = new THREE.Group(), mat = vMat({ ...BOMBER_PAINT, ...paint });
   const body = new THREE.Mesh(bomberGeo(key), mat); body.name = 'v2body'; g.add(body); const props = [];
-  for (const x of [-0.9, 0.9]) { const pv = new THREE.Group(); pv.position.set(x, 0, 0.76); g.add(pv); const p = new THREE.Mesh(propGeo(), mat); pv.add(p); props.push(p); }
+  for (const x of [-0.9, 0.9]) { const pv = new THREE.Group(); pv.position.set(x, 0, 0.76); g.add(pv); const p = new THREE.Mesh(propGeo(), mat); pv.add(p); props.push(p); pv.add(new THREE.Mesh(PROP_DISC, propDiscMat())); }
   g.userData.props = props; g.userData.v2 = { kind: 'bomber', body, mat, key: bomberDesign(key) }; return g; }
 /* a skin on an existing sculpted bomber: its design's body and its paint (the skin's other parts are added by dressCraft) */
 export function reshapeBomber(g, key, paint) { const v = g.userData.v2; if (!v) return; const k = bomberDesign(key); if (k !== v.key) { v.body.geometry = bomberGeo(k); v.key = k; const xr = g.getObjectByName('xray'), xb = xr && xr.getObjectByName('v2body'); if (xb) xb.geometry = v.body.geometry; /* the gold see-through copy takes the new shape too */ } setVPaint(v.mat, { ...BOMBER_PAINT, ...paint }); if (k === 'halloween') flicker(g, v.mat); if (key === 'poo') stinkBubbles(g); addTheme(g, 'bomber', k === 'default' ? key : null); }

@@ -462,7 +462,7 @@ export function buildCity(scene, wall, level) {
         const sh = M({ color: roofC }); for (const k of [-1, 1]) pc(sh, 0.09, 0.42, 0.03, 0.45 + k * 0.31, 0.6, bd / 2 + 0.05);
         if (h2() < 0.6) { const side = h2() < 0.5 ? -1 : 1; pc(hedgeMat, 0.2, 0.3, bd * 0.9, side * (bw / 2 + 0.22), 0.15, 0); }
         if (!PAST && h2() < 0.35) { const dm = pc(wallMat, 0.5, 0.36, 0.5, 0.45, bh + 0.42, bd * 0.2); void dm; pc(darkWin, 0.3, 0.22, 0.04, 0.45, bh + 0.42, bd * 0.2 + 0.26); pc(roofMat, 0.62, 0.06, 0.62, 0.45, bh + 0.62, bd * 0.2); } } }
-    season.house(g, { bw, bd, bh, rh, rr });
+    season.house(g, { bw, bd, bh, rh, rr, fut: FUT });
     // fade + outline on the body mesh so the see-through logic works
     body.userData.fade = [wallMat, roofMat]; body.userData.h = bh + rh; body.userData.extras = g.children.filter((ch) => ch !== body && ch !== roof);
     const edges = new THREE.LineSegments(new THREE.EdgesGeometry(box), outlineMat); edges.scale.set(bw, bh + rh, bd); edges.position.set(w.x, (bh + rh) / 2, w.z); edges.rotation.y = ry; edges.visible = false; group.add(edges); body.userData.edges = edges;
@@ -536,8 +536,9 @@ export function buildCity(scene, wall, level) {
     const edges = new THREE.LineSegments(new THREE.EdgesGeometry(box), outlineMat); edges.scale.copy(mesh.scale); edges.position.copy(mesh.position); edges.visible = false; group.add(edges); mesh.userData.edges = edges;
     if (FUT) { const nm = R() < 0.5 ? neonC : neonM, L = footprint + 0.12, o = footprint / 2 + 0.03; for (const s of [-1, 1]) { addX(box, nm, L, 0.09, 0.09, w.x, h + 0.04, w.z + s * o); addX(box, nm, 0.09, 0.09, L, w.x + s * o, h + 0.04, w.z); } } // neon edges round the roof
     else addX(box, PAST ? woodTrim : corniceMat, footprint + 0.15, 0.12, footprint + 0.15, w.x, h + 0.02, w.z);
-    if (!edge && !PAST && R() < 0.4) addX(box, M({ color: 0x4f6366 }), 0.5, 0.35, 0.5, w.x + (R() - 0.5) * 1.4, h + 0.25, w.z + (R() - 0.5) * 1.4);
-    if (!edge && !PAST && R() < 0.25) addX(cyl, M({ color: 0x5c6f73 }), 0.5, 0.6, 0.5, w.x + (R() - 0.5) * 1.2, h + 0.38, w.z + (R() - 0.5) * 1.2);
+    const sit = FUT ? -0.08 : 0; /* a roof unit and a vent: elsewhere they stand on the roof deck; the Future's roofs have no deck, so they come down onto the roof (they hovered 8 cm over it) */
+    if (!edge && !PAST && R() < 0.4) addX(box, M({ color: 0x4f6366 }), 0.5, 0.35, 0.5, w.x + (R() - 0.5) * 1.4, h + 0.25 + sit, w.z + (R() - 0.5) * 1.4);
+    if (!edge && !PAST && R() < 0.25) addX(cyl, M({ color: 0x5c6f73 }), 0.5, 0.6, 0.5, w.x + (R() - 0.5) * 1.2, h + 0.38 + sit, w.z + (R() - 0.5) * 1.2);
     const faces = [[0, 1, 0], [1, 0, Math.PI / 2], [0, -1, Math.PI], [-1, 0, -Math.PI / 2]].filter(([dx, dz]) => open(x + dx, y + dz));
     if (faces.length && !edge) {
       const [dx, dz, ry] = faces[wall.custom ? vi % faces.length : (R() * faces.length) | 0];

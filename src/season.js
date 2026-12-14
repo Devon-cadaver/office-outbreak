@@ -16,7 +16,7 @@ export function seasonPicker(after) { let row = document.getElementById('seasonR
 export function bindSeasonSelect(sel) { if (!sel) return; sel.innerHTML = SEASONS.map(([k, n]) => '<option value="' + k + '">' + n + '</option>').join(''); sel.value = getSeason(); sel.addEventListener('change', () => setSeason(sel.value)); }
 
 const gem = new THREE.OctahedronGeometry(0.5); // tiny bulbs and ornaments: 8 triangles instead of 96
-const box = new THREE.BoxGeometry(1, 1, 1), ball = new THREE.SphereGeometry(0.5, 8, 6), cone = new THREE.ConeGeometry(0.5, 1, 8), cyl = new THREE.CylinderGeometry(0.5, 0.5, 1, 8), ring = new THREE.TorusGeometry(0.5, 0.12, 6, 12);
+const domeCap = new THREE.SphereGeometry(0.5, 16, 4, 0, Math.PI * 2, 0, 0.7) /* the top of a Future pod house's dome, for its snow */, box = new THREE.BoxGeometry(1, 1, 1), clothGeo = new THREE.BoxGeometry(1, 1, 1).translate(0.5, 0, 0) /* a flag's cloth, hung from its left edge: it turns (and waves) about its pole */, ball = new THREE.SphereGeometry(0.5, 8, 6), cone = new THREE.ConeGeometry(0.5, 1, 8), cyl = new THREE.CylinderGeometry(0.5, 0.5, 1, 8), ring = new THREE.TorusGeometry(0.5, 0.12, 6, 12);
 const M = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, ...o }), B = (c, o = {}) => new THREE.MeshBasicMaterial({ color: c, ...o });
 
 let flagTex = null;
@@ -59,7 +59,7 @@ export function createSeason(scene, group, rng, W, D) {
   const icicleMat = B(0xdff2ff); // one shared, solid material so every icicle batches
   const icicles = (parent, x0, x1, y, z) => { for (let x = x0; x <= x1; x += 0.22) { const ic = mesh(parent, cone, icicleMat, 0.05, 0.12 + rng() * 0.12, 0.05, x, y - 0.08, z); ic.rotation.x = Math.PI; } };
   // 4th of july
-  const flag = (parent, x, z, s = 1, ry = 0) => { mesh(parent, cyl, white, 0.03 * s, 1.3 * s, 0.03 * s, x, 0.65 * s, z); mesh(parent, ball, gold, 0.06 * s, 0.06 * s, 0.06 * s, x, 1.32 * s, z); const f = mesh(parent, box, new THREE.MeshBasicMaterial({ map: flagTexture(), side: THREE.DoubleSide }), 0.5 * s, 0.3 * s, 0.01, x + 0.25 * s, 1.12 * s, z, ry); anim.push({ m: f, wave: true, k: rng() * 6, rx: f.rotation.y }); };
+  const flag = (parent, x, z, s = 1, ry = 0) => { mesh(parent, cyl, white, 0.03 * s, 1.3 * s, 0.03 * s, x, 0.65 * s, z); mesh(parent, ball, gold, 0.06 * s, 0.06 * s, 0.06 * s, x, 1.32 * s, z); const f = mesh(parent, clothGeo, new THREE.MeshBasicMaterial({ map: flagTexture(), side: THREE.DoubleSide }), 0.5 * s, 0.3 * s, 0.01, x, 1.12 * s, z, ry); /* (it was centred half a cloth along x whatever way it faced, so turned flags hung beside their poles) */ anim.push({ m: f, wave: true, k: rng() * 6, rx: f.rotation.y }); };
   const bunting = (parent, x0, x1, y, z) => { const mats = [red, white, blue]; let i = 0; for (let x = x0; x <= x1 + 0.001; x += 0.16) { const p = mesh(parent, cone, mats[i++ % 3], 0.14, 0.18, 0.02, x, y - 0.09, z); p.rotation.x = Math.PI; } mesh(parent, box, wire, x1 - x0, 0.02, 0.02, (x0 + x1) / 2, y, z); };
   const grill = (parent, x, z) => { mesh(parent, ball, black, 0.4, 0.3, 0.4, x, 0.45, z); mesh(parent, cyl, black, 0.4, 0.04, 0.4, x, 0.52, z); for (const a of [0.8, 2.4, 4]) mesh(parent, cyl, black, 0.03, 0.45, 0.03, x + Math.cos(a) * 0.14, 0.22, z + Math.sin(a) * 0.14); };
   const lawnChair = (parent, x, z, ry) => { const c = new THREE.Group(); c.position.set(x, 0, z); c.rotation.y = ry; parent.add(c); mesh(c, box, red, 0.4, 0.04, 0.4, 0, 0.25, 0); mesh(c, box, blue, 0.4, 0.4, 0.04, 0, 0.45, -0.2); for (const lx of [-0.17, 0.17]) for (const lz of [-0.17, 0.17]) mesh(c, box, white, 0.03, 0.25, 0.03, lx, 0.12, lz); };
@@ -68,23 +68,27 @@ export function createSeason(scene, group, rng, W, D) {
   // ---- hooks ----
   const api = { season, sites, anim };
   api.win = (lit, rr) => season === 'halloween' ? (rr() < 0.5 ? purpleG : greenG) : lit;
-  api.house = (g, { bw, bd, bh, rh, rr }) => {
+  api.house = (g, { bw, bd, bh, rh, rr, fut }) => {
     if (none) return; const fz = bd / 2, ey = bh - 0.07, yard = fz + 0.42;
+    // o: how far the eaves reach past the walls. Lights, icicles and bunting hang along the eaves' edge; the Future's pod houses have
+    // a dome and no overhang, so theirs hang close to the wall (they used to hang 25 cm out in the air, in front of the house)
+    const o = fut ? 0.04 : 0.25;
     if (season === 'halloween') {
-      stringLights(g, -bw / 2 - 0.25, bw / 2 + 0.25, ey, fz + 0.28, 10);
+      stringLights(g, -bw / 2 - o, bw / 2 + o, ey, fz + o + 0.03, 10);
       for (let i = 0, n = 1 + ((rr() * 3) | 0); i < n; i++) pumpkin(g, -0.95 + i * 0.3, fz + 0.22, 0.8 + rr() * 0.4);
       const r = rr();
       if (r < 0.35) { tombstone(g, 1.25, yard - 0.1, 0.2); if (rr() < 0.5) cross(g, 0.9, yard); } else if (r < 0.55) bones(g, 1.1, yard); else if (r < 0.75) scarecrow(g, 1.2, yard); else cauldron(g, 1.2, yard);
       if (rr() < 0.5) ghost(g, -bw / 2 - 0.2, 1.1, fz + 0.2); if (rr() < 0.5) web(g, bw / 2 + 0.03, bh - 0.1, fz + 0.01, 0); if (rr() < 0.4) sign(g, -1.3, yard, 0.4);
       if (rr() < 0.5) ironFence(g, -1.4, 1.4, fz + 0.52); if (rr() < 0.3) uvBar(g, -0.55, 0.78, fz + 0.2, 0.6); if (rr() < 0.35) deadTree(g, -1.25, fz - 0.6, 0.8);
     } else if (season === 'christmas') {
-      stringLights(g, -bw / 2 - 0.25, bw / 2 + 0.25, ey, fz + 0.28, 11); for (const sx of [-1, 1]) stringLights(g, sx * (bw / 2 + 0.25), sx * (bw / 2 + 0.25), ey, 0, 1);
-      const cap = new THREE.Mesh(g.children[1].geometry, snow); cap.scale.set(bw + 0.56, rh * 0.5, bd + 0.56); cap.position.y = bh + rh * 0.52; cap.userData.deco = 1; g.add(cap); // snow on the roof
-      icicles(g, -bw / 2 - 0.2, bw / 2 + 0.2, ey, fz + 0.3); wreath(g, -0.55, 0.55, fz + 0.07);
+      stringLights(g, -bw / 2 - o, bw / 2 + o, ey, fz + o + 0.03, 11); for (const sx of [-1, 1]) stringLights(g, sx * (bw / 2 + o), sx * (bw / 2 + o), ey, 0, 1);
+      if (fut) { const rf = g.children[1], cap = new THREE.Mesh(domeCap, snow); cap.scale.copy(rf.scale).multiplyScalar(1.03); cap.position.y = rf.position.y; cap.userData.deco = 1; g.add(cap); } /* snow on the dome: a cap that follows it (the gable roof's cap stood off a dome like an umbrella) */
+      else { const cap = new THREE.Mesh(g.children[1].geometry, snow); cap.scale.set(bw + 0.56, rh * 0.5, bd + 0.56); cap.position.y = bh + rh * 0.52; cap.userData.deco = 1; g.add(cap); } // snow on the roof
+      icicles(g, -bw / 2 - o + 0.05, bw / 2 + o - 0.05, ey, fz + o + 0.05); wreath(g, -0.55, 0.55, fz + 0.07);
       const r = rr(); if (r < 0.4) xmasTree(g, 1.2, yard - 0.05, 0.75); else if (r < 0.7) snowman(g, 1.2, yard); else { gift(g, 1.0, yard, 0xc62828); gift(g, 1.3, yard - 0.15, 0x1e8a4a); }
       if (rr() < 0.6) { candyCane(g, -1.0, yard); candyCane(g, -1.25, yard); } if (rr() < 0.3) mesh(g, box, snow, 2.9, 0.03, 0.9, 0, 0.015, fz + 0.55);
     } else if (season === 'july4') {
-      bunting(g, -bw / 2 - 0.25, bw / 2 + 0.25, ey, fz + 0.3); stringLights(g, -bw / 2 - 0.2, bw / 2 + 0.2, bh + rh - 0.05, 0, 7);
+      bunting(g, -bw / 2 - o, bw / 2 + o, ey, fz + o + 0.05); if (fut) stringLights(g, -0.25, 0.25, bh - 0.04 + 0.75 * rh, 0, 3); else stringLights(g, -bw / 2 - 0.2, bw / 2 + 0.2, bh + rh - 0.05, 0, 7); /* (along the ridge; a dome has only a short top) */
       flag(g, 1.25, yard - 0.1, 1); if (rr() < 0.6) flag(g, -1.0, fz + 0.3, 0.45, 0.5); if (rr() < 0.5) flag(g, 0.75, fz + 0.3, 0.45, -0.5);
       const r = rr(); if (r < 0.4) grill(g, -1.25, yard); else if (r < 0.75) { lawnChair(g, -1.25, yard, 0.4); lawnChair(g, -0.9, yard + 0.05, 0.1); } else star(g, -1.2, 0.6, yard);
     }

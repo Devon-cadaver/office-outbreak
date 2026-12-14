@@ -94,6 +94,9 @@ function noise(dur, vol = 0.1, freq = 1200, q = 1, when = 0, to = 0) {
   s.connect(f).connect(g).connect(master); s.start(t, dur < 0.2 ? Math.random() * 0.25 : 0); s.stop(t + dur); /* (a short burst starts somewhere else in the hiss each time) */
 }
 /* Horde Havoc!'s zombie collections build their own little sounds (src/hordeX/sound.js) from these two; quiet while paused, in a menu or muted */
+/* the opening cinematics (src/cine): their voices, sounds and music go straight into this mixer (so SOUND: OFF silences them), at the
+   player's own EFFECTS and MUSIC volumes; null before the first tap has let the sound start */
+export function cineAudio() { unlockAudio(); if (!ctx || !master) return null; return { ctx, out: master, noise: noiseBuf, sfxK: SFX_VOLS[sfxVolI][1], musicK: musicMuted ? 0 : Math.max(0.15, Math.min(1, curVol() * 1.6)) }; }
 export const synth = { ok: () => !!ctx && !sfxPaused && !menuQuiet && !muted, tone: (...a) => { if (ctx && !sfxPaused && !menuQuiet && !muted) tone(...a); }, noise: (...a) => { if (ctx && !sfxPaused && !menuQuiet && !muted) noise(...a); } };
 let stepFlip = false, coinT = 0, crunchT = 0, thunderT = 0;
 // every button in the game clicks when pressed

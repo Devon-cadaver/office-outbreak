@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Bomber propellers lab (dev only)</title>
+<style>html,body{margin:0;background:#3a4a3a;overflow:hidden} canvas{display:block}</style></head>
+<body>
+<script type="module">
+/* Dev only: the Air Raid bomber in each of its own designs (default, shark, halloween, poo, christmas, fire, easter, acid),
+   dressed as in the game, from the game's angle, propellers spinning at the game's speed. node tools/stress/proplab.cjs */
+import * as THREE from 'three';
+import { makeBomber } from '/src/air/craft.js';
+import { dressCraft } from '/src/craftSkins.js';
+const KEYS = ['default', 'shark', 'halloween', 'poo', 'christmas', 'fire', 'easter', 'acid'];
+const W = innerWidth, H = innerHeight, r = new THREE.WebGLRenderer({ antialias: true }); r.setSize(W, H); r.setPixelRatio(1); document.body.appendChild(r.domElement);
+const scene = new THREE.Scene(); scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x4a5a3a, 1.6)); const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(6, 12, 8); scene.add(sun);
+const items = KEYS.map((k, i) => { const g = dressCraft(makeBomber(), 'bomber', k); g.position.set((i % 4 - 1.5) * 4.6, 0, (Math.floor(i / 4) - 0.5) * 4.4); g.rotation.y = Math.PI * 0.85; scene.add(g); return g; });
+const cam = new THREE.PerspectiveCamera(32, W / H, 0.1, 200); cam.position.set(0, 16, 14); cam.lookAt(0, 0, 0);
+let last = performance.now(); function frame(now) { requestAnimationFrame(frame); const dt = Math.min(0.05, (now - last) / 1000); last = now; for (const g of items) for (const p of g.userData.props) p.rotation.z += dt * 40; r.render(scene, cam); }
+requestAnimationFrame(frame); window.__ready = true;
+</script></body></html>

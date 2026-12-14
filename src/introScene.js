@@ -100,9 +100,9 @@ export function startIntroScene(canvas, { intro = true, onBeat = () => {} } = {}
     if (shake > 0) { shake = Math.max(0, shake - dt * 2.4); const s = shake * shake * 0.5; cam.position.x += (Math.random() - 0.5) * s; cam.position.y += (Math.random() - 0.5) * s; }
   }
 
-  let last = performance.now(), raf = 0, running = true, skip = false, drawn = false;
+  let last = performance.now(), raf = 0, running = true, skip = false, drawn = false, held = false; /* held: resting while a cinematic plays over the menu (src/cine) */
   function frame(now) {
-    raf = requestAnimationFrame(frame); if (!running) { last = now; return; }
+    raf = requestAnimationFrame(frame); if (!running || held) { last = now; return; }
     if (t > 8 && (skip = !skip)) return; // once it has settled behind the menu, every other frame is plenty
     const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now;
     const w = canvas.clientWidth, h = canvas.clientHeight, pr = renderer.getPixelRatio(); if (canvas.width !== Math.round(w * pr) || canvas.height !== Math.round(h * pr)) { renderer.setSize(w, h, false); cam.aspect = w / Math.max(1, h); }
@@ -111,5 +111,5 @@ export function startIntroScene(canvas, { intro = true, onBeat = () => {} } = {}
   document.addEventListener('visibilitychange', () => { running = !document.hidden; last = performance.now(); });
   renderer.setSize(canvas.clientWidth || innerWidth, canvas.clientHeight || innerHeight, false); cam.aspect = (canvas.clientWidth || innerWidth) / Math.max(1, canvas.clientHeight || innerHeight); cam.updateProjectionMatrix();
   step(0); renderer.compile(scene, cam); raf = requestAnimationFrame(frame);
-  return { stop() { cancelAnimationFrame(raf); running = false; }, get t() { return t; }, get calls() { return renderer.info.render.calls; }, get tris() { return renderer.info.render.triangles; }, finish() { if (t < T_TAP) { t = Math.max(t, T_TAP); } } };
+  return { stop() { cancelAnimationFrame(raf); running = false; }, pause(on) { held = !!on; last = performance.now(); }, get t() { return t; }, get calls() { return renderer.info.render.calls; }, get tris() { return renderer.info.render.triangles; }, finish() { if (t < T_TAP) { t = Math.max(t, T_TAP); } } };
 }

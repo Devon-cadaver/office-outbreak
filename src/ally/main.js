@@ -290,6 +290,15 @@ const maxH = (s) => 3.2 + ((s - 1) / (MAX_S - 1)) * (hMax - 3.2 + 0.1);
 
 // ---------- score, combo, popups ----------
 let score = 0, chain = 0, lastHit = -9, tLeft = ROUND, played = 0, peopleN = 0, carsN = 0, propsN = 0, bDone = 0, tooBigT = 0;
+// a building too tall for the storm shakes while the storm is against it. Its door, shopfront and rooftop parts are meshes of
+// their own (extras), so they shake with it, about the same centre; when the storm moves on, all of it goes back exactly as
+// it was. (It used to tilt the body alone and leave it at its last angle, so the door, shop windows and roof parts stood off it.)
+const wobbling = new Set(), WQ = new THREE.Quaternion(), WZ = new THREE.Vector3(0, 0, 1);
+function wobble(x) { if (!x.wob) { free(x.obj); const ex = x.obj === x.b ? (x.b.userData.extras || []).filter((m) => m.parent && !m.userData.gone).map((m) => { free(m); return { m, p: m.position.clone(), q: m.quaternion.clone() }; }) : [];
+    x.wob = { c: x.obj.position.clone(), q: x.obj.quaternion.clone(), ex }; wobbling.add(x); }
+  x.wobAt = played; WQ.setFromAxisAngle(WZ, Math.sin(played * 40) * 0.02); x.obj.quaternion.copy(WQ).multiply(x.wob.q);
+  for (const e of x.wob.ex) { e.m.position.copy(e.p).sub(x.wob.c).applyQuaternion(WQ).add(x.wob.c); e.m.quaternion.copy(WQ).multiply(e.q); } }
+function stand(x) { wobbling.delete(x); const w = x.wob; x.wob = null; if (!w || x.done) return; x.obj.quaternion.copy(w.q); for (const e of w.ex) { e.m.position.copy(e.p); e.m.quaternion.copy(e.q); } }
 const mult = () => Math.min(5, 1 + Math.floor(chain / 4));
 function award(base, pos, label) {
   if (played - lastHit < 2.5) chain++; else chain = 0; lastHit = played; sfx.coin(chain);
@@ -325,7 +334,7 @@ function updatePlanes(dt, px, pz, R) {
     pl.cool = (pl.cool || 0) - dt; if (d < 9) pl.near = true; else if (pl.near) { pl.near = false; pl.cool = S.cool; }
     if (pl.life > 0 && pl.cool <= 0) { const want = Math.atan2(dx, dz); let dr = want - pl.heading; dr = Math.atan2(Math.sin(dr), Math.cos(dr)); pl.heading += Math.max(-1, Math.min(1, dr)) * S.turn * dt; }
     g.position.x += Math.sin(pl.heading) * S.speed * dt; g.position.z += Math.cos(pl.heading) * S.speed * dt; g.rotation.set(0, pl.heading, 0); g.rotateZ(-Math.max(-0.6, Math.min(0.6, (pl.lastH != null ? (pl.heading - pl.lastH) / Math.max(dt, 1e-3) : 0) * 0.5))); pl.lastH = pl.heading;
-    for (const p of g.userData.props) p.rotation.z += dt * 40;
+    for (const p of g.userData.props) p.rotation.z += Math.min(dt * 40, 0.55);
     { const zr = (S.hit + R * 0.5) / 4; pl.zone.position.set(g.position.x, 0.09, g.position.z); pl.zone.scale.setScalar(zr); pl.zone.material.opacity = pl.spraying ? 0.5 + Math.sin(played * 12) * 0.15 : 0.22; pl.zone.visible = pl.life > 0;
       const v = g.position.clone().project(CF.view(viewCam())); const off = Math.abs(v.x) > 0.95 || Math.abs(v.y) > 0.95; pl.arrow.style.display = off && pl.life > 0 ? 'block' : 'none';
       if (off) { const a = Math.atan2(v.y, v.x), k = 0.9 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))); const sx = (Math.cos(a) * k * 0.5 + 0.5) * innerWidth, sy = (-Math.sin(a) * k * 0.5 + 0.5) * innerHeight; pl.arrow.style.transform = 'translate(' + sx + 'px,' + sy + 'px) translate(-50%,-50%) rotate(' + (-a + Math.PI / 4) + 'rad)'; } }
@@ -681,7 +690,7 @@ const fsMode = initFullscreen(() => state === 'play' || state === 'outro'); // f
 function start() { setTimeout(SWEEP.sweep, 0); /* (once this round is built: free the last one) */ endClear(); goalBtn.hide();
   if (MODE === 'streak') level = streakLevel(LEVELS.length); if (MODE === 'endless') { level = LEVELS.length; waves.reset(); dyingT = 0; } rebuilder.clear(); RK = roundK('ta'); boss = null; bossBeat = bossCame = false; mb = null; mbBeat = mbMet = false; bossBar(null); comboHud(1, 0); clearMeteors(); events.reset(); fsMode.play();
   coachClear(); saveLast('ta', level); crowd.clear();
-  if (state !== 'start' || roundN > 0) roundN++; ROUND = Math.round(L().time * RK.time); unlockAudio(); buildWorld(); makeStorm(); trip = 0; tripAt.copy(twObj.position); score = 0; totalD = 0; absorbed = false; chain = 0; lastHit = -9; tLeft = ROUND; played = 0; boostT = 0; lastRank = 0; moveTo = null; sinking.length = 0; peopleN = carsN = propsN = bDone = 0; clearPlanes();
+  if (state !== 'start' || roundN > 0) roundN++; ROUND = Math.round(L().time * RK.time); unlockAudio(); wobbling.clear(); buildWorld(); makeStorm(); trip = 0; tripAt.copy(twObj.position); score = 0; totalD = 0; absorbed = false; chain = 0; lastHit = -9; tLeft = ROUND; played = 0; boostT = 0; lastRank = 0; moveTo = null; sinking.length = 0; peopleN = carsN = propsN = bDone = 0; clearPlanes();
   radarDown = radioDown = fireBoost = stink = false; setupPoiHud();
   for (const s of ['taStart', 'taEnd', 'taPaused', 'taPrize', 'twPickScr']) $(s).classList.add('hidden'); $('ta').classList.remove('hidden');
   state = 'play'; playSongs(); setStormLevel(0); sfx.whoosh(); banner('LEVEL ' + level + ': ' + L().name.toUpperCase()); setTimeout(() => { if (state === 'play') banner(SEASON_NAME[seasonFor()].toUpperCase()); }, 2300);
@@ -985,7 +994,8 @@ function update(dt) {
   tooBigT -= dt;
   for (const x of buildings) { if (x.done) continue; const d = Math.hypot(x.pos.x - px, x.pos.z - pz); if (d > R + 1.15) continue;
     if (x.h <= maxH(sizeShown) || nukeT > 0) wreckBuilding(x);
-    else { free(x.obj); x.obj.rotation.z = Math.sin(played * 40) * 0.02; if (tooBigT <= 0) { tooBigT = 2; popup(x.pos, 'TOO BIG - GROW!', '#ff7a5a'); tip('ta_toobig', '🏢 Too tall for now. Wreck smaller stuff first to grow.'); } } }
+    else { wobble(x); if (tooBigT <= 0) { tooBigT = 2; popup(x.pos, 'TOO BIG - GROW!', '#ff7a5a'); tip('ta_toobig', '🏢 Too tall for now. Wreck smaller stuff first to grow.'); } } }
+  for (const x of wobbling) if (x.done || x.wobAt !== played) stand(x); /* the storm has moved on: it stands straight again */
   // targets
   for (const k of poiOrder) { const P = pois[k]; if (P.done || !P.hz.length) continue; if (Math.hypot(P.center.x - px, P.center.z - pz) > R + P.reach) continue;
     if (rankOf(sizeShown) >= POI[k].f) wreckPoi(k); else if (tooBigT <= 0) { tooBigT = 2; popup(P.center, 'NEED F' + POI[k].f + '!', '#ff7a5a'); } }
