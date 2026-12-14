@@ -96,12 +96,15 @@ let buzzT = 0;
 export function buzz(v) { if (!FUN.buzz || !(v >= 0.25)) return; const now = performance.now(); if (now - buzzT < 140) return; buzzT = now;
   try { const H = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Haptics; if (H) H.impact({ style: v > 0.7 ? 'HEAVY' : v > 0.4 ? 'MEDIUM' : 'LIGHT' }); else if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) /* (the browser refuses, with a console warning, until the first tap) */ navigator.vibrate(Math.round(12 + Math.min(1, v) * 40)); } catch { /* ignore */ } }
 
-// ---------- the daily challenge: one game a day (they take turns), one twist, a town you have open. Winning it once pays
-// coins, more as the days in a row add up ----------
-export const GAMES4 = [['ta', 'tornado.html', '🌪️', 'TORNADO TIME!'], ['kj', 'kaiju.html', '👹', 'KAIJU MADNESS'], ['ar', 'airraid.html', '🧟', 'ZOMBIE AIR RAID'], ['bu', 'beamup.html', '🛸', "BEAM 'EM UP!"]];
+// ---------- the daily challenge: one game a day, one twist, a town you have open. Winning it once pays coins, more as the days
+// in a row add up. The games come round in a shuffled order, every one of the six once in each six days, never the same game two
+// days running (Dec 13 2026, Sean: all the games, a good mix; it was the first four in turn) ----------
+export const GAMES = [['ta', 'tornado.html', '🌪️', 'TORNADO TIME!'], ['kj', 'kaiju.html', '👹', 'KAIJU MADNESS'], ['ar', 'airraid.html', '🧟', 'ZOMBIE AIR RAID'], ['bu', 'beamup.html', '🛸', "BEAM 'EM UP!"], ['bl', 'blob.html', '<img src="blob-icon.svg" alt="" class="blobIco" style="width:1.05em;height:1.05em;vertical-align:-0.18em">', 'BLOB UNLEASHED!'], ['hh', 'horde.html', '🧠', 'HORDE HAVOC!']];
+const shuffle6 = (b) => { const o = [0, 1, 2, 3, 4, 5]; let s = (b * 2654435761 + 12345) >>> 0; for (let i = 5; i > 0; i--) { s = (s * 1103515245 + 12345) >>> 0; const j = (s >>> 8) % (i + 1); [o[i], o[j]] = [o[j], o[i]]; } return o; };
+const dayGame = (n) => { const b = Math.floor(n / 6), o = shuffle6(b); if (o[0] === shuffle6(b - 1)[5]) [o[0], o[1]] = [o[1], o[0]]; /* (no game twice in a row where one six-day round meets the next) */ return GAMES[o[n % 6]]; };
 const TWISTS = [{ name: 'RUSH HOUR', icon: '⏱️', text: 'A quarter less time on the clock.', time: 0.75 }, { name: 'SWARM', icon: '👾', text: 'Half as many enemies again.', foe: 1.5 }, { name: 'GLASS', icon: '💔', text: 'Every hit hurts double.', hurt: 2 }, { name: 'DOUBLE TROUBLE', icon: '🔥', text: 'More enemies and less time.', foe: 1.25, time: 0.87 }];
 const p2 = (n) => String(n).padStart(2, '0'), dayStr = (d) => d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()), dayNum = () => { const d = new Date(); return Math.floor((d.getTime() - d.getTimezoneOffset() * 60000) / 86400000); };
-export function daily() { const n = dayNum(), g = GAMES4[n % 4], now = new Date(), today = dayStr(now), yest = dayStr(new Date(now.getTime() - 86400000)); let st = {}; try { st = JSON.parse(ls('daily', '{}')) || {}; } catch { st = {}; }
+export function daily() { const n = dayNum(), g = dayGame(n), now = new Date(), today = dayStr(now), yest = dayStr(new Date(now.getTime() - 86400000)); let st = {}; try { st = JSON.parse(ls('daily', '{}')) || {}; } catch { st = {}; }
   return { day: today, game: g[0], page: g[1], icon: g[2], title: g[3], twist: TWISTS[(n * 7 + Math.floor(n / 4)) % TWISTS.length], done: st.done === today, streak: st.last === today || st.last === yest ? st.streak || 0 : 0 }; }
 export const dailyLevel = (open, max = 5) => 1 + (dayNum() * 13 + 5) % Math.max(1, Math.min(max, open)); // one of the towns this player has open (never the boss town)
 // today's challenge is won: the coins for it (once a day), and the line the score screen shows

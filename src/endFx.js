@@ -13,9 +13,14 @@ const CSS = `#endFx { position: fixed; inset: 0; z-index: 15; pointer-events: no
 #endFx.lost .vig { opacity: 1; }
 #endFx .rays { position: absolute; left: 50%; top: 50%; width: 160vmax; height: 160vmax; margin: -80vmax 0 0 -80vmax; background: repeating-conic-gradient(#ffd24a40 0 9deg, transparent 9deg 18deg); -webkit-mask: radial-gradient(circle, #000 0 12%, transparent 42%); mask: radial-gradient(circle, #000 0 12%, transparent 42%); animation: endSpin 10s linear infinite; }
 #endFx .card { position: relative; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 0 16px; }
-#endFx .big { font-weight: 900; font-size: clamp(40px, min(15vw, 21vh), 118px); line-height: .88; letter-spacing: 2px; text-align: center; white-space: nowrap; }
-#endFx.win .big { color: #ffd24a; background: linear-gradient(#fffbd0, #ffd24a 45%, #ff8a1a); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; -webkit-text-stroke: 3px #3a1a5a; filter: drop-shadow(0 6px 0 #3a1a5a) drop-shadow(0 12px 18px #000a); animation: endPop .75s cubic-bezier(.2, 1.7, .4, 1) both, endBob 1.1s ease-in-out .75s infinite alternate; }
-#endFx.lost .big { color: #ff2e2e; -webkit-text-stroke: 3px #fff; filter: drop-shadow(0 6px 0 #4a0000) drop-shadow(0 12px 22px #000); animation: endSlam .42s cubic-bezier(.55, 0, .8, .3) both; }
+#endFx .big { display: grid; font-weight: 900; font-size: clamp(40px, min(15vw, 21vh), 118px); line-height: .88; letter-spacing: 2px; text-align: center; white-space: nowrap; }
+#endFx .big > span { grid-area: 1 / 1; display: block; }
+#endFx .big .ol { color: #3a1a5a; -webkit-text-stroke: 6px #3a1a5a; } /* the outline is its own layer under the words: stroking the words themselves drew the seams inside letters made of overlapping parts (the B and A, in some fonts) */
+#endFx.win .big .fg { color: #ffd24a; background: linear-gradient(#fffbd0, #ffd24a 45%, #ff8a1a); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+#endFx.win .big { filter: drop-shadow(0 6px 0 #3a1a5a) drop-shadow(0 12px 18px #000a); animation: endPop .75s cubic-bezier(.2, 1.7, .4, 1) both, endBob 1.1s ease-in-out .75s infinite alternate; }
+#endFx.lost .big .fg { color: #ff2e2e; }
+#endFx.lost .big .ol { color: #fff; -webkit-text-stroke: 6px #fff; }
+#endFx.lost .big { filter: drop-shadow(0 6px 0 #4a0000) drop-shadow(0 12px 22px #000); animation: endSlam .42s cubic-bezier(.55, 0, .8, .3) both; }
 #endFx.lost .card { animation: endShake .5s .4s; }
 #endFx .stars { font-size: clamp(22px, 6vw, 40px); letter-spacing: 10px; color: #ffd24a; text-shadow: 0 3px 0 #3a1a5a; animation: endFade .4s .55s both; }
 #endFx .sub { font-weight: 900; font-size: clamp(14px, 3.8vw, 20px); letter-spacing: 1px; color: #fff; padding: 4px 12px; border-radius: 10px; background: #1a0f2ecc; text-align: center; max-width: min(88vw, 520px); white-space: pre-line; animation: endFade .4s .6s both; }
@@ -56,7 +61,7 @@ function fireworks(cv, secs) { const g = cv.getContext('2d'), dpr = Math.min(1.5
 export function endCard(won, sub) { endClear(); if (won == null) return; camEvent('end', null, won ? 1 : 0); /* (the camera circles slowly: camfx) */
   if (!document.getElementById('endFxCss')) { const s = document.createElement('style'); s.id = 'endFxCss'; s.textContent = CSS; document.head.appendChild(s); }
   root = document.createElement('div'); root.id = 'endFx'; root.className = won ? 'win' : 'lost';
-  root.innerHTML = (won ? '<canvas></canvas><div class="rays"></div>' : '<div class="vig"></div>') + '<div class="card"><div class="big">' + (won ? 'LEVEL<br>BEATEN!' : 'LEVEL<br>LOST!') + '</div>' + (won ? '<div class="stars">★ ★ ★</div>' : '') + '<div class="sub"></div></div>';
+  root.innerHTML = (won ? '<canvas></canvas><div class="rays"></div>' : '<div class="vig"></div>') + '<div class="card"><div class="big">' + ((w) => '<span class="ol" aria-hidden="true">' + w + '</span><span class="fg">' + w + '</span>')(won ? 'LEVEL<br>BEATEN!' : 'LEVEL<br>LOST!') + '</div>' + (won ? '<div class="stars">★ ★ ★</div>' : '') + '<div class="sub"></div></div>';
   document.body.appendChild(root); document.body.classList.add('endOn'); if (!won) document.body.classList.add('endLost');
   const subEl = root.querySelector('.sub'), me = root; later(40, () => { if (root !== me) return; let t = sub; if (t == null) { const b = document.getElementById('taBanner'); t = b && b.style.opacity !== '0' ? b.textContent.trim() : ''; } subEl.textContent = t || ''; });
   if (won) { if (sfx.fanfare) sfx.fanfare(); fireworks(root.querySelector('canvas'), 3.4); }

@@ -1,0 +1,7 @@
+<!doctype html>
+<!-- Dev only: the LEVEL BEATEN! / LEVEL LOST! card on its own, in a chosen font. ?font=system-ui&lost=1 -->
+<meta charset="utf-8"><body style="margin:0;background:#2a3a2a;height:100vh">
+<script type="module">
+const q = new URLSearchParams(location.search); document.body.style.fontFamily = q.get('font') || 'Arial, sans-serif';
+const m = await import('/src/endFx.js'); m.endCard(!q.get('lost'), 'TEST'); setTimeout(() => { document.title = 'ready'; }, 1200);
+</script>

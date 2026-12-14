@@ -15,7 +15,15 @@ import * as THREE from 'three';
 import { CELL, toWorld } from '../city.js';
 import { OUTFITS } from '../poster/characters.js';
 import { createCrowd } from '../crowd.js';
-import { hordeLook, hordeAny, hordeCols, hordeOf, hordeFigure, patchCrowdShader, hordeGiant, puffPair } from '../hordeSkins.js'
+import { arLook as hordeLook, arGiant as hordeAny, hordeCols as baseCols, hordeOf, hordeFigure as baseFigure, patchCrowdShader, hordeGiant, puffPair } from '../hordeSkins.js'
+import { xBody, xFig, xCols, xRound, HX } from '../hordeX/index.js';
+/* Horde Havoc!'s collections in the air raid too (Dec 13 2026): a zombie of one wears the key 'id:variant' (each variant is its own shape
+   in its own batch, like Havoc's crowd); everything else a look brings (spitters, acid, eye glows, fall puffs) is the classic one for those */
+const hxKey = (k) => { const i = k ? k.indexOf(':') : -1; return i > 0 && HX[k.slice(0, i)] ? { id: k.slice(0, i), vari: +k.slice(i + 1) || 0 } : null; };
+function newLook() { const k = hordeLook(); if (k && HX[k]) { const b = xBody(k); return b ? k + ':' + b.vari : null; } return k; }
+const hordeCols = (k, spit = false) => { const x = !spit && hxKey(k); return x ? xCols(x.id, x.vari) : baseCols(k, spit); };
+const hordeFigure = (k, mut) => { const x = !mut && hxKey(k); return x ? xFig(x.id, x.vari) : baseFigure(k, mut); };
+export { xRound };
 import { SCULPT, lumpy, sculptBake, makeFigure } from '../figure2.js';
 import { mergeParts } from '../perf.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -137,7 +145,7 @@ export function createHorde(E) { // E: { scene, fx, popup, collide(o), craft(), 
   // ---------- markers ----------
   function marker(cols0, kind) { const o = new THREE.Object3D(); o.rotation.order = 'YXZ'; /* falls over backwards relative to the way it faces */ o.scale.setScalar(kind === 'z' ? ZOMBIE_S : CIV_S); o.matrixAutoUpdate = false; o.updateMatrixWorld = noop; /* the crowd works out its matrix itself */
     Object.assign(o.userData, { cols: cols0, kind, phase: Math.random() * 6, sp: 0, ox: rnd(-0.85, 0.85), oz: rnd(-0.85, 0.85), think: Math.random() * 0.4, st: 'walk', t: 0, ci: -1 }); scene.add(o); return o; }
-  function addZombie(x, z, spit = false) { const hs = hordeLook(), o = marker(hs ? hordeCols(hs, spit) : spit ? SPIT_COLS : zombieCols(OUTFITS[OUTS[(Math.random() * 8) | 0]]), 'z'); o.userData.hs = hs; if (hs) skinned = true; /* its horde skin (null: the classic green) */ o.position.set(x, 0, z); o.rotation.y = Math.random() * 6.28;
+  function addZombie(x, z, spit = false) { const hs = newLook(), o = marker(hs ? hordeCols(hs, spit) : spit ? SPIT_COLS : zombieCols(OUTFITS[OUTS[(Math.random() * 8) | 0]]), 'z'); o.userData.hs = hs; if (hs) skinned = true; /* its horde skin (null: the classic green) */ o.position.set(x, 0, z); o.rotation.y = Math.random() * 6.28;
     Object.assign(o.userData, { zombie: true, h: -1, spit, v: spit ? rnd(TUNE.sv[0], TUNE.sv[1]) : rnd(TUNE.zv[0], TUNE.zv[1]), spitCd: rnd(1, 3), charge: 0, tx: x, tz: z }); Z.push(o); return o; }
   function addCiv(x, z) { const sk = E.townSkin ? E.townSkin() : null, base = OUTFITS[OUTS[(Math.random() * 8) | 0]], of = sk && sk.outfit ? { ...base, ...sk.outfit } : base;
     const o = marker(colsOf(of), 'c'); o.position.set(x, 0, z); o.rotation.y = Math.random() * 6.28; Object.assign(o.userData, { outfit: of, st: 'idle', home: o.position.clone(), goal: null, wait: Math.random() * 2, fv: rnd(TUNE.fv[0], TUNE.fv[1]), tx: x, tz: z }); C.push(o); return o; }

@@ -52,10 +52,16 @@ export function badges(S = stats()) { const { P } = S, B = [], add = (id, name, 
   for (const n of [10, 25, 50, 100]) add('lvl' + n, 'Level ' + n, '🏅', 'Reach player level ' + n, '#ffa83a', lvl >= n);
   return B; }
 
+// YOUR ICON (Dec 13 2026, Sean): any badge you have earned can be picked as the picture on your emblem, on the main menu and the PLAYER
+// card (tap it in BADGES). Kept on this device; a badge not earned (any more) is never worn, and the emblem shows the games beaten as before
+const ICON_KEY = 'oo_player_icon';
+export const iconId = () => { try { return localStorage.getItem(ICON_KEY) || ''; } catch { return ''; } };
+export function setIcon(id) { try { if (id) localStorage.setItem(ICON_KEY, id); else localStorage.removeItem(ICON_KEY); } catch { /* ignore */ } dispatchEvent(new Event('oo-progress')); }
+
 // the player level: one for every town cleared (per game and era), one for every 5 skins owned, one for every badge
 const levelOf = (S, nBadges) => 1 + S.beaten + Math.floor(S.skins / 5) + nBadges;
 export function player() { const S = stats(), B0 = badges(S), base = B0.filter((b) => b.got && !b.id.startsWith('lvl')).length, lv = levelOf(S, base), B = badges(S), got = B.filter((b) => b.got).length;
-  const done = GAMES.filter((g) => ERAS.some(([e]) => allTrue(S.P[g.k][e]))); return { S, B, got, level: levelOf(S, got), done, title: titleOf(done), lv }; }
+  const done = GAMES.filter((g) => ERAS.some(([e]) => allTrue(S.P[g.k][e]))); const pick = iconId(), icon = pick ? B.find((b) => b.id === pick && b.got) || null : null; return { S, B, got, level: levelOf(S, got), done, title: titleOf(done), lv, icon }; }
 
 // the emblem's name: the games you have beaten (all towns in an era), put together. None yet: a rookie
 function titleOf(done) { if (!done.length) return 'ROOKIE'; if (done.length === 4) return 'APOCALYPSE'; const w = done.map((g) => g.word), last = w.includes('TORNADO') ? 'TORNADO' : w[w.length - 1];
@@ -67,7 +73,7 @@ const tierOf = (lv) => TIERS.reduce((t, x) => (lv >= x[0] ? x : t), TIERS[0]);
 // level on a ribbon under it
 let uid = 0;
 const svgIc = (ic, x, y, fs) => ic[0] === '<' ? '<image href="blob-icon.svg" x="' + (x - fs * 0.55) + '" y="' + (y - fs * 0.92) + '" width="' + fs * 1.1 + '" height="' + fs * 1.1 + '"/>' : '<text x="' + x + '" y="' + y + '" font-size="' + fs + '" text-anchor="middle">' + ic + '</text>';
-export function emblemSVG(pl, size = 96) { const t = tierOf(pl.level), id = 'em' + (uid++), icons = pl.done.length ? pl.done.map((g) => g.icon) : ['❔'];
+export function emblemSVG(pl, size = 96) { const t = tierOf(pl.level), id = 'em' + (uid++), icons = pl.icon ? [pl.icon.icon, ...pl.done.map((g) => g.icon)] : pl.done.length ? pl.done.map((g) => g.icon) : ['❔'];
   const small = icons.slice(1).map((ic, i, a) => svgIc(ic, 50 + (i - (a.length - 1) / 2) * 22, 84, 15)).join('');
   return '<svg class="emblem" viewBox="0 0 100 112" width="' + size + '" height="' + Math.round(size * 1.12) + '" xmlns="http://www.w3.org/2000/svg">' +
     '<defs><linearGradient id="' + id + 'm" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + t[1][0] + '"/><stop offset="1" stop-color="' + t[1][1] + '"/></linearGradient>' +
@@ -75,12 +81,13 @@ export function emblemSVG(pl, size = 96) { const t = tierOf(pl.level), id = 'em'
     '<path d="M50 3 L92 17 L88 62 Q82 90 50 104 Q18 90 12 62 L8 17 Z" fill="url(#' + id + 'm)" stroke="#120a1f" stroke-width="2"/>' +
     '<path d="M50 11 L84 22 L81 61 Q76 84 50 96 Q24 84 19 61 L16 22 Z" fill="url(#' + id + 'g)"/>' +
     (pl.done.length === 4 ? '<circle cx="50" cy="50" r="30" fill="none" stroke="' + t[1][0] + '" stroke-width="1.5" stroke-dasharray="3 4" opacity=".8"/>' : '') +
+    (pl.icon ? '<circle cx="50" cy="' + (icons.length > 1 ? 44 : 50) + '" r="' + (icons.length > 1 ? 21 : 25) + '" fill="' + pl.icon.col + '33" stroke="' + pl.icon.col + '" stroke-width="2.5"/>' : '') +
     svgIc(icons[0], 50, icons.length > 1 ? 54 : 62, icons.length > 1 ? 30 : 38) + small +
     '<path d="M14 92 L86 92 L80 104 L86 110 L14 110 L20 104 Z" fill="' + t[1][1] + '" stroke="#120a1f" stroke-width="1.5"/>' +
     '<text x="50" y="105.5" font-size="11" font-weight="900" text-anchor="middle" fill="#fff" font-family="system-ui, sans-serif">LVL ' + pl.level + '</text></svg>'; }
 
 // one badge: a round medal in its colour; locked ones grey, with a padlock
-function medal(b) { return '<div class="pbMedal' + (b.got ? '' : ' lock') + '" title="' + b.how.replace(/"/g, '') + '"><div class="pbDisc" style="--c:' + b.col + '"><span>' + b.icon + '</span>' + (b.got ? '' : '<i>🔒</i>') + '</div><b>' + b.name + '</b><small>' + b.how + '</small></div>'; }
+function medal(b, on) { return '<div class="pbMedal' + (b.got ? ' got' : ' lock') + (on ? ' on' : '') + '" data-id="' + b.id + '" title="' + b.how.replace(/"/g, '') + '">' + (on ? '<u>✓ YOUR ICON</u>' : '') + '<div class="pbDisc" style="--c:' + b.col + '"><span>' + b.icon + '</span>' + (b.got ? '' : '<i>🔒</i>') + '</div><b>' + b.name + '</b><small>' + b.how + '</small></div>'; }
 
 const CSS = `#pbCard { position: fixed; inset: 0; z-index: 60; background: #0b0614f2; overflow-y: auto; -webkit-overflow-scrolling: touch; color: #fff; font-family: system-ui, sans-serif;
   padding: max(14px, env(safe-area-inset-top, 0px)) max(14px, env(safe-area-inset-right, 0px)) max(24px, env(safe-area-inset-bottom, 0px)) max(14px, env(safe-area-inset-left, 0px)); box-sizing: border-box; }
@@ -99,6 +106,8 @@ const CSS = `#pbCard { position: fixed; inset: 0; z-index: 60; background: #0b06
 #pbCard .pbMedal.lock .pbDisc { filter: grayscale(1) brightness(.45); box-shadow: none; } #pbCard .pbMedal.lock b { color: #ffffff77; }
 #pbCard .pbDisc i { position: absolute; right: -4px; bottom: -4px; font-style: normal; font-size: 18px; filter: none; }
 #pbCard .pbSets { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; font-size: 12px; } #pbCard .pbSets div { padding: 6px 8px; border-radius: 10px; background: #1a0f2ecc; border: 1px solid #3a2a5a; }
+#pbCard .pbMedal { position: relative; } #pbCard .pbMedal.got { cursor: pointer; } #pbCard .pbMedal.on .pbDisc { outline: 3px solid #7dff3a; outline-offset: 3px; }
+#pbCard .pbMedal u { position: absolute; top: -8px; left: 50%; transform: translateX(-50%); z-index: 1; text-decoration: none; white-space: nowrap; font-size: 9px; font-weight: 900; letter-spacing: .5px; padding: 2px 6px; border-radius: 8px; background: #7dff3a; color: #120a1f; }
 .pbChip { display: inline-flex; align-items: center; justify-content: center; gap: 6px; } .pbChip svg { flex: none; }`;
 function style() { if (document.getElementById('pbCss')) return; const s = document.createElement('style'); s.id = 'pbCss'; s.textContent = CSS; document.head.appendChild(s); }
 
@@ -106,8 +115,9 @@ function style() { if (document.getElementById('pbCss')) return; const s = docum
 export function openPlayerCard() { style(); const pl = player(), S = pl.S; let el = document.getElementById('pbCard'); if (!el) { el = document.createElement('div'); el.id = 'pbCard'; document.body.appendChild(el); }
   const games = GAMES.map((g) => '<div class="pbGame" style="border-color:' + g.col + '66"><b style="color:' + g.col + '">' + g.icon + ' ' + g.name + '</b>' + ERAS.map(([e, en]) => '<div class="pbEra"><em>' + ERA_ICON[e] + ' ' + en + '</em><div class="pbDots">' + S.P[g.k][e].map((y, i) => '<i class="' + (y ? 'y' : '') + '">' + (y ? '✓' : i + 1) + '</i>').join('') + '</div></div>').join('') + '</div>').join('');
   const sets = S.sets.map((s) => '<div>' + s.icon + ' ' + s.name + ': <b>' + s.have + ' / ' + s.all + '</b></div>').join('');
-  el.innerHTML = '<div class="pbIn"><button class="ghost pbClose">✕ CLOSE</button><div class="pbHead">' + emblemSVG(pl, 92) + '<div><h2>' + pl.title + '</h2><p><b style="color:#fff">PLAYER LEVEL ' + pl.level + '</b><br>' + S.beaten + ' / ' + S.total + ' towns cleared · ' + S.skins + ' / ' + S.skinTotal + ' skins · ' + pl.got + ' / ' + pl.B.length + ' badges' + (FUN.stars ? ' · ⭐ ' + totalStars() + ' / ' + GAMES.length * ERAS.length * TOWNS.length * 3 + ' stars' : '') + '</p><p>Clear all the towns of a game to add it to your emblem.</p></div></div>' +
-    '<h3>TOWNS CLEARED</h3>' + games + '<h3>SKINS</h3><div class="pbSets">' + sets + '</div><h3>BADGES · ' + pl.got + ' / ' + pl.B.length + '</h3><div class="pbGrid">' + [...pl.B.filter((b) => b.got), ...pl.B.filter((b) => !b.got)].map(medal).join('') + '</div></div>';
+  el.innerHTML = '<div class="pbIn"><button class="ghost pbClose">✕ CLOSE</button><div class="pbHead">' + emblemSVG(pl, 92) + '<div><h2>' + pl.title + '</h2><p><b style="color:#fff">PLAYER LEVEL ' + pl.level + '</b><br>' + S.beaten + ' / ' + S.total + ' towns cleared · ' + S.skins + ' / ' + S.skinTotal + ' skins · ' + pl.got + ' / ' + pl.B.length + ' badges' + (FUN.stars ? ' · ⭐ ' + totalStars() + ' / ' + GAMES.length * ERAS.length * TOWNS.length * 3 + ' stars' : '') + '</p><p>Clear all the towns of a game to add it to your emblem. Tap a badge you have earned to make it your icon' + (pl.icon ? ' (tap it again to take it off)' : '') + '.</p></div></div>' +
+    '<h3>TOWNS CLEARED</h3>' + games + '<h3>SKINS</h3><div class="pbSets">' + sets + '</div><h3>BADGES · ' + pl.got + ' / ' + pl.B.length + '</h3><div class="pbGrid">' + [...pl.B.filter((b) => b.got), ...pl.B.filter((b) => !b.got)].map((b) => medal(b, !!pl.icon && pl.icon.id === b.id)).join('') + '</div></div>';
+  for (const m of el.querySelectorAll('.pbMedal.got')) m.addEventListener('click', (e) => { e.stopPropagation(); const top = el.scrollTop; setIcon(m.dataset.id === iconId() ? '' : m.dataset.id); openPlayerCard(); el.scrollTop = top; }); /* (wear it, or tap it again to take it off; the card is drawn again where it was) */
   el.classList.remove('hidden'); el.style.display = 'block'; el.querySelector('.pbClose').addEventListener('click', (e) => { e.stopPropagation(); el.style.display = 'none'; });
   el.addEventListener('pointerdown', (e) => e.stopPropagation()); el.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true }); }
 

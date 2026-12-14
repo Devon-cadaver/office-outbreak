@@ -4,6 +4,8 @@
 import * as THREE from 'three';
 
 import { ERAS, getEra, setEra } from './progress.js';
+import { VSCULPT } from './vehicle2.js';
+import { sculptCannon } from './ally/unitLooks.js';
 export { ERAS, getEra, setEra, levelKey, bestKey } from './progress.js';
 export const isFuture = () => getEra() === 'future';
 
@@ -12,6 +14,7 @@ const padGeo = new THREE.CircleGeometry(0.5, 20), padMats = new Map();
 const padMat = (c) => { if (!padMats.has(c)) padMats.set(c, new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending })); return padMats.get(c); };
 export function hoverize(g, col = 0x3af0ff, lift = 0.32) {
   if (g.userData.hover) return g;
+  if (g.userData.v3 && g.userData.v3.setEra) g.userData.v3.setEra('future'); /* a sculpted vehicle takes on its Future paint */
   g.traverse((m) => { if (m.isMesh && m.geometry && m.geometry.type === 'CylinderGeometry' && Math.abs(m.rotation.z - Math.PI / 2) < 0.01) m.visible = false; });
   const bb = new THREE.Box3().setFromObject(g), sz = bb.getSize(new THREE.Vector3()), s = g.scale.x || 1;
   for (const ch of g.children) ch.position.y += lift;
@@ -21,7 +24,8 @@ export function hoverize(g, col = 0x3af0ff, lift = 0.32) {
 // ---------- the Future's tank: a sleek silver-and-black hover tank with neon stripes and twin glowing laser cannons
 // (call before hoverize). laserBolt() is its shot: a glowing beam bolt that flies straight ----------
 const ftSilver = new THREE.MeshLambertMaterial({ color: 0xb8c0cc }), ftBlack = new THREE.MeshLambertMaterial({ color: 0x1a1c26 }), ftGlow = new THREE.MeshBasicMaterial({ color: 0xff4fd8 }), ftCyan = new THREE.MeshBasicMaterial({ color: 0x3af0ff });
-export function futureTank(g) { let n = 0; g.traverse((m) => { if (m.isMesh && m.material && m.material.isMeshLambertMaterial) m.material = n++ % 2 ? ftSilver : ftBlack; });
+export function futureTank(g) { if (g.userData.v3) { g.userData.laser = true; return g; } /* the sculpted tank is built as the hover tank already */
+  let n = 0; g.traverse((m) => { if (m.isMesh && m.material && m.material.isMeshLambertMaterial) m.material = n++ % 2 ? ftSilver : ftBlack; });
   const box = new THREE.BoxGeometry(1, 1, 1), cyl = new THREE.CylinderGeometry(1, 1, 1, 10), add = (p, geo, mat, sx, sy, sz, x, y, z, rx = 0) => { const m = new THREE.Mesh(geo, mat); m.scale.set(sx, sy, sz); m.position.set(x, y, z); m.rotation.x = rx; p.add(m); return m; };
   for (const x of [-0.44, 0.44]) add(g, box, ftCyan, 0.03, 0.04, 1.25, x, 0.42, 0); add(g, box, ftGlow, 0.5, 0.03, 0.05, 0, 0.58, 0.62);
   const tur = g.userData.turret; if (tur) { tur.traverse((m) => { if (m.isMesh && m.geometry.type === 'CylinderGeometry') m.visible = false; });
@@ -33,6 +37,7 @@ export function laserBolt() { const m = new THREE.Mesh(boltGeo, boltMat); const 
 
 // the seeding plane as a sleek jet: no propellers, silver and black with neon stripes and glowing engines
 export function futurePlane(p) {
+  if (p.userData.v3 && p.userData.v3.setEra) return p.userData.v3.setEra('future');
   const silver = new THREE.MeshLambertMaterial({ color: 0xc8d0dc }), black = new THREE.MeshLambertMaterial({ color: 0x1a1e2a }), neon = new THREE.MeshBasicMaterial({ color: 0x3af0ff });
   p.traverse((m) => { if (!m.isMesh) return; const c = m.material.color && m.material.color.getHex(); if (c === 0xf2f2f2) m.material = silver; else if (c === 0xf07a28) m.material = neon; else if (c === 0x2a2e33) m.visible = false; });
   for (const x of [-0.9, 0.9]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), new THREE.MeshBasicMaterial({ color: 0xff4fd8 })); e.position.set(x, 0, 0.05); p.add(e); }
@@ -77,6 +82,7 @@ export function buildWagon(g, kind = 'car', paint = 0x8a3a2a) {
 }
 // the army's cannon: a bronze barrel on a wooden carriage with two big wheels. userData.turret aims it, like the tank's
 export function buildCannon(g = new THREE.Group()) {
+  if (VSCULPT) return sculptCannon(g);
   put(g, BX, 0x5a3a24, 0.5, 0.18, 1.2, 0, 0.42, -0.2, 0.18); for (const sx of [-0.4, 0.4]) spokedWheel(g, sx, 0.42, 0.1, 0.42);
   const turret = new THREE.Group(); turret.position.set(0, 0.62, 0.05); g.add(turret);
   const brass = new THREE.MeshPhongMaterial({ color: 0xb8863a, shininess: 50 }); put(turret, WHEEL, brass, 0.26, 1.3, 0.26, 0, 0.05, 0.4, Math.PI / 2 - 0.12); put(turret, WHEEL, brass, 0.34, 0.12, 0.34, 0, 0.12, 1.02, Math.PI / 2 - 0.12); put(turret, BX, 0x2a1a10, 0.2, 0.2, 0.2, 0, 0.02, -0.25);
@@ -92,6 +98,7 @@ export function buildChaserCoach() {
 }
 // the seeding plane as an early biplane: canvas and wood, a second wing on struts
 export function pastPlane(p) {
+  if (p.userData.v3 && p.userData.v3.setEra) return p.userData.v3.setEra('past');
   const canvas = wm(0xe8dcc0), red = wm(0xa83a2a);
   p.traverse((m) => { if (!m.isMesh) return; const c = m.material.color && m.material.color.getHex(); if (c === 0xf2f2f2) m.material = canvas; else if (c === 0xf07a28) m.material = red; });
   put(p, BX, red, 3.2, 0.06, 0.55, 0, 0.6, 0.1); for (const x of [-1.2, -0.5, 0.5, 1.2]) put(p, BX, 0x4a2e1a, 0.04, 0.55, 0.04, x, 0.32, 0.1);

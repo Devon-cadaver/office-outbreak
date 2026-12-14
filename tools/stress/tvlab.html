@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Tornado vehicles lab (dev only)</title>
+<style>html,body{margin:0;background:#3a4a3a;overflow:hidden} canvas{display:block} #lbl{position:fixed;inset:0;pointer-events:none;font:bold 12px system-ui;color:#fff;text-shadow:0 1px 2px #000}</style></head>
+<body><div id="lbl"></div>
+<script type="module">
+/* Dev only: every sculpted Tornado Time! vehicle in every era, from the game's own angle (?side for a side view, ?old for the old box models).
+   Rows: Wild West, Present, Future. Columns: seeding plane, tank or cannon, horn truck, gunship, storm chaser */
+import * as THREE from 'three';
+import { sculptSeeder, sculptTank, sculptCannon, sculptHornTruck, sculptGunship, sculptChaser } from '/src/ally/unitLooks.js';
+import { makePlane, makeChaser, makeTank } from '/src/ally/units.js';
+import { makeHornTruck, makeGunship } from '/src/ally/foeModels.js';
+import { hoverize } from '/src/era.js';
+const Q = new URLSearchParams(location.search), side = Q.has('side'), old = Q.has('old');
+const W = innerWidth, H = innerHeight, r = new THREE.WebGLRenderer({ antialias: true }); r.setSize(W, H); r.setPixelRatio(1); document.body.appendChild(r.domElement);
+const scene = new THREE.Scene(); scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x4a5a3a, 1.6)); const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(6, 12, 8); scene.add(sun);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 60), new THREE.MeshLambertMaterial({ color: 0x5a6a4a })); ground.rotation.x = -Math.PI / 2; scene.add(ground);
+const ERAS = ['past', 'present', 'future'], COLS = 5, GX = 5.2, GZ = 4.6, lbl = document.getElementById('lbl'), items = [];
+function make(col, era) {
+  if (old) { if (col === 0) return makePlane(); if (col === 1) return makeTank(era === 'future'); if (col === 2) return makeHornTruck(); if (col === 3) return makeGunship(); return makeChaser(); }
+  if (col === 0) return sculptSeeder(era); if (col === 1) return era === 'past' ? sculptCannon() : sculptTank(era === 'future'); if (col === 2) return sculptHornTruck(era); if (col === 3) return sculptGunship(era);
+  const c = sculptChaser(); if (era === 'future') { c.userData.v3.setEra('future'); hoverize(c); } return c; }
+ERAS.forEach((era, row) => { for (let col = 0; col < COLS; col++) { const g = make(col, era), air = col === 0 || col === 3; const cx = (col - (COLS - 1) / 2) * GX, rz = (row - 1) * GZ; g.position.set(side ? cx : (cx - rz) * 0.7071, air ? 1.4 : 0, side ? rz : (-cx - rz) * 0.7071); /* (in rows and columns across the screen) */ g.rotation.y = side ? Math.PI / 2 : 0.6 + Math.PI / 4; scene.add(g); items.push({ g, era, col }); } });
+const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200), view = +(Q.get('view') || 8.6), a = W / H; cam.left = -view * a; cam.right = view * a; cam.top = view; cam.bottom = -view; cam.updateProjectionMatrix();
+if (side) cam.position.set(0, 2, 40); else cam.position.set(18, 26, 18); cam.lookAt(0, 0.6, 0);
+let t = 0; function frame() { requestAnimationFrame(frame); t += 0.016; for (const { g } of items) { for (const p of g.userData.props || []) p.rotation[g.userData.tail ? 'y' : 'z'] += 0.3; if (g.userData.tail) g.userData.tail.rotation.x += 0.3; if (g.userData.mast) g.userData.mast.rotation.y += 0.05; if (g.userData.turret) g.userData.turret.rotation.y = Math.sin(t) * 0.5; if (g.userData.glow) g.userData.glow.material.opacity = 0.5 + 0.5 * Math.sin(t * 3); }
+  r.render(scene, cam); }
+frame(); window.__ready = true;
+</script></body></html>

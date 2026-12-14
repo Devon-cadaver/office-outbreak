@@ -12,6 +12,8 @@
 import * as THREE from 'three';
 import { sfx } from '../audio.js';
 import { makeTank } from '../ally/units.js';
+import { VSCULPT } from '../vehicle2.js';
+import { sculptTank, SHIELD_PAINT } from '../ally/unitLooks.js';
 import { makeLauncher } from './models.js';
 import { toWorld } from '../city.js';
 export const MINIS = [
@@ -56,7 +58,7 @@ export function makeGenTruck() {
   g.userData = { top, coilM }; g.scale.setScalar(1.2); return g;
 }
 // ---------- THE SHIELD TANK: a tank half as big again, in navy, with a mast and ring over the turret that catches the beams
-export function makeShieldTank() { const g = makeTank(false), seen = new Set(); g.traverse((m) => { if (!m.isMesh || seen.has(m.geometry)) return; seen.add(m.geometry); const c = m.geometry.attributes.color; if (!c) { if (!seen.has(m.material)) { seen.add(m.material); const k = m.material.color, l = k.r * 0.3 + k.g * 0.59 + k.b * 0.11; k.setRGB(l * 0.7 + 0.02, l * 1.2 + 0.04, l * 2.1 + 0.07); } return; }
+export function makeShieldTank() { const g = VSCULPT ? sculptTank(false, SHIELD_PAINT) : makeTank(false), seen = new Set(); if (!VSCULPT) g.traverse((m) => { if (!m.isMesh || seen.has(m.geometry)) return; seen.add(m.geometry); const c = m.geometry.attributes.color; if (!c) { if (!seen.has(m.material)) { seen.add(m.material); const k = m.material.color, l = k.r * 0.3 + k.g * 0.59 + k.b * 0.11; k.setRGB(l * 0.7 + 0.02, l * 1.2 + 0.04, l * 2.1 + 0.07); } return; }
     for (let i = 0; i < c.count; i++) { const l = c.getX(i) * 0.3 + c.getY(i) * 0.59 + c.getZ(i) * 0.11; c.setXYZ(i, l * 0.7 + 0.02, l * 1.2 + 0.04, l * 2.1 + 0.07); } c.needsUpdate = true; });
   const tur = g.userData.turret, steel = L(0x9aa2ac), ringM = B(0x6ad8ff); P(tur, cy, steel, 0.06, 0.7, 0.06, 0, 0.6, -0.15); const recv = P(tur, new THREE.TorusGeometry(0.2, 0.05, 6, 14).rotateX(Math.PI / 2), ringM, 1, 1, 1, 0, 0.98, -0.15); for (const s of [-1, 1]) P(tur, bx, ringM, 0.05, 0.05, 0.5, s * 0.3, 0.3, 0);
   g.userData.recv = recv; g.userData.ringM = ringM; g.scale.setScalar(2.1); return g; }

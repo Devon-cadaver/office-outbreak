@@ -92,6 +92,11 @@ export function createFires(scene) {
   // a burst of droplets, confetti or stars, thrown up and out. o = { c (a colour, [from, to], or with pick: a list to choose from), speed, up: [min, max], life, size, grav, drag, shape, stretch, spread, vx, vz, soft, a }
   function spray(p, n = 20, o = {}) { const up = o.up || [2, 6], sp = o.spread || 0, B = o.soft ? smoke : hot; // soft: solid-looking blobs (mud, muck) rather than glowing ones
     for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, v = (o.speed == null ? 5 : o.speed) * rnd(0.3, 1); emit(B, { x: p.x + rnd(-sp, sp), y: p.y, z: p.z + rnd(-sp, sp), vx: Math.cos(a) * v + (o.vx || 0), vy: rnd(up[0], up[1]), vz: Math.sin(a) * v + (o.vz || 0), life: (o.life || 1) * rnd(0.6, 1.2), s: (o.size || 0.15) * rnd(0.7, 1.3), c: o.pick ? pick(o.c) : o.c || 0xffffff, a: o.a == null ? 1 : o.a, shape: o.shape == null ? 3 : o.shape, stretch: o.stretch == null ? 3 : o.stretch, grav: o.grav == null ? 13 : o.grav, drag: o.drag == null ? 0.8 : o.drag }); } }
+  // a low cloud of coloured gas over radius r: it rolls out, lifts a little and hangs (Horde Havoc!'s stink gas, Dec 13 2026).
+  // o = { c (colour, or [from, to]), n (puffs), life, a, size, plume (that many puffs shooting up out of the middle first) }
+  function fog(p, r, o = {}) { const c = o.c || [0xa8e050, 0x5a7a2a], n = o.n == null ? Math.round(4 + r * 3) : o.n, life = o.life || 2.6, a = o.a == null ? 0.36 : o.a, sz = o.size || 1, y0 = p.y || 0;
+    for (let i = 0; i < (o.plume || 0); i++) emit(smoke, { x: p.x + rnd(-0.25, 0.25), y: y0 + 0.3, z: p.z + rnd(-0.25, 0.25), vx: rnd(-0.35, 0.35), vy: rnd(1.3, 3.2), vz: rnd(-0.35, 0.35), life: rnd(1.6, 2.6), s: [0.6 * sz, rnd(2, 3) * sz], c, a: a * 1.15, shape: 1, spin: rnd(-0.5, 0.5), fin: 0.2, drag: 0.9 });
+    for (let i = 0; i < n; i++) { const ang = Math.random() * 6.28, d = Math.sqrt(Math.random()) * r, out = rnd(0.15, 0.6); emit(smoke, { x: p.x + Math.cos(ang) * d, y: y0 + rnd(0.1, 0.5), z: p.z + Math.sin(ang) * d, vx: Math.cos(ang) * out, vy: rnd(0.08, 0.35), vz: Math.sin(ang) * out, life: life * rnd(0.75, 1.25), s: [rnd(0.7, 1.1) * sz, rnd(1.6, 2.4) * sz], c, a: a * rnd(0.8, 1.1), shape: 1, spin: rnd(-0.4, 0.4), fin: 0.3, drag: 0.6 }); } }
   // a patch on the ground that fades away: a puddle, a stain
   function pool(p, r, c, life = 10, a = 0.5) { emit(marks, { x: p.x, y: 0.115, z: p.z, life, s: r * 2, c, a, shape: 1, fin: 0.05 }); }
   // a solid bit thrown out: bounces once, lies there a moment, shrinks away
@@ -131,5 +136,5 @@ export function createFires(scene) {
     bits.count = n; if (n || bits.was) { bits.instanceMatrix.needsUpdate = true; bits.instanceColor.needsUpdate = true; } bits.was = n > 0;
   }
   function clear() { fires.length = 0; bitList.length = 0; bits.count = 0; for (const B of [hot, smoke, light, marks]) { B.n = 0; B.geo.instanceCount = 0; } }
-  return { fires, ignite, explode, update, clear, puff: spawn, sparks, spray, pool, dust, zap, glow, shock, scorch, flash, ember, bit, get count() { return hot.n + smoke.n + light.n + marks.n + bitList.length; } };
+  return { fires, ignite, explode, update, clear, puff: spawn, sparks, spray, pool, fog, dust, zap, glow, shock, scorch, flash, ember, bit, get count() { return hot.n + smoke.n + light.n + marks.n + bitList.length; } };
 }

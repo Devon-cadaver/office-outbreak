@@ -37,7 +37,7 @@ import { nukeBlast } from '../nuke.js';
 import { buildOutskirts } from '../outskirts.js';
 import { createPreviews } from '../livePreview.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { createHorde, G_R } from './horde.js';
+import { createHorde, G_R, xRound } from './horde.js';
 import { makeSaucer } from '../ally/foeModels.js';
 import { makeWalker, walkerTick, WALK_Y } from '../ufo/walker.js';
 import { makeBomber, makeHeli, makeAirfield, makeRocket, makeCanister, setPods, BASE_R } from './craft.js';
@@ -50,8 +50,8 @@ import { skinNuke, nukeLook } from './nukeShows.js';
 import { SHOWS } from './skinShows.js';
 import { CRAFT_SKINS } from '../craftSkinData.js';
 import { airSkin, craftPreview, craftSkinKey, craftSkinName, pauseCraftSkins, craftSkinButton, unlockCraftBonus, disposeCraft, craftPrize } from '../craftSkins.js';
-import { airTownSkin, setHordeRound, hordeMix, setHordePick } from '../hordeSkins.js'
-import { zombiePick, savedPick } from '../zombiePick.js';
+import { airTownSkin, setHordeRound, arMix as hordeMix } from '../hordeSkins.js'
+import { shareHavocPrizes } from '../chests.js';
 import { HORDE_IDS, HORDE_SKINS } from '../hordeSkinData.js';
 
 const $ = (id) => document.getElementById(id), Q = new URLSearchParams(location.search);
@@ -952,10 +952,12 @@ let state = 'start', roundId = 0, roundN = 0;
 soundToggle($('taStart'), $('taPaused')); playerButton($('taPaused'), $('taPaused').querySelector('.menuBtn')); tipsSetup('ar', $('taPaused'), $('taPaused').querySelector('.menuBtn')); diffPicker($('taLevels'), 'ar'); skipSongBtn($('ta')); eraPicker($('taLevels'), () => { level = unlocked(); drawLevels(); }); seasonPicker($('eraRow'));
 gameMusic($('taPaused'), SONGS_TORNADO); radioButton($('taPaused'), $('taPaused').querySelector('.menuBtn')); soundsMenu($('taPaused')); graphicsBtn($('taPaused')); readySfx(['groan']);
 const fsMode = initFullscreen(() => state === 'play' || state === 'outro'); // full screen on play, back in after a browser drop-out, no page scrolling mid-round (and its button stays out of the way while the HUD still shows)
-/* YOUR ZOMBIES on the start screen: the whole horde in one skin, or the shop mix (zombiePick.js) */
-setHordePick(savedPick('arWear')); zombiePick(document.getElementById('arZombies'), 'arWear', () => savedPick('arWear'), (id) => setHordePick(id), 'airraid');
+/* YOUR ZOMBIES (Dec 13 2026, Sean: Air Raid and Horde Havoc! share zombie skins): the horde wears the Skin Shop's zombie choice, the one
+   Havoc wears (skins.js hhSet: a mix of all you own, or your own set). Nothing to pick on the start screen: Air Raid's own row of skins
+   (zombiePick.js) is gone. Air Raid's prize games pay Havoc's collections too */
+shareHavocPrizes(true);
 function start() { setTimeout(SWEEP.sweep, 0); /* (once this round is built: free the last one) */ endClear(); if (MODE === 'streak') level = streakLevel(LEVELS.length); if (MODE === 'endless') { level = LEVELS.length; waves.reset(); waveKills = 0; riseT = 6; } RK = roundK('ar'); firstSong('ar', 'music/napalm-requiem.mp3'); /* (the first round ever opens on Napalm Requiem) */
-  fsMode.play(); coachClear(); saveLast('ar', level); horde.crowd.clear(); if (state !== 'start' || roundN > 0) roundN++; roundId++;
+  fsMode.play(); coachClear(); saveLast('ar', level); horde.crowd.clear(); xRound(); if (state !== 'start' || roundN > 0) roundN++; roundId++;
   unlockAudio(); sk.clear(); skinFx.clear(); gun.clear(); clearParked(); buildWorld(); makeCraft(craftKind); setupMap(); /* (sk.clear first: it frees the last round's baby twisters while the twisters module still has them) */
   score = coll = kills = spitKills = savedN = civHit = turned = bHit = bLost = poiHit = acidHits = refills = multiBest = drops = shots = bumps = rockHits = crushed = gUp = gDown = 0; wpn = wLv = sup = nukes = supNuke = 0; played = 0; coll70 = false; endWhy = ''; dropHeld = false; botDrop = false; botKT = 0; stickOff(); touches.clear(); setWarn(null);
   clearUfos(); resetRepair(); clearMeteors(); events.reset(); bossBeat = false; miniBeat = miniMet = false; chainAR = 0; lastKillT = -9; comboHud(1, 0); zWrecked = 0; siegeT = 1; for (const o of smokes) o.m.visible = false;

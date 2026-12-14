@@ -1,6 +1,9 @@
 // Models for Tornado Alley's bigger enemies (see foes.js): the storm cannon's horn truck, the gunship and the saucer.
 import * as THREE from 'three';
 import { mergeParts } from '../perf.js';
+import { VSCULPT } from '../vehicle2.js';
+import { getEra } from '../progress.js';
+import { sculptHornTruck, sculptGunship } from './unitLooks.js';
 
 const L = (c) => new THREE.MeshLambertMaterial({ color: c });
 const bx = new THREE.BoxGeometry(1, 1, 1);
@@ -9,6 +12,7 @@ const part = (g, mat, sx, sy, sz, x, y, z) => { const m = new THREE.Mesh(bx, mat
 // The storm cannon: an army truck with a great sonic horn on a turntable. userData.horn turns to aim (its mouth faces
 // +z), userData.glow lights up in the mouth as it charges.
 export function makeHornTruck() {
+  if (VSCULPT) return sculptHornTruck(getEra()); /* sculpted, in the look of the era being played (unitLooks.js) */
   const g = new THREE.Group(), olive = L(0x4a5a32), light = L(0x5e6e40), dark = L(0x2a3020), tire = L(0x1a1a1c), warn = L(0xf0b428), glass = L(0x3a5a6a);
   part(g, olive, 0.95, 0.2, 2.3, 0, 0.42, 0); part(g, dark, 0.7, 0.16, 2.0, 0, 0.26, 0); // flatbed and chassis
   part(g, light, 0.9, 0.52, 0.62, 0, 0.78, 0.8); part(g, glass, 0.8, 0.22, 0.04, 0, 0.86, 1.12); part(g, olive, 0.9, 0.24, 0.3, 0, 0.56, 1.2); // cab, windscreen, bonnet
@@ -27,6 +31,7 @@ export function makeHornTruck() {
 // A gunship: a squat attack helicopter with freeze-rocket pods under stub wings. userData.props spin (the main rotor,
 // about y); userData.tail is the tail rotor.
 export function makeGunship() {
+  if (VSCULPT) return sculptGunship(getEra());
   const g = new THREE.Group(), body = L(0x6a7c8c), belly = L(0x3a4650), stripe = L(0xf0c020), dark = L(0x15191c), glass = L(0x6ab0c8), red = L(0xc23b3b), ice = new THREE.MeshBasicMaterial({ color: 0x9fe8ff });
   part(g, body, 0.62, 0.52, 1.5, 0, 0, 0.1); part(g, belly, 0.5, 0.2, 1.2, 0, -0.3, 0.1); part(g, glass, 0.5, 0.34, 0.5, 0, 0.08, 0.86); part(g, body, 0.4, 0.3, 0.3, 0, -0.06, 1.1); // fuselage, belly, canopy, nose
   part(g, body, 0.2, 0.2, 1.3, 0, 0.12, -1.25); part(g, red, 0.06, 0.55, 0.32, 0, 0.36, -1.82); part(g, body, 0.6, 0.05, 0.22, 0, 0.16, -1.8); // tail boom, fin, tailplane

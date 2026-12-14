@@ -21,7 +21,8 @@ import { showPrizes } from '../prizes.js';
 import { stampVersion } from '../version.js';
 import { initFullscreen } from '../fullscreen.js';
 import { showHowTo, clearTips } from '../howto.js';
-import { MODE, funInit, roundLost, diffPicker, roundK, starTag, awardStars, comboHud, bossBar, buzz } from '../fun.js';
+import { MODE, funInit, roundLost, diffPicker, roundK, starTag, awardStars, comboHud, bossBar, buzz, dailyLevel, dailyWon, streakLevel, streakEnd, streakLine, makeWaves, endlessOver } from '../fun.js';
+import { makeRebuilder } from '../rebuild.js';
 import { markWon, levelKey, bestKey, quickLevel, saveLast } from '../progress.js';
 import { playerButton } from '../player.js';
 import { radioButton } from '../radioBox.js';
@@ -149,7 +150,7 @@ const eatH = (R) => 1.3 * R, eatW = (R) => 2.2 * R;
 const canEat = (b, R) => !b.poi && b.h <= eatH(R) && max(b.w, b.d) <= eatW(R);
 const dist2 = (b, x, z) => hypot(max(b.box.min.x - x, 0, x - b.box.max.x), max(b.box.min.z - z, 0, z - b.box.max.z));
 function eatBuilding(b) { b.done = true; bDone++; T.free(b.obj); const ex = b.obj === b.b ? (b.b.userData.extras || []).filter((m) => m.parent) : []; for (const m of ex) b.obj.attach(m); if (b.b.userData.edges) b.b.userData.edges.visible = false;
-  dropObstacle(b.pos); const wp = b.obj.getWorldPosition(V3()), off = V3(b.cx - wp.x, 0, b.cz - wp.z); blob.engulf(b.cx, b.cz, max(b.w, b.d), b.h); blob.swallow(b.obj, 'building', 1.5 + b.h * 1.5, { off, h: b.h }); fx.dust(V3(b.cx, 0.2, b.cz), 1 + b.h * 0.3);
+  gone(b); dropObstacle(b.pos); const wp = b.obj.getWorldPosition(V3()), off = V3(b.cx - wp.x, 0, b.cz - wp.z); blob.engulf(b.cx, b.cz, max(b.w, b.d), b.h); blob.swallow(b.obj, 'building', 1.5 + b.h * 1.5, { off, h: b.h }); fx.dust(V3(b.cx, 0.2, b.cz), 1 + b.h * 0.3);
   if (state === 'play') { award(b.pts, b.pos, 'SWALLOWED'); heal(FOOD.building[1]); stats.swallowed = (stats.swallowed || 0) + 1; spill(b.pos, 1); } jolt(0.25); }
 /* ---------- dissolving: the goo climbs a building and takes its shape, then the building sinks away inside it ---------- */
 const melts = [], toothGeo = new THREE.ConeGeometry(0.5, 1, 5).translate(0, 0.5, 0), toothMat = new THREE.MeshStandardMaterial({ color: 0xfff6dc, roughness: 0.3, emissive: 0x77705a }), lobeD = new THREE.Object3D(), tUp = new THREE.Vector3(0, 1, 0), tDir = new THREE.Vector3(); let pushHit = null, slipSide = 1;
@@ -197,7 +198,7 @@ function ringDraw(m, lvl, cl, col) { const W = m.wave, b = W.box, g = m.coat.geo
     const il = Math.hypot(px, pz) || 1, ix = -px / il, iz = -pz / il, sz = ts * (k % 2 ? 0.7 : 1);
     const fl = 1 + (m.open || 0) * (0.25 + 0.12 * max(b.w, b.d)) / max(ax, az); lobeD.position.set(px * fl * (1 - 0.3 * cl), (lvl + 0.05) * sq, pz * fl * (1 - 0.3 * cl)); tDir.set(ix * (0.25 - 0.45 * (m.open || 0) + 1.3 * cl), 1 - 1.6 * cl, iz * (0.25 - 0.45 * (m.open || 0) + 1.3 * cl)).normalize(); lobeD.quaternion.setFromUnitVectors(tUp, tDir); lobeD.scale.set(sz * 0.3, sz, sz * 0.3); lobeD.updateMatrix(); W.teeth.setMatrixAt(nT++, lobeD.matrix); }
   W.teeth.count = nT; W.teeth.instanceMatrix.needsUpdate = true; }
-function startMelt(b, touch) { if (b.melt || b.done || b.poi) return; if (overOk(b)) { startOver(b, null, !!touch && overLead()); return; } T.free(b.obj); const ex = b.obj === b.b ? (b.b.userData.extras || []).filter((m) => m.parent) : []; for (const m of ex) b.obj.attach(m); if (b.b.userData.edges) b.b.userData.edges.visible = false; dropObstacle(b.pos);
+function startMelt(b, touch) { if (b.melt || b.done || b.poi) return; if (overOk(b)) { startOver(b, null, !!touch && overLead()); return; } T.free(b.obj); const ex = b.obj === b.b ? (b.b.userData.extras || []).filter((m) => m.parent) : []; for (const m of ex) b.obj.attach(m); if (b.b.userData.edges) b.b.userData.edges.visible = false; gone(b); dropObstacle(b.pos);
   const wave = gooWave(b, blob.G.c), coat = wave.im, eat = canEat(b, blob.R); const rt = 0.35 + 0.04 * b.h; b.melt = { t: 0, rt, dur: rt + 0.62 + 0.4 + 0.02 * b.h, coat, wave, y0: b.obj.position.y, sy: b.obj.scale.y, x0: b.obj.position.x, fxT: 0, eat, sink: 0, cue: 0 }; melts.push(b); if (gs.sizzle) gs.sizzle(); }
 function meltTick(dt) { const G = blob.G, c = G.c, R = blob.R; let want = 0; gulpTick(dt);
   for (let i = melts.length - 1; i >= 0; i--) { const b = melts[i], m = b.melt, dd = dist2(b, c.x, c.z), near = dd < R + 1.5;
@@ -227,7 +228,7 @@ function fitOf(b) { const bb = new THREE.Box3(), tb = new THREE.Box3(); b.obj.up
   return ok ? { x0: cl(bb.min.x, b.box.min.x - 0.45, b.box.min.x), x1: cl(bb.max.x, b.box.max.x, b.box.max.x + 0.45), z0: cl(bb.min.z, b.box.min.z - 0.45, b.box.min.z), z1: cl(bb.max.z, b.box.max.z, b.box.max.z + 0.45), top: max(b.h, min(bb.max.y, b.h * 1.7 + 0.6)) }
     : { x0: b.box.min.x, x1: b.box.max.x, z0: b.box.min.z, z1: b.box.max.z, top: b.h }; }
 function startOver(b, dir, lead = true) { const G = blob.G, c = G.c, R = blob.R, F = fitOf(b), O = V3((F.x0 + F.x1) / 2, 0, (F.z0 + F.z1) / 2);
-  T.free(b.obj); const ex = b.obj === b.b ? (b.b.userData.extras || []).filter((m) => m.parent) : []; for (const m of ex) b.obj.attach(m); if (b.b.userData.edges) b.b.userData.edges.visible = false; dropObstacle(b.pos);
+  T.free(b.obj); const ex = b.obj === b.b ? (b.b.userData.extras || []).filter((m) => m.parent) : []; for (const m of ex) b.obj.attach(m); if (b.b.userData.edges) b.b.userData.edges.visible = false; gone(b); dropObstacle(b.pos);
   /* which way: the way it is moving when that is into the house, otherwise straight at it */
   let dx = O.x - c.x, dz = O.z - c.z; const dn = hypot(dx, dz) || 1; dx /= dn; dz /= dn; const sp = hypot(G.v.x, G.v.z); if (dir) { dx = dir.x; dz = dir.z; } else if (sp > 0.8 && (G.v.x * dx + G.v.z * dz) / sp > 0.3) { dx = G.v.x / sp; dz = G.v.z / sp; }
   const d = V3(dx, 0, dz), l = V3(-dz, 0, dx), hw = (F.x1 - F.x0) / 2, hd = (F.z1 - F.z0) / 2, el = abs(l.x) * hw + abs(l.z) * hd, top = F.top;
@@ -351,7 +352,7 @@ function eatTouching() { const c = blob.G.c, R = blob.R, rP = 0.5 * R + 0.1 + (b
 function spill(at, n) { if (people.length > 260) return; for (let i = 0; i < n; i++) { const a = rnd(0, 6.28), r = rnd(1.4, 2.6), c = addPerson(at.x + cos(a) * r, at.z + sin(a) * r); collide(c.position, 0.15); c.userData.stun = played + 0.4; } }
 
 // ---------- wrecking: big buildings crack, then burst into pieces of themselves; the people inside run out ----------
-function crumble(x, from, label = '') { if (x.done) return; T.free(x.obj); x.done = true; bDone++; dropObstacle(x.pos); if (x.b.userData.edges) x.b.userData.edges.visible = false; const ex = x.obj === x.b ? (x.b.userData.extras || []).filter((m) => m.parent) : [];
+function crumble(x, from, label = '') { if (x.done) return; T.free(x.obj); gone(x); x.done = true; bDone++; dropObstacle(x.pos); if (x.b.userData.edges) x.b.userData.edges.visible = false; const ex = x.obj === x.b ? (x.b.userData.extras || []).filter((m) => m.parent) : [];
   twisters.tear(x.obj, x.pos, new THREE.Box3().setFromObject(x.obj).getSize(V3()), null, [], ex, { collapse: true, from: from || null, power: 1 });
   fx.puff('smoke', V3(x.pos.x, 0.8, x.pos.z), 1.2 + x.h * 0.15); for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.28 + Math.random(); fx.dust({ x: x.pos.x + cos(a) * 1.1, y: 0, z: x.pos.z + sin(a) * 1.1 }, 0.8 + x.h * 0.12, cos(a) * 2, sin(a) * 2); }
   jolt(min(0.45, 0.1 + x.h * 0.05)); award(x.pts, x.pos, label); gs.crunch(x.h > 5); if (x.h > 5) { gs.boom(); flashT = max(flashT, 0.08); } spill(x.pos, 2 + (x.h > 3 ? 1 : 0) + (Math.random() < 0.4 ? 1 : 0)); }
@@ -552,8 +553,8 @@ const hudCache = {}; const setT = (id, v) => { v = String(v); if (hudCache[id] !
 const setC = (id, cls, on) => { const k = id + '.' + cls; if (hudCache[k] !== on) { hudCache[k] = on; $(id).classList.toggle(cls, on); } };
 const pct = () => round((bDone / totalB) * 100);
 function hud() { const G = blob.G, R = blob.R, i = stageOf(R), lo = STAGES[i][0] || 0.5, hi = STAGES[i + 1] ? STAGES[i + 1][0] : lo * 1.4, done = poisDone(), goal = poiGoal();
-  setT('buCount', '🍽 ' + abd + '/' + L().eat); setC('buCount', 'ok', abd >= L().eat); setT('buE', 'S' + (i + 1)); const w = round(max(0, min(1, (R - lo) / (hi - lo))) * 100) + '%'; if (hudCache.grow !== w) { hudCache.grow = w; $('buGrowFill').style.width = w; }
-  const m = max(0, tLeft), ts = floor(m / 60) + ':' + String(floor(m % 60)).padStart(2, '0'); setT('taTime', ts); setC('taTime', 'red', tLeft < 20); setT('taScore', score); setT('taTargets', ' ' + done + '/' + goal); setT('taPct', '🏚 ' + pct() + '% / ' + L().goal + '%'); setC('taPct', 'ok', pct() >= L().goal);
+  const E = MODE === 'endless'; setT('buCount', '🍽 ' + abd + (E ? '' : '/' + L().eat)); setC('buCount', 'ok', !E && abd >= L().eat); setT('buE', 'S' + (i + 1)); const w = round(max(0, min(1, (R - lo) / (hi - lo))) * 100) + '%'; if (hudCache.grow !== w) { hudCache.grow = w; $('buGrowFill').style.width = w; }
+  const m = E ? played : max(0, tLeft), ts = floor(m / 60) + ':' + String(floor(m % 60)).padStart(2, '0'); setT('taTime', ts); setC('taTime', 'red', !E && tLeft < 20); setT('taScore', score); setT('taTargets', ' ' + done + (E ? '' : '/' + goal)); setT('taPct', '🏚 ' + pct() + '%' + (E ? '' : ' / ' + L().goal + '%')); setC('taPct', 'ok', !E && pct() >= L().goal);
   const h = round(G.hp) + '%'; if (hudCache.hp !== h) { hudCache.hp = h; $('buEnergyFill').style.width = h; } setC('buEnergy', 'low', G.hp < 25); setC('buEnergy', 'mid', G.hp >= 25 && G.hp < 55); setC('buEnergy', 'nuke', nukeT > 0);
   const s = toScreen(G.c, 1.5 * R + 1.1); $('buEnergy').style.transform = 'translate(' + s.x + 'px,' + s.y + 'px) translate(-50%, -100%)';
   for (const k of poiOrder) { const P = pois[k]; if (P.done) continue; const ok = i + 1 >= poiNeed(k) || nukeT > 0; if (P.ok !== ok) { P.ok = ok; P.chip.classList.toggle('ready', ok); P.arrow.classList.toggle('ready', ok); } edgeArrow(P.arrow, P.center, true);
@@ -578,22 +579,35 @@ for (const host of document.querySelectorAll('.blSkins')) host.addEventListener(
 soundToggle($('taStart'), $('taPaused')); playerButton($('taPaused'), $('taPaused').querySelector('.menuBtn')); diffPicker($('taLevels'), 'bl'); skipSongBtn($('ta')); eraPicker($('taLevels'), () => { level = unlocked(); drawLevels(); }); seasonPicker($('eraRow'));
 gameMusic($('taPaused'), SONGS_ALL); radioButton($('taPaused'), $('taPaused').querySelector('.menuBtn')); soundsMenu($('taPaused')); graphicsBtn($('taPaused'));
 const fsMode = initFullscreen(() => state === 'play' || state === 'outro');
-function start() { setTimeout(SWEEP.sweep, 0); /* (once this round is built: free the last one) */ endClear(); goalBtn.hide(); wornSkin(); RK = roundK('bl'); bossBar(null); comboHud(1, 0); fsMode.play(); if (!noSave) saveLast('bl', level); unlockAudio(); firstSong('bl', 'music/the-whole-damn-world.mp3'); /* the first round ever opens on the blob's own song */ bUnlock(); roundId++; timers.length = 0; bot = false;
+/* ---------- DAILY CHALLENGE, TOWN STREAK and ENDLESS (fun.js; Dec 13 2026, Sean: Blob and Horde Havoc! get them too). ENDLESS: The Sprawl
+   with no clock and no goals. A WAVE every 45 seconds makes the army come bigger and hit harder (RK.foe, RK.hurt), a crowd walks into
+   town each wave and a few people every twelve seconds between, and crews put eaten buildings back a minute or so later (rebuild.js:
+   from a copy of the real building, taken as it went). It ends when the blob's health is gone ---------- */
+const waves = makeWaves({ every: 45 }); let arriveT = 12;
+const rebuilder = makeRebuilder({ scene, fx, delay: 60, build: 4, max: 3, busy: (x) => !x.done || hypot(x.cx - blob.G.c.x, x.cz - blob.G.c.z) < 0.8 * blob.R + max(x.w, x.d) * 0.7 + 1, /* (not under the blob) */
+  done(x, G) { T.city.group.attach(G); x.done = false; x.melt = null; x.burnT = null; x.obj = x.b = G; bDone = max(0, bDone - 1); if (x.ob0) T.city.obstacles.push(x.ob0); if (toScreen(x.pos, 1).on) popup(V3(x.pos.x, x.h, x.pos.z), '🏗️ REBUILT', '#ffd24a'); } });
+function gone(b) { if (MODE !== 'endless' || state !== 'play' || b.poi) return; b.ob0 = T.city.obstacles.find((o) => abs(o.x - b.pos.x) < 0.3 && abs(o.z - b.pos.z) < 0.3) || b.ob0; rebuilder.wrecked(b, played); }
+function arrive(n) { for (let g = 0; g < Math.ceil(n / 5) && people.length < 300; g++) { let w = null; for (let k = 0; k < 12 && !w; k++) { const c = roadW(T.roads[(Math.random() * T.roads.length) | 0]); if (hypot(c.x - blob.G.c.x, c.z - blob.G.c.z) > 9) w = c; } if (!w) continue; for (let i = 0; i < 5; i++) addPerson(w.x + rnd(-0.8, 0.8), w.z + rnd(-0.8, 0.8)); } }
+function endlessTick(dt) {
+  if (waves.tick(dt)) { RK.foe = waves.foe; RK.hurt = waves.hurt; banner('🌊 WAVE ' + waves.n + '!\nMORE OF THEM, AND MEANER'); gs.wave(); jolt(0.4); $('taLevel').textContent = '♾️ ENDLESS · WAVE ' + waves.n; arrive(20 + 4 * waves.n); }
+  if ((arriveT -= dt) <= 0) { arriveT = 12; arrive(6); } rebuilder.tick(dt, played); }
+function start() { setTimeout(SWEEP.sweep, 0); /* (once this round is built: free the last one) */ endClear(); goalBtn.hide(); wornSkin(); if (MODE === 'streak') level = streakLevel(LEVELS.length); if (MODE === 'endless') { level = LEVELS.length; waves.reset(); arriveT = 12; } rebuilder.clear(); RK = roundK('bl'); bossBar(null); comboHud(1, 0); fsMode.play(); if (!noSave) saveLast('bl', level); unlockAudio(); firstSong('bl', 'music/the-whole-damn-world.mp3'); /* the first round ever opens on the blob's own song */ bUnlock(); roundId++; timers.length = 0; bot = false;
   buildWorld(); setupPoiHud(); blob.setSkin(skin); blob.setLight(1); blob.setMass(START_M); blob.G.hp = 100; blob.G.move = null; stageWas = 0;
   score = 0; chain = 0; lastHit = -9; tLeft = round(L().time * RK.time); played = 0; abd = 0; stats = {}; blindT = nukeT = 0; radarDown = radioDown = stink = false; moveTo = null; press = null; outro = null; hurtK = 0; dmgPop = 0; dmgPopT = hurtSfx = -9; lashT = 2; smashT = 0;
   army.spawnTown(); foes.reset(level, T.lim); meltClear(); burnT = slowT = shakeT = frozeT = brittleT = 0; knX = knZ = 0; for (const s of ['taStart', 'taEnd', 'taPaused', 'taPrize']) $(s).classList.add('hidden'); $('ta').classList.remove('hidden');
-  state = 'play'; $('buEnergy').classList.remove('off'); playSongs(); gs.whoosh(); banner('LEVEL ' + level + ': ' + L().name.toUpperCase()); after(2.4, () => banner('EAT ' + L().eat + ' PEOPLE\nWRECK ' + L().goal + '% OF TOWN\nTAKE OUT ' + poiGoal() + ' BIG TARGETS'));
-  renderer.compile(scene, cam); $('taLevel').textContent = 'L' + level + ' · ' + L().name + (RK.tag ? ' · ' + RK.tag : ''); for (const k in hudCache) delete hudCache[k]; measureHud(); look.set(0, 0, 0); }
+  state = 'play'; $('buEnergy').classList.remove('off'); playSongs(); gs.whoosh(); banner(MODE === 'endless' ? '♾️ ENDLESS: ' + L().name.toUpperCase() : 'LEVEL ' + level + ': ' + L().name.toUpperCase()); after(2.4, () => banner(MODE === 'endless' ? '♾️ ENDLESS\nTHEY KEEP COMING.\nHOW LONG CAN YOU LAST?' : 'EAT ' + L().eat + ' PEOPLE\nWRECK ' + L().goal + '% OF TOWN\nTAKE OUT ' + poiGoal() + ' BIG TARGETS'));
+  renderer.compile(scene, cam); $('taLevel').textContent = MODE === 'endless' ? '♾️ ENDLESS · WAVE 1' : 'L' + level + ' · ' + L().name + (RK.tag ? ' · ' + RK.tag : ''); for (const k in hudCache) delete hudCache[k]; measureHud(); look.set(0, 0, 0); }
 function togglePause() { if (state === 'play') { state = 'paused'; press = null; blob.G.move = null; stick.style.display = 'none'; stopMusic(); drawSkins(); pauseSkins(); $('taPaused').classList.remove('hidden'); } else if (state === 'paused') { state = 'play'; $('taPaused').classList.add('hidden'); playSongs(); } }
 let timeBonus = 0;
 function finish(kind) { if (state !== 'play') return; if (goalBtn.on) kind = 'win'; /* the goals were met before it stayed on */ goalBtn.hide(); state = 'outro'; outro = { kind, t: 0 }; bossBar(null); comboHud(1, 0); clearTips(); moveTo = null; press = null; blob.G.move = null; stick.style.display = 'none'; for (const k of poiOrder) if (pois[k].arrow) pois[k].arrow.style.display = 'none';
   if (kind === 'win') { timeBonus = round(tLeft) * 60; score += timeBonus; banner('🏆 THE TOWN IS YOURS!'); if (timeBonus) popup(V3(blob.G.c.x, blob.R, blob.G.c.z), '+' + timeBonus + ' TIME BONUS', '#ffd24a'); gs.power(); after(0.4, () => gs.wave()); }
   else if (kind === 'dead') { banner('💀 SPLATTERED!'); bs('hurt', { big: blob.R }); jolt(0.8); flashT = 0.25; fx.shock(V3(blob.G.c.x, 0.1, blob.G.c.z), 2 + blob.R * 2, 0x2a2440, 0.5); }
-  else banner("⏰ TIME'S UP!"); endCard(kind === 'win'); }
+  else banner("⏰ TIME'S UP!"); if (MODE !== 'endless') endCard(kind === 'win'); }
 function outroTick(dt) { const o = outro; o.t += dt; runTimers(dt); played += dt; if (o.kind === 'dead') blob.setMass(max(2.2, blob.G.m * (1 - dt * 1.6))); blob.update(dt, cam); army.update(dt); for (let i = blasts.length - 1; i >= 0; i--) if (!blasts[i].update(dt)) blasts.splice(i, 1); setT('taScore', score); if (o.t >= 2.8) finishNow(); }
 function finishNow() { state = 'over'; stopMusic(); clearTips(); army.clear(); foes.clear(); $('buEnergy').classList.add('off'); for (const o of pops) { o.t = 0; o.el.style.display = 'none'; }
   const done = poiOrder.filter((k) => pois[k].done), kind = outro ? outro.kind : 'time', cleared = kind === 'win', p = pct(), lv = level, n = (k) => stats[k] || 0, was = unlocked();
-  let best = 0; const bk = bestKey('bl', level); try { best = +localStorage.getItem(bk) || 0; if (score > best) { best = score; if (!noSave) localStorage.setItem(bk, String(score)); } } catch { /* ignore */ }
+  if (streakEnd(cleared, score, () => start())) return; /* a town streak goes straight on to the next town */
+  let best = 0; const bk = MODE === 'endless' ? 'bl_best_endless' : bestKey('bl', level); try { best = +localStorage.getItem(bk) || 0; if (score > best) { best = score; if (!noSave) localStorage.setItem(bk, String(score)); } } catch { /* ignore */ }
   const scoreCoins = floor(score * RK.coins / 10000) / 100; if (scoreCoins > 0 && !noSave) addCoins(scoreCoins);
   if (cleared && !noSave) markWon('bl', level);
   if (cleared && level < LEVELS.length && unlocked() <= level) { if (noSave) memOpen = level + 1; else try { localStorage.setItem(levelKey('bl'), String(level + 1)); } catch { /* ignore */ } }
@@ -604,14 +618,15 @@ function finishNow() { state = 'over'; stopMusic(); clearTips(); army.clear(); f
   $('taGoalLine').textContent = cleared ? (level < LEVELS.length ? 'Level ' + (level + 1) + ' unlocked: ' + LEVELS[level].name + '.' : 'Every town eaten. There is nothing left but you.')
     : kind === 'dead' ? 'Your health ran out. Every hit shrinks you: eat people, cars and soldiers to heal and grow back (' + abd + ' of ' + L().eat + ' eaten, ' + p + '% of the town wrecked, goal ' + L().goal + '%).'
     : 'Eat ' + L().eat + ' people, wreck ' + L().goal + '% of ' + L().name + ' and take out ' + poiGoal() + ' big targets to clear it (you got ' + abd + ', ' + p + '% and ' + done.length + ').';
-  { const host = $('taGoalLine'); if (!noSave) awardStars('bl', lv, [['Clear the town', cleared], ['Finish with half your health', cleared && blob.G.hp >= 50], ['Wreck every big target', cleared && done.length >= poiOrder.length]], host);
+  { const host = $('taGoalLine'); if (!noSave) awardStars('bl', lv, [['Clear the town', cleared], ['Finish with half your health', cleared && blob.G.hp >= 50], ['Wreck every big target', cleared && done.length >= poiOrder.length]], host); if (cleared) dailyWon(host); streakLine(host);
+    if (MODE === 'endless') { host.textContent = 'Your health ran out. Every hit shrinks you: eat people, cars and soldiers to heal and grow back.'; endlessOver(host, waves.n, played, score); }
     if (newSkins.length) { const u = document.createElement('div'); u.style.cssText = 'margin-top:8px;padding:8px 10px;border-radius:10px;border:2px solid #7dff3a;background:#0e2a0acc;color:#7dff3a;font-weight:900;font-size:15px;box-shadow:0 0 14px #7dff3a66'; u.innerHTML = '🏆 NEW SKIN' + (newSkins.length > 1 ? 'S' : '') + ': <b>' + newSkins.map((k) => BLOB_SKINS[k].icon + ' ' + BLOB_SKINS[k].name).join(' AND ') + '</b><br><small style="color:#cfe8c8;font-weight:700;font-size:11px">Put it on from the start screen or the pause menu.</small>'; host.appendChild(u); } }
-  if (cleared && level < LEVELS.length) level++; if (!noSave) saveLast('bl', level); drawLevels(); drawSkins(); void was;
+  if (cleared && level < LEVELS.length && MODE === 'normal') level++; if (!noSave) saveLast('bl', level); drawLevels(); drawSkins(); void was;
   $('taStats').innerHTML = [...(cleared && timeBonus ? [['⏱ Time bonus', '+' + timeBonus]] : []), ['People eaten', n('person')], ['Cars eaten', n('car')], ['Soldiers eaten', n('soldier')], ['Buildings', bDone + ' / ' + totalB + ' (' + p + '%), ' + n('swallowed') + ' swallowed whole'], ['Tanks crushed', n('tanks')], ['Aircraft pulled down', n('aircraft')],
     ['Big targets', done.length + ' / ' + poiOrder.length + ' ' + done.map((k) => POI[k].icon).join('')], ['Biggest size', STAGES[stats.top || 0][1]], ['Damage taken', round(n('dmg'))], ['Score', score], ['Score coins', '+' + scoreCoins + ' 🪙'], ['Best', best]].map(([a, b]) => '<tr><td>' + a + '</td><td>' + b + '</td></tr>').join('');
   const goes = min(3, 1 + (cleared ? 1 : 0) + floor(done.length / 2));
   if (testing) { $('ta').classList.add('hidden'); $('taEnd').classList.remove('hidden'); return; }
-  showPrizes($('taChests'), goes, '1 go, +1 for clearing the level, +1 for every 2 big targets destroyed (max 3)', () => { location.href = 'store.html?from=blob'; }, blobPrize(!roundLost(cleared, 1), goes), () => { $('taPrize').classList.add('hidden'); $('taEnd').classList.remove('hidden'); }, undefined, (x) => x.cat === 'blob', roundLost(cleared, 1));
+  showPrizes($('taChests'), goes, '1 go, +1 for clearing the level, +1 for every 2 big targets destroyed (max 3)', () => { location.href = 'store.html?from=blob'; }, blobPrize(!roundLost(cleared, waves.n), goes), () => { $('taPrize').classList.add('hidden'); $('taEnd').classList.remove('hidden'); }, undefined, (x) => x.cat === 'blob', roundLost(cleared, waves.n)); /* (waves.n: how far an endless run got; other rounds ignore it) */
   $('ta').classList.add('hidden'); $('taPrize').classList.remove('hidden'); }
 const HOWTO = [
   ['<img src="blob-icon.svg" alt="" class="blobIco" style="width:1.05em;height:1.05em;vertical-align:-0.18em">', 'Crawl', 'Drag anywhere to crawl. Tap a far spot, or the minimap, and it crawls there. On a computer: WASD or the arrow keys.'],
@@ -638,7 +653,7 @@ $('taPause').addEventListener('click', togglePause); $('taResume').addEventListe
   rb.addEventListener('click', () => { if (!armT || performance.now() - armT > 3000) { armT = performance.now(); rb.textContent = '↺ SURE? TAP AGAIN TO RESTART'; rb.classList.add('armed'); setTimeout(() => { if (armT && performance.now() - armT >= 2900) reset(); }, 3000); return; } reset(); $('taPaused').classList.add('hidden'); playNow(); }); }
 
 // ---------- one frame of a round ----------
-function update(dt) { if (stopT > 0) { stopT -= dt; dt *= 0.12; } dt *= OD.slow; played += dt; runTimers(dt); tLeft -= dt; const G = blob.G, c = G.c;
+function update(dt) { if (stopT > 0) { stopT -= dt; dt *= 0.12; } dt *= OD.slow; played += dt; runTimers(dt); if (MODE === 'endless') endlessTick(dt); else tLeft -= dt; const G = blob.G, c = G.c;
   if (bot) autoTick(dt); else steer(dt);
   burnT -= dt; slowT -= dt; shakeT -= dt; frozeT -= dt; brittleT -= dt; if (frozeT > 0) { G.move = null; moveTo = null; } if (shakeT > 0) G.agit = 1; c.x += knX * dt; c.z += knZ * dt; knX *= Math.exp(-6 * dt); knZ *= Math.exp(-6 * dt); const px0 = c.x, pz0 = c.z;
   meltTick(dt); spTick(dt); overTick(dt);
@@ -648,7 +663,7 @@ function update(dt) { if (stopT > 0) { stopT -= dt; dt *= 0.12; } dt *= OD.slow;
   if (blindT > 0) blindT -= dt; if (nukeT > 0) { nukeT -= dt; if (nukeT <= 0) { blob.setSkin(skin); banner('THE GLOW FADES'); } }
   const bt = G.beat; if (bt > 0.8 && beatWas <= 0.8 && G.agit > 0.25) thump(0.5 + G.agit); beatWas = bt; if ((growlT -= dt) < 0) { growlT = rnd(6, 14); if (G.stage >= 1 && G.prey) growl(blob.R, 0.45); }
   hud(); if ((mapT -= dt) <= 0) { mapT = 0.15; drawMini(); }
-  if (state !== 'play') return; if (tLeft <= 0) finish('time'); else if (abd >= L().eat && pct() >= L().goal && poisDone() >= poiGoal()) { if (goalBtn.show(() => finish('win'), level < LEVELS.length ? 'NEXT LEVEL ▶' : 'FINISH ▶')) banner('✅ GOALS DONE!\nNEXT LEVEL, or stay for points'); } }
+  if (state !== 'play' || MODE === 'endless') return; if (tLeft <= 0) finish('time'); else if (abd >= L().eat && pct() >= L().goal && poisDone() >= poiGoal()) { if (MODE === 'streak') finish('win'); else if (goalBtn.show(() => finish('win'), level < LEVELS.length ? 'NEXT LEVEL ▶' : 'FINISH ▶')) banner('✅ GOALS DONE!\nNEXT LEVEL, or stay for points'); } }
 // the title screen: it prowls a quiet town by itself
 function idle(dt) { played += dt; autoTick(dt); blob.update(dt, cam); eatTouching(); updatePeople(dt); updateCars(dt); if (blob.R > 1.9) blob.setMass(START_M); }
 
@@ -672,7 +687,7 @@ function frame(now) { requestAnimationFrame(frame); if (gate(now)) return; const
   /* a slow phone: a coarser surface keeps it smooth */ ft.push(performance.now() - w0); if (ft.length > 90) ft.shift(); if ((resT += dt) > 3) { resT = 0; const avg = ft.reduce((a, b) => a + b, 0) / (ft.length || 1); if (ft.length > 60 && avg > 20 && blob.res > 36) blob.setRes(blob.res - 6); } }
 if (isLite()) blob.setRes(36);
 // the first town is built behind the loading screen; QUICK PLAY (?quick) goes straight into a round
-loadThen(() => { if (params.has('quick')) { level = quickLevel('bl'); if (devLevel >= 1 && devLevel <= LEVELS.length) level = devLevel; drawLevels(); start(); } else { buildWorld(); blob.setSkin(skin); $('buEnergy').classList.add('off'); } requestAnimationFrame(frame); });
+loadThen(() => { if (params.has('quick')) { level = quickLevel('bl'); if (devLevel >= 1 && devLevel <= LEVELS.length) level = devLevel; drawLevels(); start(); } else if (MODE === 'daily') { level = dailyLevel(unlocked()); drawLevels(); start(); } else if (MODE === 'streak' || MODE === 'endless') start(); /* a daily challenge, a town streak or an endless run: straight in */ else { buildWorld(); blob.setSkin(skin); $('buEnergy').classList.add('off'); } requestAnimationFrame(frame); });
 /* dev only (?overdev): run the climb over one house from any of 8 directions, slow it down, freeze it and scrub through it */
 function overTest(deg) { const R = blob.R, a = deg * Math.PI / 180, d = V3(Math.sin(a), 0, -Math.cos(a)), c = blob.G.c; let best = null, bd = 1e9;
   for (const b of solids) { if (b.done || b.melt || b.poi || !canEat(b, R) || b.h < 0.6) continue; const e = hypot(b.cx - c.x, b.cz - c.z); if (e < bd) { bd = e; best = b; } }
@@ -685,7 +700,7 @@ if (params.has('overdev')) { const p = document.createElement('div'); p.style.cs
   const sl = document.createElement('input'); sl.type = 'range'; sl.min = 0; sl.max = 1; sl.step = 0.005; sl.style.gridColumn = '1 / 5'; sl.oninput = () => { OD.slow = 0; const o = overs[0]; if (o) o.t = +sl.value * O_END * o.f; }; p.append(sl);
   addEventListener('load', () => document.body.append(p)); if (document.readyState !== 'loading') document.body.append(p); }
 // for tests: window.__bl
-window.__bl = { over: overTest, OD, get overs() { return overs; }, special: (k) => { spGlobal = 0; doSpecial(k); }, blob, army, foes, get state() { return state; }, get T() { return T; }, get people() { return people; }, get solids() { return solids; }, get stats() { return { ...stats, abd, pct: pct(), pois: poisDone(), score, tLeft, hp: blob.G.hp, R: blob.R, stage: blob.G.stage, soldiers: army.soldiers.length, tanks: army.tanks.length }; },
+window.__bl = { over: overTest, OD, waves, rebuilder, get bDone() { return bDone; }, get mode() { return MODE; }, get overs() { return overs; }, special: (k) => { spGlobal = 0; doSpecial(k); }, blob, army, foes, get state() { return state; }, get T() { return T; }, get people() { return people; }, get solids() { return solids; }, get stats() { return { ...stats, abd, pct: pct(), pois: poisDone(), score, tLeft, hp: blob.G.hp, R: blob.R, stage: blob.G.stage, soldiers: army.soldiers.length, tanks: army.tanks.length }; },
   start: (lv) => { if (lv) level = lv; noSave = true; testing = true; start(); $('buEnergy').classList.remove('off'); }, bot: (v) => { bot = v; }, finish, grow: (i) => blob.setMass(rToMass([0.57, 1.05, 1.75, 2.7, 3.9][i])), at: (x, z) => blob.teleport(x, z), hurt, wreckPoi, setSkin: (k) => { memSkin[k] = true; setSkin(k); }, pause: togglePause, zoom: setZoom };
 /* away from the game (alt-tab, another app, the phone locked): the round pauses; the radio plays on (Dec 13 2026, Sean) */
 onAway(() => { if (state === 'play') togglePause(); });

@@ -1,8 +1,11 @@
 // Models shared by Tornado Alley and the menu scene: the cloud-seeding plane and the storm chaser's armoured truck.
 import * as THREE from 'three';
 import { mergeParts } from '../perf.js';
+import { VSCULPT } from '../vehicle2.js';
+import { sculptSeeder, sculptChaser, sculptTank } from './unitLooks.js';
 
 export function makePlane() {
+  if (VSCULPT) return sculptSeeder('present'); /* the sculpted seeding plane (unitLooks.js); ?vsculpt=0 keeps this old one */
   const g = new THREE.Group(); const white = new THREE.MeshLambertMaterial({ color: 0xf2f2f2 }), orange = new THREE.MeshLambertMaterial({ color: 0xf07a28 }), dark = new THREE.MeshLambertMaterial({ color: 0x2a2e33 }), glass = new THREE.MeshLambertMaterial({ color: 0x5a86a8 });
   const bx = new THREE.BoxGeometry(1, 1, 1); const part = (mat, sx, sy, sz, x, y, z, parent = g) => { const m = new THREE.Mesh(bx, mat); m.scale.set(sx, sy, sz); m.position.set(x, y, z); parent.add(m); return m; };
   part(white, 0.42, 0.42, 2.4, 0, 0, 0); part(glass, 0.36, 0.2, 0.45, 0, 0.2, 0.75); part(orange, 3.4, 0.08, 0.6, 0, 0.05, 0.1); part(white, 1.3, 0.06, 0.38, 0, 0.05, -1.05); part(orange, 0.06, 0.5, 0.42, 0, 0.3, -1.05);
@@ -11,6 +14,7 @@ export function makePlane() {
   g.userData.props = props; g.scale.setScalar(0.9); return g;
 }
 export function makeChaser() {
+  if (VSCULPT) return sculptChaser();
   const g = new THREE.Group(); const steel = new THREE.MeshLambertMaterial({ color: 0x8a9096 }), dark = new THREE.MeshLambertMaterial({ color: 0x4a5056 }), glass = new THREE.MeshLambertMaterial({ color: 0x3a5a6a }), tire = new THREE.MeshLambertMaterial({ color: 0x1a1a1c });
   const bx = new THREE.BoxGeometry(1, 1, 1); const part = (mat, sx, sy, sz, x, y, z, rx = 0, parent = g) => { const m = new THREE.Mesh(bx, mat); m.scale.set(sx, sy, sz); m.position.set(x, y, z); m.rotation.x = rx; parent.add(m); return m; };
   part(steel, 0.95, 0.42, 1.9, 0, 0.42, 0); // hull
@@ -32,6 +36,7 @@ export function makeChaser() {
 // turns (userData.turret) with a cupola, a stowage box, an aerial and a long gun. hover: no tracks (the Future's version
 // floats; era.js dresses it). Its pieces merge into three draws: hull, turret, gun.
 export function makeTank(hover = false) {
+  if (VSCULPT) return sculptTank(hover);
   const g = new THREE.Group(), L = (c) => new THREE.MeshLambertMaterial({ color: c }), olive = L(0x4a5a32), light = L(0x5e6e40), dark = L(0x2a3020), steel = L(0x1c2018), lamp = L(0xffe9a0);
   const bx = new THREE.BoxGeometry(1, 1, 1), cy = new THREE.CylinderGeometry(0.5, 0.5, 1, 10);
   const part = (geo, mat, sx, sy, sz, x, y, z, parent = g) => { const m = new THREE.Mesh(geo, mat); m.scale.set(sx, sy, sz); m.position.set(x, y, z); parent.add(m); return m; };

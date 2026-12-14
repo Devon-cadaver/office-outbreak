@@ -11,7 +11,7 @@ import * as THREE from 'three';
 import { makeFigure, SCULPT, crowdGeo, sculptCrowdShader } from './figure2.js';
 import { animateWalk } from './poster/characters.js';
 import { mergeParts } from './perf.js';
-import { getEquipped, townShare, townSkin, CHAR_SKINS } from './skins.js';
+import { getEquipped, townShare, townSkin, CHAR_SKINS, hhSet } from './skins.js';
 import { HORDE_SKINS } from './hordeSkinData.js';
 import { getEra } from './era.js';
 
@@ -135,6 +135,15 @@ export function hordeMix() { if (pickLook) return [{ id: pickLook, share: 1 }]; 
 export function hordeLook() { if (pickLook) return pickNow(); const l = wornIds(), r = Math.random(), s = townShare(l.length); if (l.length && r < s) return l[(Math.random() * l.length) | 0]; if (carryLook && !l.includes(carryLook) && r < townShare(l.length + 1)) return carryLook; return baseLook; }
 // a Grave Giant's look: every giant wears one of the hordes worn (no share roll); with none worn, the level's own zombies or the ones carried over (null: the classic giant)
 export function hordeAny() { if (pickLook) return pickNow(); const l = wornIds(), pool = l.length ? l : [baseLook, carryLook].filter(Boolean); return pool.length ? pool[(Math.random() * pool.length) | 0] : null; }
+/* Zombie Air Raid wears Horde Havoc!'s zombies (Dec 13 2026, Sean: the two games share zombie skins, what you choose for either is used in
+   both): the Skin Shop's YOUR ZOMBIES choice (skins.js hhSet: a mix of every zombie skin you own, or the set you picked), shared out
+   evenly, Havoc's 50 collections included (air/horde.js draws those). With no zombie skin at all, the level's own horde as before.
+   Tornado Time! and Beam 'Em Up keep hordeLook (the shop's worn list) */
+const shared = () => hhSet().filter(Boolean);
+export function arLook() { const S = shared(); if (S.length) return S[(Math.random() * S.length) | 0]; if (carryLook && Math.random() < townShare(1)) return carryLook; return baseLook; }
+/* a Grave Giant: only the original twelve have giants of their own */
+export function arGiant() { const S = shared().filter((k) => LOOKS[k]); if (S.length) return S[(Math.random() * S.length) | 0]; if (shared().length) return null; const pool = [baseLook, carryLook].filter(Boolean); return pool.length ? pool[(Math.random() * pool.length) | 0] : null; }
+export function arMix() { const S = shared(); if (S.length) return S.map((id) => ({ id, share: 1 / S.length })); const out = []; let rest = 1; if (carryLook) { const c = townShare(1); out.push({ id: carryLook, share: c }); rest -= c; } out.push({ id: baseLook || 'classic', share: rest }); return out; }
 // two neighbouring colours of a horde's fall puff (the effect fades from one to the other)
 export function puffPair(id) { const p = hordeOf(id).puff, i = (Math.random() * p.length) | 0; return [p[i], p[(i + 1) % p.length]]; }
 // the townsfolk outfits that would look like a horde being worn (Air Raid's townsfolk leave these off)

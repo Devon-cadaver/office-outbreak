@@ -109,10 +109,17 @@ function sculpted(o, { zombie, skin, look, horde }) { const seed = horde && hord
   if (skin && !zombie && skin.dress && !(skin.key && TOWN_LOOKS.has(skin.key))) { skin.dress({ g, body: u.body, head: u.head, armL: u.armL, armR: u.armR, legL: u.legL, legR: u.legR, part }); mergeParts(g); }
   return g; }
 
+/* feet that stay planted (Dec 13 2026, Sean: some looked like they were on rollerblades). The games pass a rough speed, so the steps were
+   never timed to the ground: zombies went about 1.5x as far as their steps, townsfolk up to 3x. When a figure really moves, its step rate now
+   follows the ground it covers (step length from its hip height and how far its legs swing); one that stands still (shop and menu
+   previews) walks in place at the old rate. base: the old rate (radians a second); amp: how far the legs swing */
+function hipOf(g, u) { let o = u.legL, y = o.position.y; o = o.parent; while (o && o !== g) { y = o.position.y + o.scale.y * y; o = o.parent; } return Math.max(0.05, y); }
+function cadence(g, u, dt, base, amp) { const p = g.position; let v = 0; if (u.gx != null && dt > 0) { const d = Math.hypot(p.x - u.gx, p.z - u.gz); if (d < 2) v = d / dt; } u.gx = p.x; u.gz = p.z; u.gv = (u.gv || 0) + (v - (u.gv || 0)) * Math.min(1, dt * 10);
+  if (u.gv < 0.12 || amp < 0.08 || base <= 0) return base; if (!u.hip) u.hip = hipOf(g, u); const step = 4 * u.hip * g.scale.x * Math.sin(Math.min(amp, 1.2)); return Math.min(base * 3, Math.max(base * 0.5, u.gv / step * 6.2832)); }
 function walk(g, dt, speed) {
-  const u = g.userData; u.sp = speed; if (u.far) { u.phase = (u.phase || 0) + dt * (speed > 1.05 ? 13 : 10) * Math.min(Math.max(speed, 0), 1.5); return; } /* far off, the crowd draws a stand-in (crowd.js): only keep the step going */ u.idle = (u.idle || 0) + dt; const sp = Math.max(speed, 0);
+  const u = g.userData; u.sp = speed; if (u.far) { const sf = Math.min(Math.max(speed, 0), 1.5); u.phase = (u.phase || 0) + dt * cadence(g, u, dt, (speed > 1.05 ? 13 : 10) * sf, (u.zombie ? 0.6 : 0.7) * sf); return; } /* far off, the crowd draws a stand-in (crowd.js): only keep the step going */ u.idle = (u.idle || 0) + dt; const sp = Math.max(speed, 0);
   if (u.zombie) {
-    const runner = (u.lean || 0) > 0.3; u.phase += dt * (runner ? 9 : 5.5) * Math.max(sp, 0.001); const ph = u.phase, s = Math.sin(ph), lim = u.limp || 0.7;
+    const runner = (u.lean || 0) > 0.3; u.phase += dt * cadence(g, u, dt, (runner ? 9 : 5.5) * Math.max(sp, 0.001), (runner ? 0.85 : 0.6 * (1 + (u.limp || 0.7)) / 2) * sp); /* (a shambler's back leg swings less: the average of the two) */ const ph = u.phase, s = Math.sin(ph), lim = u.limp || 0.7;
     // shamble: one leg strides, the other drags; the body rolls side to side and the head lolls
     u.legL.rotation.x = s * (runner ? 0.85 : 0.6) * sp; u.legR.rotation.x = -Math.sin(ph + 0.7) * (runner ? 0.85 : 0.6 * lim) * sp;
     u.body.position.y = Math.abs(Math.sin(ph)) * (runner ? 0.09 : 0.05) * sp;
@@ -127,7 +134,7 @@ function walk(g, dt, speed) {
     u.legL.rotation.x *= 0.8; u.legR.rotation.x *= 0.8; u.body.position.y = Math.sin(u.idle * 2.2) * 0.012; u.body.rotation.x *= 0.85; u.body.rotation.y = Math.sin(u.idle * 0.5) * 0.05;
     u.armL.rotation.x = Math.sin(u.idle * 2.2) * 0.04; u.armR.rotation.x = -Math.sin(u.idle * 2.2) * 0.04; u.armL.rotation.z = 0.06; u.armR.rotation.z = -0.06;
     u.head.rotation.y = Math.sin(u.idle * 0.6) * 0.35 * (Math.sin(u.idle * 0.17) > 0 ? 1 : 0.2); u.head.rotation.x = Math.sin(u.idle * 1.1) * 0.03; return; }
-  const run = sp > 1.05; u.phase += dt * (run ? 13 : 10) * Math.min(sp, 1.5); const s = Math.sin(u.phase);
+  const run = sp > 1.05; u.phase += dt * cadence(g, u, dt, (run ? 13 : 10) * Math.min(sp, 1.5), (run ? 0.95 : 0.7) * Math.min(sp, 1.2)); const s = Math.sin(u.phase);
   const stride = (run ? 0.95 : 0.7) * Math.min(sp, 1.2);
   u.legL.rotation.x = s * stride; u.legR.rotation.x = -s * stride;
   u.armL.rotation.x = -s * stride * (run ? 1.1 : 0.8); u.armR.rotation.x = s * stride * (run ? 1.1 : 0.8); u.armL.rotation.z = run ? 0.15 : 0.05; u.armR.rotation.z = run ? -0.15 : -0.05;

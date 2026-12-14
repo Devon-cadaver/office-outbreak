@@ -22,7 +22,9 @@ export const LOST = { main: 0.05, world: 0.05, free: 0.2 };
 // One you don't own yet, picked at random; null once you own them all. Zombies join the horde at once, a car goes
 // straight on, townsfolk are added to your outfits
 export const WORLD_CATS = ['horde', 'npc', 'car'];
-export function worldSkin() { const own = getOwned(), pool = SKINS.filter((x) => !x.bonus && !x.havoc && WORLD_CATS.includes(x.cat) && !own.includes(x.id)); if (!pool.length) return null; /* (Havoc's own collections drop only in Havoc) */
+/* Zombie Air Raid wears Havoc's zombie collections too (Dec 13 2026), so its prize games can pay them (the secret ten never: they have a bonus) */
+let havocToo = false; export function shareHavocPrizes(v) { havocToo = !!v; }
+export function worldSkin() { const own = getOwned(), pool = SKINS.filter((x) => !x.bonus && (!x.havoc || havocToo) && WORLD_CATS.includes(x.cat) && !own.includes(x.id)); if (!pool.length) return null; /* (Havoc's own collections drop only in Havoc) */
   const s = pool[(Math.random() * pool.length) | 0]; grantSkin(s.id); equipWon(s.id);
   return { kind: 'skin', text: { horde: 'NEW ZOMBIES: ' + s.name.toUpperCase() + '! They join the horde.', npc: 'NEW TOWNSFOLK: ' + s.name.toUpperCase() + '! Added to your outfits.', car: 'NEW CAR: ' + s.name.toUpperCase() + '! It is on for your next round.' }[s.cat] }; }
 
