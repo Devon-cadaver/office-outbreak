@@ -28,10 +28,13 @@ export const CINE_BY = Object.fromEntries(CINE.map((c) => [c.id, c]));
 export const CINE_GAME = { ta: ['tornado.html', '🌪️', 'Tornado Time!'], kj: ['kaiju.html', '🦖', 'Kaiju Madness'], ar: ['airraid.html', '🧟', 'Zombie Air Raid'], bu: ['beamup.html', '🛸', "Beam 'Em Up!"], bl: ['blob.html', '🟣', 'Blob Unleashed!'], hh: ['horde.html', '🧠', 'Horde Havoc!'] };
 
 const KEY = 'oo_cine';
-const DEF = () => ({ open: true, first: false, rand: true, avoid: true, reduced: null, pick: null, bag: [], cycle: [], last: null, lastGame: null, seen: {}, watched: {}, firstDone: {} });
+const DEF = () => ({ open: false, first: false, offV: 0, rand: true, avoid: true, reduced: null, pick: null, bag: [], cycle: [], last: null, lastGame: null, seen: {}, watched: {}, firstDone: {} });
 let S = null;
 function load() { if (S) return S; S = DEF(); try { const v = JSON.parse(localStorage.getItem(KEY) || 'null'); if (v && typeof v === 'object') for (const k of Object.keys(S)) if (v[k] !== undefined && (S[k] === null || typeof v[k] === typeof S[k])) S[k] = v[k]; } catch (e) { console.warn('cinematics: saved settings unreadable, starting fresh', e); }
-  for (const k of ['bag', 'cycle']) if (!Array.isArray(S[k])) S[k] = []; for (const k of ['seen', 'watched', 'firstDone']) if (!S[k] || typeof S[k] !== 'object' || Array.isArray(S[k])) S[k] = {}; return S; }
+  for (const k of ['bag', 'cycle']) if (!Array.isArray(S[k])) S[k] = [];
+  /* v1.79.1: the openings are off for now (being edited) and the original intro plays; anyone who had v1.79.0 is switched off
+     once. Turning them back on in the CINEMA settings saves offV, so that choice stays */
+  if (!(S.offV >= 1)) { S.open = false; S.first = false; S.offV = 1; } for (const k of ['seen', 'watched', 'firstDone']) if (!S[k] || typeof S[k] !== 'object' || Array.isArray(S[k])) S[k] = {}; return S; }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* saving blocked: kept for this visit */ } try { dispatchEvent(new Event('oo-cine')); } catch { /* ignore */ } }
 export function cinePrefs() { return load(); }
 export function setCinePref(k, v) { load(); if (!['open', 'first', 'rand', 'avoid', 'reduced', 'pick'].includes(k)) return; S[k] = v; save(); }

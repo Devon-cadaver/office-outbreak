@@ -144,7 +144,7 @@
     import { cinePrefs, cinePick, CINE_BY } from './src/cine/prefs.js';
     import { setMusicDuck } from './src/audio.js';
     const B = document.body.classList, flashEl = document.getElementById('flash'), Q = new URLSearchParams(location.search), first = Q.has('intro'); let flashV = 0, flashT = 0;
-    /* OPENING CINEMATICS (src/cine): on a launch (index.html opens the menu with ?intro), one of the nineteen plays after TAP TO PLAY,
+    /* OPENING CINEMATICS (src/cine): off by default since v1.79.1 (the original intro plays). When switched on in 🎬 CINEMA, on a launch (index.html opens the menu with ?intro), one of the nineteen plays after TAP TO PLAY,
        then the logo, then this menu. ?cine=<id> picks one (testing), ?cine=off skips it. Coming back from a game never plays one */
     const qc = Q.get('cine'), glOk = (() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } })();
     const cineId = first && glOk && qc !== 'off' && (qc ? CINE_BY[qc] && qc : cinePrefs().open && cinePick()); let cine = null, cineGo = false;
