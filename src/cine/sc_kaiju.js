@@ -27,8 +27,8 @@ export default {
         { at: 0, p0: [4, 1.2, 14], p1: [3.6, 1.1, 14.6], l0: [1.5, 0.8, 17], l1: [1.5, 0.6, 19], fov0: 42 },
         { at: 2.6, p0: [1.9, 0.5, 19.4], l0: [1.7, 0.1, 20.5], fov0: 30 },
         { at: 4.4, p0: [0.5, 1.0, 13.2], l0: [0, 0.6, 24], fov0: 44 },
-        { at: 6.0, p0: [3.4, 0.5, 15.4], p1: [3.2, 0.6, 15], l0: [0, 2.4, 25], l1: [0, 4.8, 25.5], fov0: 50, e: 'out' },
-        { at: 9.0, p0: [0.8, 3.6, 20], p1: [0.6, 3.8, 20.6], l0: [0, 4.6, 25.5], fov0: 40 },
+        { at: 6.0, p0: [3.4, 0.5, 15.4], p1: [3.2, 0.6, 15], l0: [0, 1.6, 25], l1: [0, 3.2, 25.5], fov0: 50, e: 'out' },
+        { at: 9.0, p0: [0.8, 2.2, 20], p1: [0.6, 2.4, 20.6], l0: [0, 3.0, 25.5], fov0: 40 },
         { at: 11.4, p0: [3.6, 1.0, 13.8], p1: [3.2, 1.2, 13.4], l0: [1.4, 1.6, 17], l1: [1.6, 0.7, 16.4], fov0: 44 },
         { at: 13.2, p0: [2.6, 0.8, 18.6], l0: [1.6, 0.6, 16.4], fov0: 36 },
         { at: 14.4, p0: [0, 1.6, 12], p1: [0, 2.8, 8], l0: [0, 2.5, 24], l1: [0, 3, 26], fov0: 48, e: 'out' },
@@ -42,7 +42,7 @@ export default {
       update(t, dt) {
         float.position.y = 0.1 + (t > 2.6 && t < 6 ? Math.abs(Math.sin(t * 9)) * -0.12 : Math.sin(t * 2) * 0.02); const tip = V(1.5, 1.45, 17.6); rod.position.lerpVectors(V(1.5, 0.95, 16.7), tip, 0.5); rod.lookAt(tip); rod.visible = t < 7.2;
         if (t > 2.6 && t < 6 && Math.random() < dt * 8) fx.puff('steam', V(rnd(-1, 1), 0.1, 26 + rnd(-1, 1)), 0.8);
-        const rise = span(t, 6, 8.6, ease.out); g.position.y = -7 + rise * 7 - 0.4; if (t > 6 && t < 9 && Math.random() < dt * 14) fx.puff('steam', V(rnd(-1.6, 1.6), rnd(0, 4), 25.4), 1.4);
+        const rise = span(t, 6, 8.6, ease.out); g.position.y = -7 + rise * 5.4 - 0.4; /* (stands knee-deep in the lake, not on top of it) */ if (t > 6 && t < 9 && Math.random() < dt * 14) fx.puff('steam', V(rnd(-1.6, 1.6), rnd(0, 4), 25.4), 1.4);
         /* the big breath (leans back, swells), the roar, the coughing fit (jerks forward) */
         const inhale = span(t, 9.4, 10.6, ease.io), cough = t > 11.2 && t < 13 ? Math.max(0, Math.sin((t - 11.2) * 14)) : 0; g.rotation.x = -inhale * 0.25 + (t > 10.6 ? 0.25 : 0) + cough * 0.25; g.scale.setScalar(g.userData.s0 || (g.userData.s0 = g.scale.x)); g.scale.multiplyScalar(1 + inhale * 0.06 * (t < 10.8 ? 1 : 0));
         R.move = t > 6 && t < 8.6 ? 0.4 : 0.12;

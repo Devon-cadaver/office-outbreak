@@ -1,7 +1,7 @@
 /* Horde Havoc! cinematics: 09 Monday Morning, 10 The Last Lawn Party, 11 The Great Wall of Dead. The game's own people and zombies;
    the wall of dead is one instanced crowd (crowd.js), hundreds of zombies in a single draw; see director.js. */
 import * as THREE from 'three';
-import { V, rnd, span, ease, clamp, pick, OUTFITS } from './kit.js';
+import { V, rnd, span, ease, clamp, pick, OUTFITS, ZLOOKS } from './kit.js';
 
 const MORNING = [[0, '#6aa8e8'], [0.42, '#b8d8f0'], [0.52, '#fff0d8'], [1, '#5a6a5a']];
 const NIGHT = [[0, '#04030a'], [0.3, '#0e0a20'], [0.48, '#2a1a40'], [0.55, '#3a2a4a'], [1, '#0a0e0a']];
@@ -21,7 +21,8 @@ export default {
     K.ground(0x6a6a6a, 240, 240, -0.02); K.town({ cols: 9, rows: 7, seed: 41, rows0: [3], cols0: [4], solid: [[3, 2], [5, 2], [3, 4], [5, 4]] }); /* buildings on all four corners (no park trees in the way) */
     for (let i = 0; i < 7; i++) K.box(0.36, 0.02, 2.4, 0xf2f2f2, -0.85 + i * 0.3, 0.012, 0);
     const sA = signal(K, -1.3, 1.5, 0.3), sB = signal(K, 1.4, -1.6, Math.PI);
-    const N = 7, folk = [], zom = []; for (let i = 0; i < N; i++) { const at = V(-0.9 + (i % 4) * 0.32 - (i > 3 ? 0.15 : 0), 0, 1.55 + (i > 3 ? 0.4 : 0)); const h = K.person(pick(['suit', 'suit', 'worker', 'pink', 'vest']), { at }), z = K.zombie({ at, outfit: 'suit' }); h.rotation.y = z.rotation.y = Math.PI; z.visible = false; folk.push(h); zom.push(z);
+    K.clear(2.2, 4.2, -2.4, 1.4); K.clear(-1.9, 1.9, 2.6, 6.8); /* (the tracking shot's path and the opening shot) */
+    const N = 7, folk = [], zom = [], DRESS = ['suit', 'pink', 'worker', 'vest', 'hoodie', 'suit', 'plaid']; for (let i = 0; i < N; i++) { const at = V(-0.9 + (i % 4) * 0.32 - (i > 3 ? 0.15 : 0), 0, 1.55 + (i > 3 ? 0.4 : 0)); const h = K.person(DRESS[i], { at }), z = K.zombie({ at, outfit: DRESS[i] }); h.rotation.y = z.rotation.y = Math.PI; z.visible = false; folk.push(h); zom.push(z);
       K.cyl(0.18, 0.3, 0.18, 0xffffff, 0.5, 1.3, 0.3, h); }
     const first = K.zombie({ at: V(0.45, 0, 1.6), outfit: 'suit' }); first.rotation.y = Math.PI; K.box(0.7, 0.5, 0.18, 0x4a2a1a, 0.45, 0.6, 0, first);
     const all = [first, ...zom]; let bitten = 0;
@@ -61,18 +62,18 @@ export default {
      graves. The dead climb out, and start to dance. A full dance-off round the boombox before he turns round. He screams, then shrugs,
      and joins in: they lift him up and carry him over the crowd ---------- */
   lawn(K) {
-    K.sky(NIGHT); K.fog(0x1a1430, 12, 70); K.light({ sky: 0x9a8ad8, ground: 0x101810, hemi: 1.05, sun: 0xb0c0ff, sunK: 0.5, at: [4, 8, 6] });
+    K.sky(NIGHT); K.fog(0x1a1430, 16, 80); K.light({ sky: 0xb8aaf0, ground: 0x283828, hemi: 1.75, sun: 0xc8d4ff, sunK: 0.95, at: [4, 8, 9] });
     K.ground(0x1e2a1a, 240, 240, -0.02); K.town({ cols: 9, rows: 7, seed: 5 });
     const lawn = K.ground(0x2a4a24, 9, 7, 0.005); lawn.position.set(0, 0.005, 12); const stones = [], Z = [];
     for (let i = 0; i < 10; i++) { const x = -3.2 + (i % 5) * 1.6, z = 10.6 + ((i / 5) | 0) * 1.9, s = K.group(x, 0, z); K.box(0.42, 0.55, 0.12, 0x8a8a92, 0, 0.27, 0, s); K.ball(0.42, 0.2, 0.12, 0x8a8a92, 0, 0.55, 0, s); K.box(0.5, 0.02, 0.9, 0x3a2a1a, 0, 0.01, 0.55, s); stones.push(s);
-      const z0 = K.zombie({ at: V(x, -0.75, z + 0.55), outfit: pick(OUTFITS) }); z0.rotation.y = rnd(-0.5, 0.5) + (z > 11.5 ? Math.PI : 0); z0.userData.rise = 3.4 + i * 0.28; z0.userData.dance = i % 3; Z.push(z0); }
-    const kid = K.person('punk', { at: V(0.4, 0, 14.2) }); kid.rotation.y = Math.PI; const box = K.group(0.4, 0.62, 13.6); K.box(0.6, 0.32, 0.16, 0x2a2a2e, 0, 0, 0, box); for (const x of [-0.17, 0.17]) K.cyl(0.18, 0.04, 0.18, 0x888890, x, 0, 0.08, box).rotation.x = Math.PI / 2; K.box(0.06, 0.04, 0.04, 0xff3a3a, 0, 0.12, 0.08, box);
+      const z0 = K.zombie({ at: V(x, -0.75, z + 0.55), outfit: pick(OUTFITS), kind: i % 2 ? ZLOOKS[(i >> 1) % ZLOOKS.length] : 'classic' }); z0.rotation.y = rnd(-0.5, 0.5) + (z > 11.5 ? Math.PI : 0); z0.userData.rise = 3.4 + i * 0.28; z0.userData.dance = i % 3; Z.push(z0); }
+    const kid = K.person('hoodie', { at: V(0.4, 0, 14.2) }); kid.rotation.y = Math.PI; const box = K.group(0.4, 0.62, 13.6); K.box(0.6, 0.32, 0.16, 0x2a2a2e, 0, 0, 0, box); for (const x of [-0.17, 0.17]) K.cyl(0.18, 0.04, 0.18, 0x888890, x, 0, 0.08, box).rotation.x = Math.PI / 2; K.box(0.06, 0.04, 0.04, 0xff3a3a, 0, 0.12, 0.08, box);
     const rock = K.box(0.9, 0.6, 0.5, 0x5a5a62, 0.4, 0.3, 13.6); void rock; const fx = K.fires(); let up = false;
-    return { dur: 18, logo: { at: 15.8, style: 'stomp' }, /* (the boombox starts the music) */
+    return { dur: 18, logo: { at: 15.8, style: 'stomp' }, song: ['everybodys-dead', 316.5, 2.5], /* (the boombox starts the music: Horde Havoc!'s own song) */
       shots: [
         { at: 0, p0: [0.4, 2.2, 19], p1: [0.4, 1.6, 17], l0: [0.2, 0.6, 12.5], fov0: 40 },
         { at: 2.4, p0: [0.9, 0.95, 14.6], l0: [0.4, 0.7, 13.6], fov0: 30 },
-        { at: 3.4, p0: [-1.5, 0.5, 13.0], p1: [-1.5, 0.55, 12.6], l0: [-1.6, 0.3, 11.15], fov0: 36 },
+        { at: 3.4, p0: [-0.75, 0.48, 12.25], p1: [-0.8, 0.5, 12.0], l0: [-1.6, 0.25, 11.15], fov0: 40 },
         { at: 5.2, p0: [1.8, 1.0, 15.2], p1: [1.2, 1.2, 15.8], l0: [0, 0.4, 11.6], fov0: 48 },
         { at: 8.0, pos: (t) => V(Math.sin(t * 0.5) * 5, 1.1, 12.2 + Math.cos(t * 0.5) * 5), look: () => V(0, 0.4, 12), fov0: 46 },
         { at: 11.6, p0: [0.4, 0.8, 15.6], p1: [0.4, 0.75, 15.2], l0: [0.4, 0.55, 14.2], fov0: 32 },
@@ -80,7 +81,7 @@ export default {
         { at: 15.8, p0: [0.4, 2, 19], p1: [0.4, 3.6, 23.5], l0: [0.2, 1, 12.5], l1: [0.2, 2, 10], fov0: 44, e: 'out' },
       ],
       ev: [
-        [0.4, () => K.say(kid, 'kid', 3, { vowel: 'o' })], [2.5, () => { K.snd.game('click'); K.snd.music('party', 2.5, 13.1); }], [3.4, () => K.snd.fx.rumble(1.5, 0.6)], [3.6, () => K.snd.game('groan')],
+        [0.4, () => K.say(kid, 'kid', 3, { vowel: 'o' })], [2.5, () => K.snd.game('click')], [3.4, () => K.snd.fx.rumble(1.5, 0.6)], [3.6, () => K.snd.game('groan')],
         [5.3, () => K.snd.game('groan')], [6.4, () => K.say(Z[2], 'zombie', 3, { pitch: 1.2 })], [8.0, () => K.snd.game('groan')], [10.6, () => K.say(Z[6], 'zombie', 4, { pitch: 1.3 })],
         [11.7, () => K.say(kid, 'kid', 4, { shout: true, pitch: 1.5 })], [12.4, () => K.snd.game('scream')], [13.2, () => { K.say(kid, 'kid', 2, { ask: true }); up = true; }], [14.2, () => K.snd.fx.boing()], [15.2, () => K.snd.game('groan')],
       ],
@@ -94,44 +95,61 @@ export default {
       } };
   },
 
-  /* ---------- 11 THE GREAT WALL OF DEAD: main street at lunchtime; a man reads his paper on a bench. A rumble; dust on the hill. Then the
-     wall: hundreds of zombies, piled into a wave, cresting over the rooftops and pouring down the street. Everyone runs; the town goes
-     under. The wave parts round the bench. He turns the page. A zombie sits down beside him and reads over his shoulder ---------- */
+  /* ---------- 11 THE GREAT WALL OF DEAD: main street at lunchtime; a man reads his paper on a bench, people stroll by. A rumble; dust
+     at the far end of the street. Then the wall: hundreds of zombies of every kind (Horde Havoc!'s own looks), packed kerb to kerb
+     and piled two and three high at the front, pouring down the street. Everyone runs. The flood parts round the bench. He turns the
+     page. A zombie steps out of the crowd, sits down beside him and reads over his shoulder. (Rebuilt Dec 14: every zombie stands on
+     the street or on the ones beneath it, none in the air) ---------- */
   wall(K) {
     K.sky(MORNING); K.fog(0xd0d8e0, 24, 100); K.light({ sky: 0xffffff, ground: 0x4a4a3a, hemi: 1.5, sun: 0xfff0d8, sunK: 1.1, at: [-4, 10, 6] });
-    K.ground(0x5a7a3a, 240, 240, -0.02); const city = K.town({ cols: 11, rows: 7, seed: 88, cols0: [5] });
-    const bench = K.group(1.4, 0, 13.0); /* on the green just outside town, clear of its edge */ K.box(1.1, 0.06, 0.36, 0x8a5a2a, 0, 0.34, 0, bench); K.box(1.1, 0.3, 0.05, 0x8a5a2a, 0, 0.55, -0.16, bench); for (const x of [-0.5, 0.5]) K.box(0.05, 0.34, 0.3, 0x333338, x, 0.17, 0, bench);
-    const man = K.person('suit', { at: V(1.25, 0.1, 13.05) }); const paper = K.box(0.5, 0.36, 0.02, 0xf0f0e8, 0, 1.4, 0.5, man); paper.scale.set(2, 1.4, 1); void paper; const pal = K.zombie({ at: V(1.75, 0.1, 13.05) }); pal.visible = false;
-    const folk = []; for (let i = 0; i < 8; i++) { const p = K.person(undefined, { at: V(rnd(-3, 3), 0, rnd(11.5, 14.5)), sp: 0.4 }); p.rotation.y = rnd(-3, 3); folk.push(p); }
-    /* the wall: one instanced crowd. Each zombie has a place in the wave (across, depth, how high in the pile) */
-    const max = K.rm ? 260 : 420, C = K.crowd(max), wave = []; for (let i = 0; i < max; i++) { const o = new THREE.Object3D(); K.scene.add(o); o.scale.setScalar(0.3);
-      o.userData = { zombie: true, cols: [pick([0x5a4a3a, 0x3a4a5a, 0x6a3a3a, 0x4a5a3a]), 0x3a3448, pick(GREEN), 0x2a2018], phase: Math.random() * 6, sp: 0.9, across: rnd(-1, 1), depth: Math.random(), pile: Math.sqrt(Math.random()) };
-      o.rotation.set(rnd(0, 0.5), rnd(-0.4, 0.4), rnd(-0.25, 0.25)); /* facing the camera, leaning into the run */ wave.push(o); }
-    let front = -40; const fx = K.fires();
+    K.ground(0x5a7a3a, 240, 240, -0.02); K.town({ cols: 11, rows: 7, seed: 88, cols0: [5], rows0: [3], solid: [[4, 1], [4, 2], [4, 4], [4, 5], [6, 1], [6, 2], [6, 4], [6, 5]] }); /* main street: the avenue at x 0, z -7.5 to 7.5, buildings both sides, one cross street at z 0 */
+    K.clear(0.45, 1.65, 1.2, 6.2); K.clear(-1.65, -0.45, 0.2, 2.8); K.clear(-1.0, 1.0, 3.4, 7.6); /* (the bench's stretch of pavement and the camera spots) */
+    const SW = 0.1, BZ = 2.9; /* pavement height; the bench's place along the street */
+    const bench = K.group(1.22, SW, BZ); bench.rotation.y = -Math.PI / 2; /* on the east pavement, facing the street */
+    K.box(1.1, 0.06, 0.36, 0x8a5a2a, 0, 0.3, 0, bench); K.box(1.1, 0.28, 0.05, 0x8a5a2a, 0, 0.5, -0.16, bench); for (const x of [-0.5, 0.5]) K.box(0.05, 0.3, 0.3, 0x333338, x, 0.15, 0, bench);
+    const man = K.person('suit', { at: V(1.25, SW + 0.33 - 0.27, BZ - 0.22) }); man.rotation.y = -Math.PI / 2; K.sit(man); /* (hips on the seat) */
+    /* his newspaper: two pages open at reading height, a headline on the front */
+    const paper = K.group(0, 1.75, 0.62, man); for (const sd of [-1, 1]) { const pg = K.sign(sd < 0 ? ['DAILY', 'NEWS'] : ['ALL', 'QUIET'], 0.62, 0.82, { bg: '#ecebe2', fg: '#22222a', size: 0.16, double: true }); pg.position.set(sd * 0.3, 0, 0); pg.rotation.y = sd * 0.25; paper.add(pg); }
+    const pal = K.zombie({ at: V(0.2, 0, BZ + 0.3), kind: 'classic', outfit: 'plaid' }); pal.visible = false;
+    const folk = [[-1.2, -1.5], [-1.2, -3.4], [-1.25, 0.4], [1.2, -2.2], [1.2, -4.6], [1.25, 0.2], [-1.2, -5.8]].map(([x, z], i) => { const p = K.person(undefined, { at: V(x, SW, z), sp: 0.4 }); p.rotation.y = i % 2 ? 0 : Math.PI; p.userData.dir = i % 2 ? 1 : -1; return p; });
+    /* the wall: every zombie has a slot in the flood: across the street, how far behind the front, and its layer (0 on the street,
+       1 and 2 climbing over the ones beneath, only near the front where the pile is) */
+    const slots = [], D = K.rm ? 7 : 11; for (let d = 0; d < D; d += 0.33) for (let x = -1.38; x <= 1.39; x += 0.3) slots.push({ x: x + rnd(-0.06, 0.06), d: d + rnd(-0.1, 0.12), lay: 0 });
+    for (let d = 0.45; d < 4.4; d += 0.36) for (let x = -1.2; x <= 1.21; x += 0.32) if (Math.random() < 0.78) slots.push({ x: x + rnd(-0.07, 0.07), d: d + rnd(-0.08, 0.08), lay: 1 });
+    for (let d = 0.9; d < 2.9; d += 0.4) for (let x = -1.0; x <= 1.01; x += 0.34) if (Math.random() < 0.6) slots.push({ x: x + rnd(-0.07, 0.07), d: d + rnd(-0.08, 0.08), lay: 2 });
+    const H = K.horde(slots.length), wave = H.all; wave.forEach((o, i) => { const s = slots[i]; o.userData.slot = s; o.userData.lean = s.lay ? rnd(0.7, 1.15) : rnd(0.05, 0.3); o.userData.yaw = rnd(-0.25, 0.25); o.userData.bob = Math.random() * 6; });
+    const fx = K.fires(); let front = -8.6;
     return { dur: 16, music: ['drama', 14.2], logo: { at: 14.4, style: 'rise' },
       shots: [
-        { at: 0, p0: [3.6, 1.0, 16.2], p1: [3.0, 0.9, 15.2], l0: [1.2, 0.6, 13], fov0: 40 },
-        { at: 2.8, p0: [0.4, 0.4, 16], l0: [0, 1.2, 0], l1: [0, 2.6, -14], fov0: 46 },
-        { at: 5.0, p0: [0.5, 2.4, 16.7], p1: [0.2, 1.4, 15.7], l0: [0, 3, -8], l1: [0, 2.4, -4], fov0: 52 },
-        { at: 8.4, p0: [-5, 1.2, 15.2], p1: [-4.4, 1.8, 16.2], l0: [0, 2, 7], fov0: 50 },
-        { at: 11.0, p0: [3.0, 0.9, 15], p1: [2.7, 0.85, 14.4], l0: [1.4, 0.65, 13.05], fov0: 34 },
-        { at: 14.4, p0: [1.6, 2, 18.2], p1: [1.6, 3.6, 22.2], l0: [1.4, 1, 12], l1: [0.6, 2.4, 7], fov0: 44, e: 'out' },
+        { at: 0, p0: [-0.45, 0.5, 4.3], p1: [-0.35, 0.48, 3.9], l0: [1.15, 0.45, BZ - 0.15], fov0: 40 },
+        { at: 2.8, p0: [0.25, 0.32, 4.6], l0: [0, 0.7, -7], l1: [0, 0.9, -8], fov0: 44 },
+        { at: 4.4, p0: [0.15, 0.5, 6.8], l0: [0, 0.55, -7.2], l1: [0, 0.6, -6], fov0: 22 },
+        { at: 6.2, p0: [-0.75, 0.42, 6.9], p1: [-0.8, 0.45, 6.3], l0: [0, 0.6, -3], fov0: 46 },
+        { at: 8.4, p0: [-1.25, 0.42, 1.9], p1: [-1.22, 0.44, 2.3], l0: [0.4, 0.5, -3], l1: [0.5, 0.45, -1], fov0: 48 },
+        { at: 10.2, p0: [1.32, 0.5, 4.9], p1: [1.3, 0.48, 4.5], l0: [1.1, 0.45, BZ - 0.1], fov0: 40 },
+        { at: 12.8, p0: [1.05, 1.35, 6.4], p1: [1.0, 1.5, 6.9], l0: [0.7, 0.3, 2.4], fov0: 42 },
+        { at: 14.4, p0: [0.6, 2, 7.4], p1: [0.2, 5.4, 10.2], l0: [0.4, 0.3, 1.5], l1: [0, 0, -4], fov0: 46, e: 'out' },
       ],
       ev: [
-        [0.5, () => K.snd.fx.tick()], [1.6, () => K.say(man, 'old', 2, { vowel: 'u' })], [2.8, () => { K.snd.fx.rumble(3, 1); K.shake(0.3); }], [3.6, () => { K.snd.game('groan'); for (const p of folk) { K.walk(p, 0); p.rotation.y = Math.PI; } }],
-        [5.0, () => { K.snd.fx.rumble(4, 1.2); K.snd.game('groan'); K.shake(0.5); }], [6.2, () => K.say(folk[0], 'woman', 3, { shout: true, pitch: 1.5 })], [6.6, () => { for (const p of folk) { K.walk(p, 2); p.rotation.y = 0; } K.snd.game('scream'); }],
-        [8.0, () => K.snd.game('groan')], [9.4, () => { K.snd.game('crunch', true); K.shake(0.6); }], [11.1, () => { K.snd.fx.tick(); K.say(man, 'old', 2, { slow: 1.5 }); }], [12.2, () => { pal.visible = true; K.snd.fx.boing(0.6); K.squash(pal, 0.25); }], [12.8, () => K.say(pal, 'zombie', 2, { ask: true })],
+        [0.5, () => K.snd.fx.tick()], [1.6, () => K.say(man, 'old', 2, { vowel: 'u' })], [2.8, () => { K.snd.fx.rumble(3, 1); K.shake(0.3); for (let i = 0; i < 6; i++) fx.puff('dust', V(rnd(-1.4, 1.4), 0.4, -7.4), 2.2); }],
+        [3.6, () => { K.snd.game('groan'); for (const p of folk) { K.walk(p, 0); p.rotation.y = Math.PI; } }],
+        [4.2, () => { K.snd.fx.rumble(4, 1.2); K.snd.game('groan'); K.shake(0.5); }], [6.2, () => K.say(folk[2], 'woman', 3, { shout: true, pitch: 1.5 })], [6.5, () => { for (const p of folk) { K.walk(p, 2); p.rotation.y = 0; } K.snd.game('scream'); }],
+        [8.0, () => K.snd.game('groan')], [9.4, () => { K.snd.game('groan'); K.shake(0.4); }], [11.1, () => { K.snd.fx.tick(); K.say(man, 'old', 2, { slow: 1.5 }); }],
+        [11.5, () => { pal.visible = true; K.walk(pal, 0.6); }], [12.25, () => { K.walk(pal, 0); K.sit(pal); pal.position.set(1.25, SW + 0.33 - 0.27, BZ + 0.3); pal.rotation.y = -Math.PI / 2 - 0.35; K.rebase(pal); K.squash(pal, 0.25); K.snd.fx.boing(0.6); }], [12.9, () => K.say(pal, 'zombie', 2, { ask: true })],
       ],
       update(t, dt) {
-        front = t < 4.5 ? -40 : -40 + (t - 4.5) * 7.2; const crest = Math.min(4.5, 1 + (t - 4.5) * 0.7);
-        for (const o of wave) { const u = o.userData, behind = u.depth * 7, z = Math.min(front - behind, 19.5), hump = crest * Math.sin(Math.min(1, behind / 7) * Math.PI * 0.5 + 0.35) * (1 - behind / 9), hgt = Math.max(0, hump * u.pile); /* a solid hump of bodies, highest just behind the front, like a breaking wave */
-          let x = u.across * 9; if (z > 11.8 && z < 14.4 && Math.abs(x - 1.4) < 1.2) x = 1.4 + Math.sign(x - 1.4 || 1) * 1.2; /* round the bench */
-          o.position.set(x, hgt, z); u.phase += dt * 6; o.visible = false; }
-        C.sync([[wave, 1]], 0, 0, 0);
-        for (const x of city.blds) if (!x.done && x.pos.z < front - 1 && x.pos.z > front - 6) { K.hide(x); if (Math.random() < 0.4) fx.puff('dust', V(x.pos.x, 0.5, x.pos.z), 2); }
-        for (const p of folk) if (p.userData.cSp > 1) p.position.z += dt * 2.4;
-        man.rotation.y = t > 2.8 && t < 4.4 ? -0.5 : 0; if (t > 11.1 && t < 11.5) man.rotation.y = 0.2;
-        if (pal.visible) { pal.rotation.y = -0.3; pal.position.y = 0.1; }
+        front = t < 4.0 ? -8.6 : -8.6 + (t - 4.0) * 1.65;
+        for (const o of wave) { const u = o.userData, s = u.slot; let z = front - s.d, x = s.x;
+          if (z < -7.55 || z > 8.4) { o.scale.setScalar(0); continue; } /* (still behind the town's far edge, or gone past the end of the street) */
+          if (z > BZ - 1.1 && z < 5.4 && x > 0.62) x = 0.62 - (x - 0.62) * 0.4; /* round the bench and the camera, not over them */
+          const kerb = Math.abs(x) > 0.9 ? SW : 0, pile = s.lay ? Math.min(1, (s.d - 0.3) / 0.6, (4.6 - s.d) / 1.2) : 1; /* the pile thins out at its ends: the ones on top step down */
+          o.scale.setScalar(0.3); o.position.set(x, kerb + s.lay * 0.36 * Math.max(0, pile) + (s.lay ? Math.abs(Math.sin(t * 5 + u.bob)) * 0.03 : 0), z);
+          o.rotation.set(u.lean * (s.lay ? Math.max(0.35, pile) : 1), u.yaw, s.lay ? Math.sin(t * 3 + u.bob) * 0.2 : 0); u.phase += dt * (s.lay ? 4 : 7); u.sp = s.lay ? 0.4 : 1.1; }
+        H.sync();
+        for (const p of folk) if (p.userData.cSp > 1) p.position.z += dt * 2.2;
+        man.rotation.y = -Math.PI / 2 + (t > 2.8 && t < 4.4 ? -0.6 : 0) + (t > 11.1 && t < 11.5 ? 0.2 : 0);
+        if (t > 11.5 && t < 12.25) { pal.position.x = 0.2 + span(t, 11.5, 12.25) * 1.0; pal.position.z = BZ + 0.3; pal.rotation.y = Math.PI / 2 - 0.4; }
+        if (t > 12.25) { pal.rotation.y = -Math.PI / 2 - 0.35 + Math.sin(t * 1.5) * 0.05; }
       } };
   },
 };

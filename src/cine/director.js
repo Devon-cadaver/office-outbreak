@@ -15,7 +15,15 @@ import { CINE_BY, cineBegin, cineWatched, cineReduced } from './prefs.js';
 import { setMenuQuiet, setMusicDuck } from '../audio.js';
 import { reducedMotion } from '../camfx/settings.js';
 import { isLite } from '../lite.js';
+import { createPost } from '../camfx/post.js';
 
+/* each film's music: its own game's song from the radio, [file in public/music, where in the song it starts (s), when in the film it
+   comes in (s)]. The start points are where the song builds (measured from the recordings). A film can set its own (show.song) */
+const SONG = { kansas: ['tornado-alley', 148.5], chasers: ['twister-vs-army', 97], lastflight: ['napalm-requiem', 217.5], chow: ['napalm-requiem', 119.5], airport: ['napalm-requiem', 72.5],
+  outer: ['the-whole-damn-world', 101.5], buffet: ['the-whole-damn-world', 202.5], science: ['the-whole-damn-world', 76.5],
+  monday: ['what-fun-it-is-to-die', 37.5], lawn: ['everybodys-dead', 316.5], wall: ['what-a-beautiful-disaster', 217.5],
+  pieces: ['beam-beam-baby', 136.5], leader: ['little-green-man-at-the-rodeo', 123.5], cow: ['beam-beam-baby', 77.5], beneath: ['little-green-man-at-the-rodeo', 104.5], parking: ['beam-beam-baby', 3.5], steps: ['little-green-man-at-the-rodeo', 0],
+  king: ['stomp-the-block', 132.5], fight: ['feeding-ground', 170.5] };
 const LOAD = { ta: () => import('./sc_tornado.js'), ar: () => import('./sc_air.js'), bl: () => import('./sc_blob.js'), hh: () => import('./sc_havoc.js'), bu: () => import('./sc_beam.js'), kj: () => import('./sc_kaiju.js') };
 const CSS = `#cine{position:fixed;inset:0;z-index:60;background:#05020b;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;cursor:pointer}
 #cine canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
@@ -27,6 +35,7 @@ const CSS = `#cine{position:fixed;inset:0;z-index:60;background:#05020b;overflow
 #cine .skip{position:absolute;right:calc(12px + env(safe-area-inset-right,0px));bottom:calc(min(9vh,11vw) + 10px);z-index:5;font:800 11px system-ui,sans-serif;letter-spacing:2px;color:#ffffffaa;text-shadow:0 1px 4px #000;opacity:0;transition:opacity .8s}#cine .skip.on{opacity:1}
 #cine .logo{position:absolute;left:50%;top:calc(7vh + env(safe-area-inset-top,0px));width:var(--logoW,min(92vw,78vh,580px));height:auto;z-index:6;opacity:0;transform:translateX(-50%);filter:drop-shadow(0 10px 16px #000b);pointer-events:none}
 #cine.out{transition:opacity .45s;opacity:0}
+#cine .sub{position:absolute;left:6%;right:6%;bottom:calc(min(9vh,11vw) + 30px);z-index:5;text-align:center;font:900 clamp(15px,3.2vw,26px)/1.25 system-ui,'Segoe UI',sans-serif;letter-spacing:1px;color:#fff;text-shadow:0 2px 0 #000,0 0 6px #000,0 0 12px #000;opacity:0;transition:opacity .2s;pointer-events:none}#cine .sub.on{opacity:1}
 #cine .logo.slam{animation:cl-slam 1.1s both}@keyframes cl-slam{0%{opacity:0;transform:translateX(-50%) scale(.05)}22%{opacity:1;transform:translateX(-50%) scale(.82) rotate(-4deg)}34%{transform:translateX(-50%) scale(.76) rotate(-5deg)}62%{transform:translateX(-50%) scale(1.16) rotate(2deg)}80%{transform:translateX(-50%) scale(.95)}100%{opacity:1;transform:translateX(-50%) scale(1)}}
 #cine .logo.spin{animation:cl-spin 1.4s both}@keyframes cl-spin{0%{opacity:0;transform:translateX(-50%) scale(0) rotate(-900deg)}55%{opacity:1;transform:translateX(-50%) scale(1.2) rotate(15deg)}75%{transform:translateX(-50%) scale(.94) rotate(-4deg)}100%{opacity:1;transform:translateX(-50%) scale(1) rotate(0)}}
 #cine .logo.drop{animation:cl-drop 1.3s both}@keyframes cl-drop{0%{opacity:1;transform:translateX(-50%) translateY(-90vh) scaleY(1.25)}48%{transform:translateX(-50%) translateY(0) scale(1.08,.8)}62%{transform:translateX(-50%) translateY(-6vh) scale(.95,1.06)}78%{transform:translateX(-50%) translateY(0) scale(1.04,.94)}100%{opacity:1;transform:translateX(-50%) scale(1)}}
@@ -47,32 +56,34 @@ export function playCinematic(id, o = {}) {
   if (!cssOn) { cssOn = true; const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st); }
   const rm = cineReduced(reducedMotion()), lite = isLite();
   const root = document.createElement('div'); root.id = 'cine'; if (rm) root.classList.add('rm');
-  root.innerHTML = '<canvas></canvas>' + (lite ? '' : '<div class="ts t"></div><div class="ts b"></div>') + '<div class="vg"></div><div class="lb t"></div><div class="lb b"></div><div class="fl"></div><div class="ttl"><small>#' + String(meta.n).padStart(2, '0') + ' · ' + (meta.vehicle || '').toUpperCase() + '</small>' + meta.name.toUpperCase() + '</div><div class="skip">TAP TO SKIP ▸</div><img class="logo" src="./logo.png" alt="My Little Disaster">';
+  root.innerHTML = '<canvas></canvas>' + (lite ? '' : '<div class="ts t"></div><div class="ts b"></div>') + '<div class="vg"></div><div class="lb t"></div><div class="lb b"></div><div class="fl"></div><div class="ttl"><small>#' + String(meta.n).padStart(2, '0') + ' · ' + (meta.vehicle || '').toUpperCase() + '</small>' + meta.name.toUpperCase() + '</div><div class="sub"></div><div class="skip">TAP TO SKIP ▸</div><img class="logo" src="./logo.png" alt="My Little Disaster">';
   document.body.appendChild(root); if (o.hold) root.style.zIndex = '2'; /* waiting for the tap: under the menu's TAP TO PLAY */
-  const canvas = root.querySelector('canvas'), flEl = root.querySelector('.fl'), logoEl = root.querySelector('.logo'), ttl = root.querySelector('.ttl'), skipEl = root.querySelector('.skip');
-  let renderer = null, done = false, phase = 'load', t = 0, last = 0, raf = 0, paused = false, started = !o.hold, startedAt = 0, kit = null, show = null, snd = null, evI = 0, flashV = 0, logoOn = false, signed = false, armAt = 1e12, padHeld = true, swallowUntil = 0;
+  const canvas = root.querySelector('canvas'), flEl = root.querySelector('.fl'), logoEl = root.querySelector('.logo'), ttl = root.querySelector('.ttl'), skipEl = root.querySelector('.skip'), subEl = root.querySelector('.sub'); let post = null, subOn = null;
+  let songAt = -1, songSrc = null, songFaded = false, renderer = null, done = false, phase = 'load', t = 0, last = 0, raf = 0, paused = false, started = !o.hold, startedAt = 0, kit = null, show = null, snd = null, evI = 0, flashV = 0, logoOn = false, signed = false, armAt = 1e12, padHeld = true, swallowUntil = 0;
   const stats = { frames: 0, ms: 0, worst: 0, slow: 0, buildMs: 0 }; /* frame times while it plays (the tests read them) */
   const cam = new THREE.PerspectiveCamera(40, 1, 0.1, 600), scene = new THREE.Scene(), P = V(), L = V(), P1 = V(), L1 = V();
   const flash = (v) => { flashV = Math.max(flashV, rm ? Math.min(v, 0.25) : v); };
-  const ctl = { id, get phase() { return phase; }, get t() { return t; }, get scene() { return scene; }, get renderer() { return renderer; }, get kit() { return kit; }, start, skip: () => finish('skip'), finish, pause: (on) => { paused = !!on; last = performance.now(); }, get sound() { return snd; }, stats };
+  const ctl = { id, get phase() { return phase; }, get t() { return t; }, get scene() { return scene; }, get renderer() { return renderer; }, get kit() { return kit; }, start, skip: () => finish('skip'), finish, pause: (on) => { paused = !!on; last = performance.now(); if (snd) snd.songHold(paused); }, get sound() { return snd; }, stats };
   current = ctl;
 
   /* ---------- input: tap, click, Space, Enter, Esc, a controller button. The tap that started it (or opened the gallery) doesn't count ---------- */
   const isSkipKey = (e) => e.key === ' ' || e.key === 'Enter' || e.key === 'Escape' || e.key === 'Spacebar';
   const onDown = (e) => { if (done) return; if (e.type === 'keydown' && !isSkipKey(e)) return; if (!started) return; /* (still waiting: the menu's own TAP TO PLAY has it) */ e.preventDefault(); e.stopPropagation(); if (performance.now() < armAt) return; finish('skip'); };
   const swallow = (e) => { if (performance.now() < swallowUntil || (!done && started)) { e.preventDefault(); e.stopPropagation(); } }; /* a skip must not also press the menu button under the finger */
-  const onVis = () => { paused = document.hidden; last = performance.now(); };
+  const onVis = () => { paused = document.hidden; last = performance.now(); if (snd) snd.songHold(paused); };
   const onLost = (e) => { e.preventDefault(); console.warn('cinematic: the graphics context was lost, going to the menu'); finish('error'); };
   addEventListener('pointerdown', onDown, true); addEventListener('keydown', onDown, true); for (const ev of ['click', 'pointerup', 'touchend', 'mousedown', 'touchstart']) addEventListener(ev, swallow, true); document.addEventListener('visibilitychange', onVis); canvas.addEventListener('webglcontextlost', onLost);
 
   function build(mod) { const b0 = performance.now();
     renderer = new THREE.WebGLRenderer({ canvas, antialias: !lite, powerPreference: 'high-performance' }); renderer.setPixelRatio(Math.min(devicePixelRatio || 1, lite ? 1 : 1.5)); renderer.debug.checkShaderErrors = false;
-    snd = cineSound(); kit = makeKit(scene, cam, { reduced: rm, snd, flash }); const fn = mod.default && mod.default[id]; if (!fn) throw new Error('cinematic ' + id + ' is missing from its file');
-    show = fn(kit); show.ev = (show.ev || []).slice().sort((a, b) => a[0] - b[0]); show.dur = show.dur || meta.dur; resize(true); place(0); renderer.compile(scene, cam); kit.tick(0, 0); if (show.update) show.update(0, 0); place(0); renderer.render(scene, cam);
+    snd = cineSound(); kit = makeKit(scene, cam, { reduced: rm, snd, flash, renderer }); const fn = mod.default && mod.default[id]; if (!fn) throw new Error('cinematic ' + id + ' is missing from its file');
+    show = fn(kit); show.ev = (show.ev || []).slice().sort((a, b) => a[0] - b[0]); show.dur = show.dur || meta.dur; resize(true); place(0); renderer.compile(scene, cam); kit.tick(0, 0); if (show.update) show.update(0, 0); place(0);
+    if (show.post === 'horror') try { post = createPost(renderer); } catch (e) { console.warn('cinematic: no camera effects, drawing plain', e); post = null; } /* the film's own look: Camera & Effects' HORROR */
+    draw(0);
     stats.buildMs = performance.now() - b0; phase = 'ready'; if (o.onReady) try { o.onReady(ctl); } catch (e) { console.error(e); } if (started) begin(); }
   function begin() { phase = 'play'; root.style.zIndex = ''; startedAt = performance.now(); last = startedAt; armAt = startedAt + 450; root.classList.add('on'); setMenuQuiet(false); setMusicDuck(0); /* the radio waits until the menu */
     if (!snd.on) { try { snd.stop(); } catch { /* none */ } snd = cineSound(); kit.snd = snd; } /* (the sound could only start at the tap) */
-    cineBegin(id, o.mode === 'startup'); if (o.mode === 'startup') try { sessionStorage.setItem('oo_cine_open_game', meta.game); } catch { /* none */ } /* (a first-time introduction for this game isn't needed now) */ if (show.music) snd.music(show.music[0], 0, show.music[1] || (show.logo ? show.logo.at : show.dur));
+    cineBegin(id, o.mode === 'startup'); if (o.mode === 'startup') try { sessionStorage.setItem('oo_cine_open_game', meta.game); } catch { /* none */ } /* (a first-time introduction for this game isn't needed now) */ const sg = show.song || SONG[id]; if (sg) { songSrc = sg; songAt = sg[2] || 0; } else if (show.music) snd.music(show.music[0], 0, show.music[1] || (show.logo ? show.logo.at : show.dur));
     setTimeout(() => !done && ttl.classList.add('on'), 400); setTimeout(() => !done && ttl.classList.remove('on'), 3600); setTimeout(() => !done && skipEl.classList.add('on'), 1200); }
   function start() { if (done || started) return; started = true; if (phase === 'ready') begin(); }
 
@@ -92,20 +103,31 @@ export function playCinematic(id, o = {}) {
   function frame(now) {
     raf = requestAnimationFrame(frame); if (done) return;
     try {
-      if (phase === 'load' || phase === 'ready') { if (phase === 'ready' && resize()) { place(0); renderer.render(scene, cam); } return; } /* (waiting for the tap: drawn again only if the screen changes size) */
+      if (phase === 'load' || phase === 'ready') { if (phase === 'ready' && resize()) { place(0); draw(0); } return; } /* (waiting for the tap: drawn again only if the screen changes size) */
       if (paused) { last = now; return; }
       const raw = now - last; stats.frames++; stats.ms += raw; if (raw > stats.worst && stats.frames > 3) stats.worst = raw; if (raw > 50) stats.slow++; let dt = Math.min(0.05, Math.max(0, raw / 1000)); last = now; if (o.fixedDt) dt = o.fixedDt; t += dt; kit.t = t;
       pollPad();
       while (evI < show.ev.length && show.ev[evI][0] <= t) { const e = show.ev[evI++]; try { e[1](t); } catch (err) { console.error('cinematic ' + id + ' event at ' + e[0] + 's failed', err); } }
+      if (songAt >= 0 && t >= songAt) { songAt = -1; snd.song('music/' + songSrc[0] + '.mp3', songSrc[1] + (t - (songSrc[2] || 0))); }
+      if (songSrc && !songFaded && t >= show.dur - 1.3) { songFaded = true; snd.songFade(1.25); } /* the song runs under the logo, then away */
       kit.shakeV = Math.max(0, kit.shakeV - dt * 2.2); kit.tick(dt, t); if (show.update) show.update(t, dt); snd.tick(t);
-      if (show.logo && !logoOn && t >= show.logo.at) { logoOn = true; phase = 'logo'; logoEl.classList.add(show.logo.style || 'slam'); snd.stopMusic(0.5); }
-      if (logoOn && !signed && t >= show.logo.at + (show.logo.sing ?? 0.45)) { signed = true; snd.signature(); }
+      if (show.logo && !logoOn && t >= show.logo.at) { logoOn = true; phase = 'logo'; logoEl.classList.add(show.logo.style || 'slam'); if (!songSrc) snd.stopMusic(0.5); }
+      if (logoOn && !signed && t >= show.logo.at + (show.logo.sing ?? 0.45)) { signed = true; snd.signature(!songSrc); }
       flashV = Math.max(0, flashV - dt * 2.4); flEl.style.opacity = Math.min(0.85, flashV * 2.4);
-      resize(); place(t); renderer.render(scene, cam);
+      resize(); place(t); draw(dt);
+      { let s = null; for (const x of show.subs || []) if (t >= x[0] && t < x[0] + x[1]) s = x[2]; if (s !== subOn) { subOn = s; if (s) subEl.textContent = s; subEl.classList.toggle('on', !!s); } } /* subtitles */
       if (t >= show.dur) { cineWatched(id); finish('end'); }
       else if (now - startedAt > (show.dur * 4 + 20) * 1000) { console.warn('cinematic ' + id + ': ran far too long, going on'); finish('end'); } /* the watchdog */
     } catch (err) { console.error('cinematic ' + id + ' failed', err); finish('error'); }
   }
+  /* the picture: plain, or through the film's look (the HORROR preset of Camera & Effects: drained colour, grain, scratches and flicker,
+     a heavy vignette, a little bloom and contact shading) */
+  let fSeed = 0, fFlick = 0, fT = 0; const HORROR_ON = { grade: true, film: true, vig: true, bloom: true, ao: !lite, aoN: 4, aoS: 2, low: lite };
+  function draw(dt) { if (!post) { renderer.render(scene, cam); return; } const U = post.U, g = post.GRADES.horror, k = 0.8; fT += dt;
+    U.uSat.value = 1 + (g[0] - 1) * k; U.uCon.value = 1 + (g[1] - 1) * k; U.uTint.value.set(1 + (g[2][0] - 1) * k, 1 + (g[2][1] - 1) * k, 1 + (g[2][2] - 1) * k); U.uLift.value = g[3] * k;
+    if (Math.random() < dt * 9) fSeed = Math.random(); fFlick += ((Math.random() - 0.5) * 0.1 - fFlick) * Math.min(1, dt * 12); U.uSeed.value = fSeed; U.uFlick.value = rm ? 0 : fFlick; U.uFilm.value = 0.6; U.uVig.value = 0.75 * 0.85 + 0.6 * 0.25;
+    U.bloomK.value = 0.35 * 1.4; U.bloomT.value = 0.8; U.uTime.value = fT; U.aoK.value = 0.75 * 0.85; U.aoR.value = Math.max(2, Math.min(14, 0.32 / 20 * U.res.value.y)); U.aoRange.value = 0.24; U.miniK.value = 0;
+    post.render(HORROR_ON, () => renderer.render(scene, cam), cam); }
   function pollPad() { let any = false; try { for (const p of (navigator.getGamepads ? navigator.getGamepads() : [])) if (p) for (const b of p.buttons) if (b.pressed) any = true; } catch { /* none */ } if (any && !padHeld && performance.now() > armAt) finish('skip'); padHeld = any; }
 
   /* ---------- the one way out ---------- */
@@ -115,7 +137,7 @@ export function playCinematic(id, o = {}) {
     try { if (snd) { snd.fade(0.15); setTimeout(() => snd.stop(), 200); } } catch (e) { console.warn(e); }
     try { if (o.onHandoff) o.onHandoff({ id, how }); } catch (e) { console.error(e); }
     const takeDown = () => { try { scene.traverse((m) => { if (m.geometry) m.geometry.dispose(); const ms = m.material ? [].concat(m.material) : []; for (const x of ms) { for (const k of Object.keys(x)) if (x[k] && x[k].isTexture) x[k].dispose(); x.dispose(); } }); if (scene.background && scene.background.isTexture) scene.background.dispose(); scene.clear(); } catch (e) { console.warn('cinematic cleanup', e); }
-      try { if (renderer) { renderer.dispose(); renderer.forceContextLoss(); } } catch { /* already gone */ } root.remove(); kit = null; show = null; };
+      try { if (post) post.dispose(); } catch { /* gone */ } try { if (renderer) { renderer.dispose(); renderer.forceContextLoss(); } } catch { /* already gone */ } root.remove(); kit = null; show = null; };
     if (how === 'end' && o.mode === 'gallery') { root.classList.add('out'); setTimeout(takeDown, 460); } else takeDown();
     setMenuQuiet(o.quietAfter !== false); if (o.duckAfter !== null) setMusicDuck(o.duckAfter ?? 0.5);
     try { if (o.onDone) o.onDone({ id, how }); } catch (e) { console.error(e); } }

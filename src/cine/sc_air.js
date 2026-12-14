@@ -1,13 +1,13 @@
 /* Zombie Air Raid cinematics: 03 The Last Flight, 04 Apocalypse Chow, 05 The Wrong Airport. The game's own bomber (props spinning)
    and gunship, its zombies, fire and explosions; see director.js for how a cinematic is played. */
-import { V, rnd, span, ease, clamp, pick } from './kit.js';
+import { V, rnd, span, ease, clamp, pick, ZLOOKS } from './kit.js';
 
 const DAWN = [[0, '#1a1030'], [0.3, '#4a2a5a'], [0.45, '#d07a5a'], [0.52, '#ffc070'], [1, '#2a2a2a']];
 const NIGHT = [[0, '#05040c'], [0.3, '#120c26'], [0.48, '#2a2050'], [1, '#101418']];
 const DAY = [[0, '#4a8ad8'], [0.45, '#9ac8f0'], [0.55, '#e8f0f0'], [1, '#6a7a5a']];
 
 /* a shambling crowd of the game's zombies on a street; returns them */
-function horde(K, n, x0, x1, z0, z1) { const out = []; for (let i = 0; i < n; i++) { const z = K.zombie({ at: V(rnd(x0, x1), 0, rnd(z0, z1)), sp: rnd(0.3, 0.6) }); z.rotation.y = rnd(-3, 3); z.userData.dir = z.rotation.y; out.push(z); } return out; }
+function horde(K, n, x0, x1, z0, z1) { const out = []; for (let i = 0; i < n; i++) { const z = K.zombie({ at: V(rnd(x0, x1), 0, rnd(z0, z1)), sp: rnd(0.3, 0.6), kind: i % 5 < 2 ? ZLOOKS[i % ZLOOKS.length] : 'classic' }); /* (a mix of Horde Havoc!'s zombie kinds, not one look) */ z.rotation.y = rnd(-3, 3); z.userData.dir = z.rotation.y; out.push(z); } return out; }
 /* a zombie thrown up by a blast: up, spinning, and down again */
 function fling(z, t, from) { z.userData.fly = { t0: t, vx: (z.position.x - from.x) * rnd(1, 2) + rnd(-1, 1), vz: (z.position.z - from.z) * rnd(1, 2) + rnd(-1, 1), vy: rnd(4, 6.5), spin: rnd(6, 12) }; }
 function flyTick(z, t, dt) { const f = z.userData.fly; if (!f) return; if (z.position.y <= 0 && t - f.t0 > 0.1) { z.position.y = 0; z.userData.fly = null; z.rotation.x = Math.PI / 2; z.userData.cSp = 0; return; } f.vy -= 14 * dt; z.position.x += f.vx * dt; z.position.z += f.vz * dt; z.position.y = Math.max(0, z.position.y + f.vy * dt); z.rotation.x += f.spin * dt; z.rotation.z += f.spin * 0.6 * dt; }
@@ -69,14 +69,14 @@ export default {
     for (let i = 0; i < 6; i++) K.box(0.5, 0.12, 0.3, i % 2 ? 0xd84a4a : 0xffffff, -1.3 + i * 0.52, 1.36, 0.85, D).rotation.x = 0.4;
     K.box(1.6, 0.6, 0.32, 0xb0b0b8, 0, 0.3, 0.95, D); K.box(1.7, 0.05, 0.4, 0xe8e8f0, 0, 0.62, 0.95, D); const sign = K.sign(['CHOW', 'OPEN ALL NIGHT'], 2.2, 0.9, { bg: '#1a1a2a', fg: '#ff5ab0', border: '#7df0ff', size: 0.34 }); sign.position.set(-2.4, 2.1, 0.2); const pole = K.group(-2.4, 0, 13.2); K.box(0.1, 2.2, 0.1, 0x555560, 0, 1.0, 0, pole); pole.add(sign); sign.position.set(0, 2.4, 0);
     const cook = K.person('worker', { at: V(0.2, 0, 13.4) }); K.cyl(0.5, 0.4, 0.5, 0xffffff, 0, 2.55, 0, cook); /* his chef's hat */
-    const Q = []; for (let i = 0; i < 6; i++) { const z = K.zombie({ at: V(0.25 + i * 0.05, 0, 14.4 + i * 0.75), sp: 0 }); z.rotation.y = Math.PI; Q.push(z); }
+    const Q = []; for (let i = 0; i < 6; i++) { const z = K.zombie({ at: V(0.25 + i * 0.05, 0, 14.4 + i * 0.75), sp: 0, kind: i % 2 ? ZLOOKS[(i * 3) % ZLOOKS.length] : 'classic' }); z.rotation.y = Math.PI; Q.push(z); }
     const heli = K.heli({ s: 1.2 }); heli.position.set(0, -3, 9.5); const lamp = K.cone(1.6, 6, 1.6, K.mat(0xfff8c0, { basic: true, op: 0.16 }), 0, 0, 0); lamp.visible = false;
     const tracers = []; const bag = K.box(0.25, 0.3, 0.18, 0xc89a5a, 0, 0, 0); bag.visible = false;
     return { dur: 18, music: ['surf', 15.4], logo: { at: 15.6, style: 'slam' },
       shots: [
         { at: 0, p0: [-4, 1.4, 20], p1: [-3, 1.2, 18], l0: [0, 1.2, 13], fov0: 42 },
         { at: 3.0, p0: [0.9, 0.85, 15.4], p1: [0.8, 0.8, 15], l0: [0.2, 0.75, 13.4], fov0: 32 },
-        { at: 5.6, p0: [0.4, 0.3, 17.5], l0: [0, 1.5, 12], l1: [0, 3.2, 9.5], fov0: 50, e: 'out' },
+        { at: 5.6, p0: [1.35, 0.3, 17.6], l0: [0, 1.5, 12], l1: [0, 3.2, 9.5], fov0: 50, e: 'out' },
         { at: 8.6, pos: () => heli.position.clone().add(V(-2.4, 0.4, 3)), look: () => heli.position.clone(), fov0: 40, hand: 0.05 },
         { at: 9.8, p0: [5, 2.4, 19], p1: [3, 2.2, 19.5], l0: [0, 0.8, 14], fov0: 46 },
         { at: 12.8, p0: [1.6, 1.0, 15.6], p1: [1.5, 1.5, 15.4], l0: [0.2, 1.2, 13.6], l1: [0.1, 2.4, 13.2], fov0: 40 },
@@ -106,15 +106,15 @@ export default {
     K.ground(0x6a8a4a, 300, 300, -0.02); const rw = K.box(60, 0.02, 3.2, 0x44464c, 0, 0, 0); void rw; for (let i = -14; i < 15; i++) K.box(1.2, 0.025, 0.12, 0xf0f0f0, i * 2.2, 0.01, 0);
     const tower = K.group(-6, 0, -5); K.cyl(0.8, 4, 0.8, 0xd8d8d0, 0, 2, 0, tower); K.cyl(1.6, 0.9, 1.6, K.mat(0x6ab0d8, { glow: 0x10304a, op: 0.3 }), 0, 4.4, 0, tower); K.cyl(1.5, 0.05, 1.5, 0x555560, 0, 3.96, 0, tower); /* the glass cab, the controller inside */ K.cyl(1.8, 0.15, 1.8, 0x555560, 0, 4.9, 0, tower);
     const ctrl = K.person('suit', { at: V(-5.6, 4.05, -4.4) }); ctrl.rotation.y = 0.6; const hang = K.group(6, 0, -4); K.box(5, 2.4, 3, 0xa0a8b0, 0, 1.2, 0, hang); K.box(5.2, 0.3, 3.2, 0x6a7078, 0, 2.5, 0, hang);
-    const crew = []; for (let i = 0; i < 9; i++) { const z = K.zombie({ at: V(3 + (i % 3) * 0.9, 0, 2.6 + ((i / 3) | 0) * 0.8), outfit: 'hivis', sp: 0 }); z.rotation.y = Math.PI; crew.push(z); }
+    const crew = []; for (let i = 0; i < 9; i++) { const z = K.zombie({ at: V(3 + (i % 3) * 0.9, 0, 2.6 + ((i / 3) | 0) * 0.8), outfit: 'hivis', sp: 0, kind: i % 3 === 1 ? ZLOOKS[(i * 2) % ZLOOKS.length] : 'classic' }); z.rotation.y = Math.PI; crew.push(z); }
     for (const z of crew.slice(0, 2)) for (const s of [-1, 1]) { const w = K.cyl(0.08, 0.7, 0.08, K.mat(0xff7a1a, { glow: 0x7a2a00 }), s * 0.55, 1.4, 0.2, z); w.rotation.z = s * 0.8; }
     const plane = K.plane({ s: 1.0 }); let px = -30, py = 6, vx = 0;
     return { dur: 15, music: ['tension', 12.6], logo: { at: 12.8, style: 'slam' },
       shots: [
         { at: 0, p0: [-4.2, 4.6, -2.2], p1: [-4.4, 4.5, -2.6], l0: [-5.6, 4.6, -4.4], fov0: 34 },
         { at: 2.2, pos: () => V(plane.position.x + 3.2, 1.0, 4.5), look: () => plane.position.clone(), fov0: 42, hand: 0.04 },
-        { at: 5.2, p0: [6, 0.5, 4.6], l0: [3.5, 0.7, 2.6], l1: [1, 0.7, 0.4], fov0: 38 },
-        { at: 6.8, p0: [3.8, 0.55, 3.6], p1: [3.6, 0.5, 3.2], l0: [3.6, 0.6, 2.4], fov0: 30 },
+        { at: 5.2, p0: [6.6, 0.55, 1.4], l0: [3.5, 0.7, 2.6], l1: [1, 0.7, 0.4], fov0: 38 },
+        { at: 6.8, p0: [2.75, 0.55, 1.3], p1: [2.8, 0.55, 1.55], l0: [3.0, 0.6, 2.6], fov0: 34 },
         { at: 8.2, p0: [-1, 1.8, 8], p1: [2, 1.6, 8], l0: [1.5, 0.6, 1], fov0: 46 },
         { at: 10.6, pos: () => plane.position.clone().add(V(-2.6, 0.8, 2.4)), look: () => plane.position.clone().add(V(-0.8, 0, 0)), fov0: 40 },
         { at: 12.8, p0: [-2, 1.4, 9], p1: [-2, 2.6, 13], l0: [6, 3, 0], l1: [10, 5, -2], fov0: 46, e: 'out' },

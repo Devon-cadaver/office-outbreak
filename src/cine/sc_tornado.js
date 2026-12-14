@@ -80,7 +80,7 @@ export default {
       shots: [
         { at: 0, pos: () => V(truck.position.x - 2.2, 0.35, 14.9), look: () => V(truck.position.x + 0.6, 0.45, 13.2), fov0: 40, hand: 0.05 },
         { at: 2.4, p0: [-3, 1.4, 19], p1: [-2.4, 1.1, 18], l0: [0, 0.5, 13.5], fov0: 42 },
-        { at: 4.6, p0: [1.45, 0.62, 16.6], p1: [1.4, 0.64, 16.3], l0: [0.5, 0.9, 12], l1: [0.4, 1.6, 9], fov0: 40 },
+        { at: 4.6, p0: [1.95, 0.78, 17.3], p1: [1.85, 0.8, 17.0], l0: [0.5, 0.9, 12], l1: [0.4, 1.6, 9], fov0: 40 },
         { at: 7.6, p0: [2.6, 0.5, 15.6], l0: [0.6, 0.55, 14.6], fov0: 34 },
         { at: 9.0, pos: (t) => V(truck.position.x - 4, 1.6, 19.5), look: () => V(truck.position.x, 1.5, 12.5), fov0: 46 },
         { at: 10.6, pos: () => V(truck.position.x + 3, Math.max(1, truck.position.y - 1), truck.position.z + 4), look: () => truck.position.clone(), fov0: 44, hand: 0.06 },

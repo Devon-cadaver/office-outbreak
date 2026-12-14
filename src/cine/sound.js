@@ -1,4 +1,5 @@
-/* The cinematics' sound: gibberish voices made from oscillators and formant filters (no recordings, no words), small music cues
+/* The cinematics' sound: the film's own game song from the radio (song: Dec 14, Sean: "they need the music for the game they represent"),
+   gibberish voices made from oscillators and formant filters (no recordings, no words), small music cues (only if a film has no song)
    played by a look-ahead sequencer that runs on the cinematic's own clock (so a pause or a slow frame never puts it out of step), the
    logo's signature, and the games' own sound effects. Everything goes into the games' mixer (audio.js cineAudio), at the player's
    EFFECTS and MUSIC volumes; SOUND: OFF silences it. Before the first tap there is no sound at all: then every call here is silent
@@ -101,13 +102,26 @@ export function cineSound() {
   function stopMusic(fade = 0.4) { cue = null; if (!alive) return; const g = muB.gain, n = now(); g.cancelScheduledValues(n); g.setValueAtTime(g.value, n); g.linearRampToValueAtTime(0.0001, n + fade); const old = muB; muB = ctx.createGain(); muB.gain.value = 0.42 * A.musicK; muB.connect(bus); setTimeout(() => { try { old.disconnect(); } catch { /* gone */ } }, (fade + 0.1) * 1000); }
 
   /* ---------- the logo's signature: three sung tones, MY - LITTLE - DISASTER, a chord, then one silly noise ---------- */
-  function signature() { if (!alive) return; const t0 = now() + 0.02, sing = (f, at, d, vow) => { const v = VOW[vow], g = env(at, 0.02, d * 0.75, 0.12, 0.1, muB), f1 = filt('bandpass', v[0], 6, g), f2 = filt('bandpass', v[1], 8, g), x = osc('sawtooth', f, at, at + d + 0.15, f1); x.connect(f2); osc('sine', f * 2, at, at + d + 0.15, env(at, 0.02, d * 0.7, 0.12, 0.03, muB)); };
+  function signature(tones = true) { if (!alive) return; const t0 = now() + 0.02, sing = (f, at, d, vow) => { const v = VOW[vow], g = env(at, 0.02, d * 0.75, 0.12, 0.1, muB), f1 = filt('bandpass', v[0], 6, g), f2 = filt('bandpass', v[1], 8, g), x = osc('sawtooth', f, at, at + d + 0.15, f1); x.connect(f2); osc('sine', f * 2, at, at + d + 0.15, env(at, 0.02, d * 0.7, 0.12, 0.03, muB)); };
     const S = [[NOTE(67), 0, 0.28, 'a'], [NOTE(72), 0.36, 0.12, 'i'], [NOTE(72), 0.5, 0.14, 'e'], [NOTE(74), 0.78, 0.12, 'i'], [NOTE(76), 0.92, 0.2, 'aa'], [NOTE(72), 1.16, 0.5, 'e']];
-    for (const [f, s, d, v] of S) sing(f, t0 + s, d, v); for (const f of C(60, [0, 4, 7, 12])) I.pad(f, t0 + 1.16, 1.2, 1.4); I.timp(NOTE(36), t0 + 1.16, 0.8);
-    const silly = pick(['boing', 'slide', 'kazoo', 'bonk', 'squeak', 'honk', 'pop', 'moo']); setTimeout(() => { if (!alive) return; if (silly === 'honk' || silly === 'pop') game(silly); else fx[silly](0.9); }, 1850); return silly; }
+    if (tones) { for (const [f, s, d, v] of S) sing(f, t0 + s, d, v); for (const f of C(60, [0, 4, 7, 12])) I.pad(f, t0 + 1.16, 1.2, 1.4); I.timp(NOTE(36), t0 + 1.16, 0.8); }
+    const silly = pick(['boing', 'slide', 'kazoo', 'bonk', 'squeak', 'honk', 'pop', 'moo']); setTimeout(() => { if (!alive) return; if (silly === 'honk' || silly === 'pop') game(silly); else fx[silly](0.9); }, tones ? 1850 : 500); return silly; }
 
-  function fade(d = 0.35) { if (!alive) return; const n = now(); bus.gain.cancelScheduledValues(n); bus.gain.setValueAtTime(bus.gain.value, n); bus.gain.linearRampToValueAtTime(0.0001, n + d); }
+  /* ---------- the game's own song (public/music), from a point in it: its own element, into this mixer at the MUSIC volume ---------- */
+  let songEl = null, songG = null;
+  function song(src, off = 0) { if (!alive || !(A.musicK > 0) || songEl) return false;
+    try { const el = new Audio(); el.preload = 'auto'; el.src = src + '#t=' + off; const k = 0.6 * A.musicK;
+      try { const n = ctx.createMediaElementSource(el); songG = ctx.createGain(); songG.gain.setValueAtTime(0.0001, now()); songG.gain.linearRampToValueAtTime(k, now() + 0.6); n.connect(songG); songG.connect(bus); }
+      catch (e) { console.warn('cinematic song: played straight, not through the mixer', e); songG = null; el.volume = Math.min(1, k); }
+      el.addEventListener('loadedmetadata', () => { if (Math.abs(el.currentTime - off) > 0.5) try { el.currentTime = off; } catch (e) { console.warn('cinematic song: could not seek', e); } }, { once: true });
+      songEl = el; el.play().catch((e) => console.warn('cinematic song could not start', e)); return true; } catch (e) { console.warn('cinematic song', e); return false; } }
+  function songHold(on) { if (!songEl || !alive) return; if (on) songEl.pause(); else songEl.play().catch(() => { /* the browser wants a tap: it stays quiet */ }); }
+  function songFade(d = 1.2) { if (!songEl) return; if (songG) { const g = songG.gain, n = now(); g.cancelScheduledValues(n); g.setValueAtTime(g.value, n); g.linearRampToValueAtTime(0.0001, n + d); return; }
+    const el = songEl, v0 = el.volume, t0 = performance.now(), step = () => { const q = (performance.now() - t0) / (d * 1000); el.volume = Math.max(0, v0 * (1 - Math.min(1, q))); if (q < 1 && songEl === el) requestAnimationFrame(step); }; step(); }
+  function songOff() { if (!songEl) return; const el = songEl; songEl = null; try { el.pause(); el.removeAttribute('src'); el.load(); } catch { /* gone */ } try { if (songG) songG.disconnect(); } catch { /* gone */ } songG = null; }
+
+  function fade(d = 0.35) { if (!alive) return; const n = now(); bus.gain.cancelScheduledValues(n); bus.gain.setValueAtTime(bus.gain.value, n); bus.gain.linearRampToValueAtTime(0.0001, n + d); if (songEl && !songG) songFade(d); }
   /* everything off and out of the mixer (idempotent) */
-  function stop() { if (!alive) return; alive = false; cue = null; for (const n of nodes) { try { n.onended = null; n.stop(); } catch { /* not started */ } } nodes.clear(); try { bus.disconnect(); } catch { /* gone */ } }
-  return { get on() { return alive; }, say, fx, game, music, tick, stopMusic, signature, fade, stop, get live() { return nodes.size; } };
+  function stop() { songOff(); if (!alive) return; alive = false; cue = null; for (const n of nodes) { try { n.onended = null; n.stop(); } catch { /* not started */ } } nodes.clear(); try { bus.disconnect(); } catch { /* gone */ } }
+  return { get on() { return alive; }, say, fx, game, music, tick, stopMusic, signature, fade, stop, song, songHold, songFade, get songOn() { return !!songEl; }, get songT() { return songEl ? songEl.currentTime : -1; }, get live() { return nodes.size; } };
 }

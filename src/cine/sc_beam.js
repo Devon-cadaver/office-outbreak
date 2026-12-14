@@ -18,45 +18,103 @@ function liftTick(L, t) { for (const it of L) { const k = clamp((t - it.t0) / it
 function stomp(K, W, crush) { for (const p of W.planted) { const w = V(W.x + (p.x - W.x / W.s) * W.s, 0.05, W.z + (p.z - W.z / W.s) * W.s); K.fires().puff('dust', w, 1.2); if (crush) { K.fires().scorch && K.fires().scorch(w, 0.6); } } if (W.planted.length) { K.snd.game('stomp'); K.shake(crush ? 0.45 : 0.2); } }
 
 export default {
-  /* ---------- 12 WE COME IN PIECES: the town square, a red carpet, a podium, a welcome banner, the ambassador with flowers. The saucer
-     comes down out of the clouds. The little green pilot stands up in the dome and chirps a speech; the ambassador answers with his. He
-     offers the flowers. It offers a potted plant, which eats the flowers. Then the tractor beam comes on, and takes the podium ---------- */
+  /* ---------- 12 WE COME IN PIECES (rebuilt Dec 14 to Sean's brief): a welcome ceremony on the green outside town: the banner, the red
+     carpet, a podium and a microphone, the army in two neat rows with a tank on each side and its general, the townsfolk behind a rope.
+     The saucer comes down; in its tractor beam the alien ambassador (the games' own Alien, ray gun on its hip) floats down, walks the
+     carpet to the microphone: "WE COME IN PEACE." Cheers. In the front row someone lets a white dove go, and it flutters up toward
+     the podium. The alien looks up, takes it for an attack, and zaps it to feathers: "A WHITE BIRD?! THIS MEANS WAR!" It blasts the
+     general and the soldiers, the tanks fire back off the saucer's shield, it runs back up the beam, and the saucer turns its ray on
+     the tanks. Then more saucers come down over the town, and the war starts. Seen through Camera & Effects' HORROR look ---------- */
   pieces(K) {
-    K.sky(DAY); K.fog(0xc8d8e8, 26, 110); K.light({ sky: 0xffffff, ground: 0x4a4a3a, hemi: 1.5, sun: 0xfff4e0, sunK: 1.1 });
-    K.ground(0x5a7a3a, 240, 240, -0.02); K.town({ cols: 9, rows: 7, seed: 19, rows0: [3] });
-    K.box(0.8, 0.02, 4, 0xc8202a, 0, 0.01, 11.5); const pod = K.group(0, 0, 12.6); K.box(0.5, 0.75, 0.35, 0x6a4a2a, 0, 0.375, 0, pod); K.box(0.6, 0.06, 0.45, 0x8a6a3a, 0, 0.78, 0, pod); K.cyl(0.02, 0.3, 0.02, 0x333333, 0, 0.95, 0.1, pod); K.ball(0.06, 0.07, 0.06, 0x222222, 0, 1.1, 0.12, pod);
-    const banner = K.sign(['WELCOME, VISITORS!'], 3.2, 0.5, { bg: '#ffd24a', fg: '#a8180a', size: 0.3 }); banner.position.set(0, 1.9, 13.6); K.scene.add(banner); for (const x of [-1.65, 1.65]) K.box(0.06, 2.1, 0.06, 0x555560, x, 1.05, 13.6);
-    const amb = K.person('suit', { at: V(0.35, 0, 12.2) }); amb.rotation.y = Math.PI; const bunch = K.group(0, 0, 0); for (let i = 0; i < 5; i++) K.ball(0.09, 0.09, 0.09, [0xff5a8a, 0xffd24a, 0xff8a3a, 0xc96aff, 0xffffff][i], Math.cos(i * 1.3) * 0.06, 0.08 + (i % 2) * 0.04, Math.sin(i * 1.3) * 0.06, bunch); K.cyl(0.03, 0.2, 0.03, 0x3a8a2a, 0, -0.04, 0, bunch);
-    const folk = crowd(K, 12, -3, 3, 13.4, 15.4, Math.PI);
-    const ship = K.ship({ s: 0.9 }); ship.position.set(0, 14, 6); const pilot = ship.userData.pilot, B = K.beam(ship, { R: 0.6 }); const plant = K.group(0, 0, 0); K.cyl(0.18, 0.16, 0.18, 0xb06a3a, 0, 0.08, 0, plant);
-    const head = K.group(0, 0.3, 0, plant); K.ball(0.26, 0.2, 0.26, 0x4ab83a, 0, 0, 0, head); const jaw = K.group(0, -0.02, 0.06, head); K.ball(0.24, 0.12, 0.22, 0xd83a5a, 0, 0, 0.04, jaw); for (let i = 0; i < 5; i++) K.cone(0.03, 0.06, 0.03, 0xffffff, -0.08 + i * 0.04, 0.04, 0.12, jaw).rotation.x = Math.PI; plant.visible = false; plant.scale.setScalar(0.8);
-    const L = []; let plantK = 0;
-    return { dur: 19, music: ['space', 16.4], logo: { at: 16.6, style: 'beam' },
+    K.sky(DUSK); K.fog(0x5a4a5a, 28, 120); K.light({ sky: 0xffe0d0, ground: 0x3a3a2a, hemi: 1.5, sun: 0xffd0a0, sunK: 1.2, at: [-6, 8, 12] });
+    K.ground(0x5a7a3a, 240, 240, -0.02); const city = K.town({ cols: 9, rows: 7, seed: 19, rows0: [3] }); const fx = K.fires();
+    const SZ = 12.6, PZ = 15.6; /* where the saucer sets down; the podium */
+    K.box(0.9, 0.02, 2.6, 0xb81c26, 0, 0.012, 14.2); const pod = K.group(0, 0, PZ); K.box(0.42, 0.36, 0.26, 0x6a4a2a, 0, 0.18, 0, pod); K.box(0.48, 0.03, 0.34, 0x8a6a3a, 0, 0.375, 0, pod); K.cyl(0.012, 0.16, 0.012, 0x333333, 0, 0.47, -0.08, pod); K.ball(0.035, 0.045, 0.035, 0x222222, 0, 0.56, -0.1, pod);
+    const seal = K.sign(['WELCOME'], 0.36, 0.16, { bg: '#1a2a6a', fg: '#ffd24a', size: 0.07 }); seal.position.set(0, 0.2, 0.135); pod.add(seal);
+    const banner = K.sign(['WELCOME, VISITORS!'], 3.4, 0.5, { bg: '#ffd24a', fg: '#a8180a', size: 0.3, double: true }); banner.position.set(0, 1.95, 14.0); K.scene.add(banner); for (const x of [-1.75, 1.75]) K.box(0.06, 2.2, 0.06, 0x555560, x, 1.1, 14.0);
+    for (const x of [-2.4, 2.4]) { const f = K.box(0.03, 1.1, 0.03, 0x777780, x, 0.55, 15.0); void f; K.box(0.34, 0.2, 0.01, 0x2a4ac8, x + 0.18, 1.0, 15.0); K.box(0.34, 0.07, 0.012, 0xd8282a, x + 0.18, 0.95, 15.0); }
+    K.box(6.6, 0.03, 0.03, 0xd8282a, 0.6, 0.55, 18.2); for (const x of [-2.7, 0.6, 3.9]) K.box(0.05, 0.55, 0.05, 0xc8c8c8, x, 0.27, 18.2); /* the crowd's rope */
+    /* the army: the general, two rows of soldiers, a tank each side */
+    const general = K.soldier({ at: V(1.35, 0, 16.5) }); general.scale.setScalar(0.32); general.rotation.y = Math.PI - 0.5; K.ball(0.12, 0.06, 0.12, 0xd8b030, 0, 2.45, 0, general);
+    const troops = []; for (let r = 0; r < 2; r++) for (let i = 0; i < 5; i++) { const s = K.soldier({ at: V(-3.7 + i * 0.5 + r * 0.25, 0, 16.6 + r * 0.6) }); s.rotation.y = Math.PI + 0.35; troops.push(s); }
+    const tanks = [K.tank({ at: V(-4.8, 0, 15.6) }), K.tank({ at: V(4.6, 0, 15.6) })]; tanks[0].rotation.y = Math.PI + 0.5; tanks[1].rotation.y = Math.PI - 0.5;
+    /* the townsfolk, and the one with the dove */
+    const folk = []; for (let i = 0; i < 14; i++) { const p = K.person(undefined, { at: V(-2.3 + (i % 7) * 0.9 + rnd(-0.15, 0.15), 0, 18.7 + ((i / 7) | 0) * 0.7 + rnd(-0.1, 0.1)) }); p.rotation.y = Math.PI + rnd(-0.3, 0.3); folk.push(p); }
+    const hippie = K.person('pink', { at: V(0.85, 0, 18.6) }); hippie.rotation.y = Math.PI - 0.15; K.ball(0.5, 0.18, 0.5, 0xff8ad8, 0, 2.55, 0, hippie); folk.push(hippie);
+    const dove = K.dove(); dove.scale.setScalar(0.7); dove.userData.flap = 0;
+    /* the saucer, its beam, and the ambassador */
+    const ship = K.ship({ s: 0.62 }); ship.position.set(0, 16, SZ - 6); const B = K.beam(ship, { R: 0.55 }), shield = ship.userData.shield;
+    const amb = K.alien({ at: V(0, 0, SZ), s: 0.3 }); amb.visible = false; const tip = V(); let aimA = 0, aimY = 0;
+    K.pose(amb, (u) => { if (aimA) { u.armR.rotation.x = aimA; u.armR.rotation.z = -0.15; } if (aimY) u.head.rotation.x = aimY; });
+    K.pose(general, (u) => { if (K.t > 9.2 && K.t < 11) { u.armR.rotation.x = -2.5; u.armR.rotation.z = -0.5; } });
+    const gun = () => { amb.updateMatrixWorld(true); return amb.userData.armR.localToWorld(tip.set(0, -0.82, 0.1)); };
+    /* the war: more saucers over the town */
+    const fleet = [[-5, 5.2, 4], [4.2, 5.8, 2], [0.5, 7, -3], [-2.5, 6.4, -6]].map(([x, y, z], i) => { const s = K.ship({ s: 0.9 + i * 0.1 }); s.position.set(x * 3, y + 18, z - 10); s.userData.to = V(x, y, z); s.visible = false; return s; });
+    const fly = [], feathers = [], targets = city.blds.filter((b) => b.pos.z > -8).sort(() => Math.random() - 0.5);
+    const blast = (o, dir) => { fly.push({ o, t0: K.t, v: V(dir * rnd(1.2, 2.2), rnd(3.2, 4.4), rnd(1.0, 2.0)), s: V(rnd(-9, 9), rnd(-6, 6), rnd(-9, 9)) }); K.walk(o, 0); fx.puff('dust', o.position.clone().add(V(0, 0.3, 0)), 0.9); K.flash(0.12); };
+    let ampT = -1, warI = 0, nextWar = 0;
+    return { dur: 24, logo: { at: 21.6, style: 'beam' }, post: 'horror', song: ['beam-beam-baby', 136.5, 12.9],
+      subs: [[7.5, 2.2, '"WE COME IN PEACE."'], [12.9, 2.3, '"A WHITE BIRD?! THIS MEANS WAR!"']],
       shots: [
-        { at: 0, p0: [2.4, 1.4, 17.5], p1: [1.8, 1.2, 16.2], l0: [0, 0.9, 12.2], fov0: 42 },
-        { at: 2.6, p0: [0.6, 0.3, 15], l0: [0, 2, 10], l1: [0, 4, 8], fov0: 52, e: 'out' },
-        { at: 5.4, p0: [1.6, 1.4, 14.4], p1: [1.4, 1.5, 14], l0: [0, 1.8, 10.8], fov0: 40 },
-        { at: 7.0, pos: () => ship.position.clone().add(V(0.5, 0.3, 1.6)), look: () => ship.position.clone().add(V(0, 0.45, 0)), fov0: 30 },
-        { at: 8.6, p0: [1.0, 0.8, 13.7], l0: [0.35, 0.85, 12.2], fov0: 30 },
-        { at: 10.0, p0: [-0.9, 0.9, 13.2], p1: [-0.7, 0.85, 12.9], l0: [0.15, 0.7, 11.7], fov0: 32 },
-        { at: 12.8, p0: [3.4, 1.2, 16], p1: [3, 2, 16.5], l0: [0, 1.2, 12.6], l1: [0, 2.6, 11.5], fov0: 44 },
-        { at: 15.0, p0: [0.9, 0.85, 13.8], l0: [0.35, 0.8, 12.2], fov0: 32 },
-        { at: 16.6, p0: [0, 1.8, 18], p1: [0, 3.4, 22.5], l0: [0, 2, 11], l1: [0, 3, 8], fov0: 44, e: 'out' },
+        { at: 0, p0: [5.6, 2.4, 23.5], p1: [4.6, 2.0, 22], l0: [0, 1.6, 14.5], l1: [0, 2.4, 13], fov0: 46 },
+        { at: 2.6, p0: [-0.7, 0.3, 17.8], l0: [0, 4.2, SZ], l1: [0, 1.8, SZ], fov0: 50 },
+        { at: 4.6, p0: [-0.8, 1.0, 18.0], p1: [-0.7, 0.95, 17.5], l0: [0, 1.0, SZ + 0.6], l1: [0, 0.6, PZ - 1], fov0: 40 },
+        { at: 7.2, p0: [0.55, 0.5, 17.3], p1: [0.45, 0.5, 16.9], l0: [0, 0.58, PZ - 0.35], fov0: 30 },
+        { at: 9.4, p0: [-0.5, 0.7, 16.2], p1: [-0.4, 0.68, 16.5], l0: [0.85, 0.55, 18.6], fov0: 36 },
+        { at: 10.9, p0: [2.6, 0.75, 18.4], l0: [0.5, 1.1, 16.6], l1: [0.25, 1.3, 16.1], fov0: 40 },
+        { at: 11.8, p0: [1.7, 0.45, 14.5], l0: [0.15, 0.85, 16.0], fov0: 40 },
+        { at: 12.9, p0: [0.3, 0.4, 16.7], p1: [0.25, 0.4, 16.45], l0: [0, 0.62, PZ - 0.35], fov0: 34 },
+        { at: 13.6, p0: [0.55, 0.8, PZ - 1.3], p1: [0.45, 0.78, PZ - 1.1], l0: [-2.4, 0.5, 16.9], fov0: 46 },
+        { at: 15.1, p0: [-6.6, 0.75, 19.4], p1: [-6.2, 0.8, 19.0], l0: [0, 1.4, SZ], fov0: 44 },
+        { at: 16.2, p0: [2.2, 0.8, 18.2], l0: [0, 1.2, SZ + 0.6], l1: [0, 2.2, SZ], fov0: 42 },
+        { at: 17.6, p0: [7.5, 3.0, 25], p1: [6.4, 3.6, 26.5], l0: [0, 2.4, 8], fov0: 48 },
+        { at: 19.7, p0: [1.4, 0.4, 22.5], p1: [1.2, 0.42, 21.8], l0: [0, 2.6, 10], fov0: 52 },
+        { at: 21.6, p0: [0, 2.4, 25], p1: [0, 4.2, 29], l0: [0, 3, 8], l1: [0, 3.6, 6], fov0: 46, e: 'out' },
       ],
       ev: [
-        [0.4, () => K.snd.game('whoop')], [1.0, () => K.say(amb, 'man', 3, { vowel: 'e' })], [2.6, () => K.snd.fx.rumble(2.5, 0.6)], [3.2, () => K.say(folk[0], 'woman', 2, { vowel: 'o', slow: 1.6 })],
-        [7.0, () => { K.say(pilot, 'alien', 8, {}); }], [8.7, () => K.say(amb, 'man', 7, { vowel: 'a' })],
-        [10.0, () => { plant.visible = true; K.snd.game('ping'); }], [11.0, () => { plantK = 1; K.snd.fx.gulp(); bunch.visible = false; }], [11.6, () => K.snd.fx.burp(0.4)], [12.0, () => K.say(pilot, 'alien', 3, { ask: true })],
-        [12.8, () => { B.on = true; K.snd.game('ray'); lift(L, pod, 12.9, 1.8, ship); }], [13.3, () => K.snd.fx.beep(2200, 0.3, 0.6)], [14.2, () => K.say(amb, 'man', 2, { shout: true, pitch: 1.5 })], [14.8, () => { B.on = false; }],
-        [15.2, () => K.say(amb, 'man', 2, { slow: 1.4, pitch: 0.9 })], [15.8, () => K.snd.fx.slide(true)],
+        [0.3, () => K.say(folk[2], 'woman', 3, { vowel: 'o' })], [1.1, () => K.say(general, 'man', 3, { vowel: 'a', pitch: 0.9 })], [2.6, () => { K.snd.fx.rumble(3, 0.7); K.snd.game('whoop'); }],
+        [4.5, () => { B.on = true; K.snd.game('ray'); amb.visible = true; }], [6.1, () => { B.on = false; K.walk(amb, 0.5); }], [7.1, () => K.walk(amb, 0)],
+        [7.5, () => K.say(amb, 'alien', 7, {})], [9.3, () => { K.snd.game('whoop'); for (const p of folk) p.userData.cheer = 1; }], [9.6, () => K.say(folk[5], 'man', 2, { shout: true })],
+        [10.2, () => { dove.userData.flap = 7; K.snd.game('flap'); K.say(hippie, 'woman', 3, { vowel: 'aa', pitch: 1.2 }); }], [10.9, () => K.snd.game('flap')],
+        [11.8, () => { K.snd.fx.beep(1600, 0.08); }], [12.15, () => { const at = dove.getWorldPosition(V()); K.ray(gun(), at, 0x7dff3a, 0.35, 0.05); K.snd.game('laser'); dove.visible = false; for (let i = 0; i < 18; i++) { const f = K.box(0.06, 0.006, 0.1, 0xffffff, at.x, at.y, at.z); feathers.push({ o: f, v: V(rnd(-1, 1), rnd(0, 1.4), rnd(-1, 1)), s: rnd(-6, 6) }); } fx.puff('dust', at, 0.7); K.snd.game('pop'); }],
+        [12.5, () => { for (const p of folk) p.userData.cheer = 0; K.say(folk[1], 'woman', 2, { ask: true, pitch: 1.2 }); }],
+        [12.9, () => K.say(amb, 'alien', 6, { shout: true })],
+        [13.7, () => { K.ray(gun(), general.position.clone().add(V(0, 0.4, 0)), 0x7dff3a, 0.3); K.snd.game('laser'); blast(general, 1); K.snd.game('scream'); }],
+        ...troops.map((s, i) => [14.0 + i * 0.13, () => { K.ray(i % 3 ? gun() : ship.position.clone().add(V(0, -0.3, 0)), s.position.clone().add(V(0, 0.35, 0)), 0x7dff3a, 0.25); if (i % 2 === 0) K.snd.game('laser'); blast(s, -0.6); }]),
+        [13.9, () => { for (const p of folk) { p.userData.run = p.position.x < 0.6 ? -1 : 1; p.rotation.y = p.userData.run * Math.PI / 2 + rnd(-0.3, 0.3); K.walk(p, 2); } K.snd.game('scream'); }], [14.6, () => K.say(folk[3], 'man', 3, { shout: true, pitch: 1.6 })],
+        [15.2, () => { ampT = K.t; K.walk(amb, 2); aimA = 0; }],
+        [15.4, () => { K.snd.game('boom'); shield.visible = true; fx.explode(ship.position.clone().add(V(-0.9, 0.1, 0.6)), 1.4); K.shake(0.4); }], [15.9, () => { K.snd.game('boom'); fx.explode(ship.position.clone().add(V(0.9, 0.2, 0.6)), 1.4); K.shake(0.4); }], [16.4, () => { shield.visible = false; }],
+        [16.3, () => { B.on = true; K.snd.game('ray'); }], [17.3, () => { B.on = false; amb.visible = false; }],
+        [17.6, () => { for (const s of fleet) s.visible = true; K.snd.game('whoop'); }],
+        ...tanks.map((tk, i) => [18.1 + i * 0.5, () => { K.ray(ship.position.clone().add(V(0, -0.3, 0)), tk.position.clone().add(V(0, 0.4, 0)), 0x7dff3a, 0.35, 0.08); K.snd.game('laser'); fx.explode(tk.position.clone().add(V(0, 0.4, 0)), 2.4); fx.ignite(tk.position.clone(), 0.6, 2.4); K.snd.game('boom'); K.shake(0.6); tk.userData.hit = K.t; }]),
       ],
       update(t, dt) {
-        const sy = t < 2.6 ? 14 : t < 6.4 ? 14 - span(t, 2.6, 6.4, ease.out) * 11.6 : t < 15.6 ? 2.4 + Math.sin(t * 1.6) * 0.08 : 2.4 + (t - 15.6) * (t - 15.6) * 5; ship.position.set(t > 15.6 ? (t - 15.6) * 3 : 0, sy, t < 6.4 ? 6 + span(t, 2.6, 6.4) * 4.6 : 10.6);
-        pilot.position.y = 0.42 + span(t, 6.8, 7.4, ease.back) * 0.35 - span(t, 15, 15.4) * 0.35; pilot.rotation.y = -ship.rotation.y; /* (stands up in the dome and faces the crowd) */
-        for (const p of folk) { p.rotation.z = t > 5.4 && t < 7 ? Math.sin(t * 6 + p.position.x) * 0.05 : 0; if (t > 13 && t < 14) p.position.y = Math.abs(Math.sin(t * 10 + p.position.x)) * 0.06; }
-        const hand = V(); amb.getWorldPosition(hand); bunch.position.copy(hand).add(V(-0.05, 0.42, -0.2)); amb.rotation.y = Math.PI + (t > 8.6 && t < 12 ? 0 : 0.2);
-        if (plant.visible) { plant.position.set(0.1, 0.35, 11.75); const o = plantK ? Math.abs(Math.sin(t * 8)) : Math.abs(Math.sin(t * 2)) * 0.3; jaw.rotation.x = o * 0.7; head.rotation.y = Math.sin(t * 1.5) * 0.4; plant.scale.setScalar(0.8 + span(t, 10, 11, ease.back) * 0.5); }
-        if (t > 15) amb.rotation.y = Math.PI + Math.sin(t * 2) * 0.3; liftTick(L, t);
+        /* the saucer: down out of the sky, a hover over the carpet, up again for the war */
+        const sy = t < 2.6 ? 16 : t < 4.4 ? 16 - span(t, 2.6, 4.4, ease.out) * 14.5 : t < 17.4 ? 1.5 + Math.sin(t * 1.6) * 0.05 : 1.5 + span(t, 17.4, 18.8, ease.io) * 3.2;
+        ship.position.set(0, sy, t < 4.4 ? SZ - 6 + span(t, 2.6, 4.4) * 6 : SZ); ship.userData.pilot.position.y = 0.42 + (t > 4.4 && t < 17.4 ? 0.2 : 0);
+        /* the ambassador: down the beam, along the carpet to the microphone; back again at the double */
+        if (t >= 4.5 && t < 6.1) { amb.position.set(0, (1 - span(t, 4.5, 6.0, ease.out)) * 1.2, SZ); amb.rotation.y = Math.sin(t * 2) * 0.4; }
+        else if (t >= 6.1 && t < 7.1) { amb.position.set(0, 0, SZ + span(t, 6.1, 7.1, ease.lin) * (PZ - 0.35 - SZ)); amb.rotation.y = 0; }
+        else if (t >= 7.1 && t < 15.2) { amb.position.set(0, 0, PZ - 0.35); }
+        if (t >= 7.1 && t < 11.7) amb.rotation.y = Math.sin(t * 0.9) * 0.15;
+        if (t >= 11.7 && t < 12.9) { aimY = -0.45 * span(t, 11.7, 11.95); aimA = -2.5 * span(t, 11.85, 12.1); amb.rotation.y = 0.18; }
+        if (t >= 12.9 && t < 13.6) { aimY = 0; aimA = -0.6; amb.rotation.y = 0; }
+        if (t >= 13.6 && t < 15.2) { const k = span(t, 13.6, 15.0), want = 0.6 + (-1.15 - 0.6) * k; amb.rotation.y = want; aimA = -1.5; }
+        if (ampT >= 0 && t < 17.3) { const k = span(t, ampT, ampT + 1.0, ease.lin); amb.rotation.y = Math.PI; amb.position.set(0, t > 16.3 ? span(t, 16.3, 17.3, ease.in) * 1.5 : 0, PZ - 0.35 - k * (PZ - 0.35 - SZ)); if (t > 16.3) amb.scale.setScalar(0.3 * (1 - span(t, 16.9, 17.3) * 0.9)); }
+        /* the dove: in the hands, let go, fluttering up toward the podium */
+        if (dove.visible) { if (t < 10.2) { const h = hippie.getWorldPosition(V()); dove.position.set(h.x, 0.5 + Math.sin(t * 2) * 0.01, h.z - 0.14); dove.rotation.set(0, Math.PI, 0); } else { const k = span(t, 10.2, 12.1, ease.lin); dove.position.set(0.85 - 0.55 * k + Math.sin(t * 3) * 0.06, 0.55 + 0.85 * Math.sin(k * Math.PI * 0.6) + Math.sin(t * 9) * 0.03, 18.5 - 2.4 * k); dove.rotation.set(-0.25, Math.PI + 0.2, Math.sin(t * 4) * 0.2); } }
+        for (const f of feathers) { f.v.y -= dt * 1.6; f.v.multiplyScalar(Math.exp(-dt * 2.2)); f.o.position.addScaledVector(f.v, dt); f.o.position.y = Math.max(0.01, f.o.position.y); f.o.rotation.x += f.s * dt; f.o.rotation.z += f.s * 0.7 * dt; }
+        /* blasted: flung up and back, spinning, down on their backs in the grass */
+        for (const F of fly) { const o = F.o; if (o.userData.down) continue; F.v.y -= dt * 9; o.position.addScaledVector(F.v, dt); o.rotation.x += F.s.x * dt; o.rotation.z += F.s.z * dt; if (Math.random() < dt * 20) fx.puff('dust', o.position.clone().add(V(0, 0.2, 0)), 0.4);
+          if (o.position.y <= 0 && t - F.t0 > 0.3) { o.position.y = 0.04; o.rotation.set(-Math.PI / 2, o.rotation.y, 0); o.userData.down = true; fx.puff('dust', o.position.clone(), 0.8); } }
+        /* the crowd: cheering, then running for it */
+        for (const p of folk) { if (p.userData.cheer) p.position.y = Math.abs(Math.sin(t * 9 + p.position.x * 3)) * 0.05; else if (!p.userData.run) p.position.y = 0; if (p.userData.run) { p.position.y = 0; p.position.x += Math.sin(p.rotation.y) * dt * 1.8; p.position.z += Math.cos(p.rotation.y) * dt * 1.8; } }
+        if (!hippie.userData.run) hippie.rotation.y = Math.PI - 0.15 + (t > 10.2 && t < 12.2 ? -0.4 * span(t, 10.2, 11.2) : 0);
+        for (const tk of tanks) { if (tk.userData.hit) { const k = Math.min(1, (t - tk.userData.hit) / 0.8); tk.position.y = Math.sin(k * Math.PI) * 0.8; tk.rotation.z = k * 1.6 * Math.sign(tk.position.x); } else if (t > 15.2 && t < 16.3 && tk.userData.turret) tk.userData.turret.rotation.y = Math.sin(t * 2) * 0.05; }
+        /* the war: the fleet sweeps in and rains rays on the town */
+        for (const s of fleet) if (s.visible) { const k = span(t, 17.6, 19.4, ease.out), to = s.userData.to; s.position.set(to.x + (1 - k) * to.x * 2, to.y + (1 - k) * 18 + Math.sin(t * 1.4 + to.x) * 0.15, to.z + (1 - k) * -10); }
+        if (t > 18.6 && t > nextWar && targets.length) { nextWar = t + 0.28; const s = fleet[warI % fleet.length], b = targets[warI % targets.length]; warI++; const at = b.pos.clone(); at.y = 0.7;
+          K.ray(s.position.clone().add(V(0, -0.3, 0)), at, 0x7dff3a, 0.35, 0.07); fx.explode(at, 1.8); if (warI % 2) fx.ignite(V(at.x, 0.2, at.z), 0.6, 2); if (warI % 3 === 0) K.hide(b); if (warI % 2 === 0) K.snd.game('boom'); else K.snd.game('laser'); K.shake(0.25); }
       } };
   },
 
@@ -76,12 +134,12 @@ export default {
     return { dur: 18, music: ['space', 15.2], logo: { at: 15.4, style: 'beam' },
       shots: [
         { at: 0, p0: [2.4, 0.9, 15.4], p1: [1.9, 0.8, 14.8], l0: [0.6, 0.6, 12.6], fov0: 38 },
-        { at: 2.8, p0: [0.8, 0.5, 14.6], l0: [0.6, 0.8, 13.4], l1: [0, 6, 4], fov0: 46, e: 'out' },
+        { at: 2.8, p0: [2.4, 0.5, 14.8], l0: [0.6, 0.8, 13.4], l1: [0.6, 6, 4], fov0: 46, e: 'out' },
         { at: 4.4, p0: [0, 0.4, 17], p1: [0, 0.4, 18], l0: [0, 8, 2], fov0: 70 },
-        { at: 6.4, p0: [1.1, 0.95, 14.3], l0: [0.6, 0.9, 13.3], l1: [0.6, 3, 12.6], fov0: 34 },
-        { at: 8.6, p0: [0.8, 0.75, 14.4], l0: [0.6, 0.7, 13.4], fov0: 30 },
+        { at: 6.4, p0: [2.6, 1.0, 14.2], l0: [0.6, 0.9, 13.4], l1: [0.4, 3.4, 11.6], fov0: 36 },
+        { at: 8.6, p0: [1.6, 0.8, 14.3], l0: [0.6, 0.72, 13.0], fov0: 32 },
         { at: 9.6, p0: [-6, 2.4, 20], p1: [-4, 4, 22], l0: [0, 2, 10], l1: [0, 7, 6], fov0: 52 },
-        { at: 13.4, p0: [0.9, 0.85, 14.6], p1: [0.85, 0.8, 14.3], l0: [0.6, 0.75, 13.4], fov0: 32 },
+        { at: 13.4, p0: [1.75, 0.85, 13.75], p1: [1.65, 0.82, 13.65], l0: [0.62, 0.75, 13.45], fov0: 32 },
         { at: 15.4, p0: [0, 1.4, 18], p1: [0, 2.4, 22], l0: [0, 3, 8], l1: [0, 6, 4], fov0: 50, e: 'out' },
       ],
       ev: [
@@ -120,7 +178,7 @@ export default {
         { at: 4.4, p0: [1.4, 0.5, 3.6], p1: [1.2, 0.45, 3.3], l0: [0, 0.45, 2], fov0: 32 },
         { at: 6.0, p0: [3.2, 1.6, 6.5], l0: [0, 1.4, 2], l1: [0, 1, 2], fov0: 44 },
         { at: 9.0, p0: [-2.6, 0.5, 5.5], p1: [-2.2, 0.6, 5], l0: [0.6, 0.5, 1.6], fov0: 40 },
-        { at: 11.0, p0: [1.0, 0.45, 4.6], p1: [0.8, 0.4, 4.2], l0: [0.9, 0.35, 2.0], fov0: 32 },
+        { at: 11.0, p0: [1.5, 0.65, 5.8], p1: [1.3, 0.6, 5.4], l0: [0.9, 0.4, 2.0], fov0: 36 },
         { at: 13.4, p0: [1.5, 1.2, 7], p1: [1.6, 2.2, 10], l0: [0.6, 0.6, 1.8], l1: [0.4, 1.6, 0], fov0: 44, e: 'out' },
       ],
       ev: [
@@ -151,7 +209,7 @@ export default {
     K.ground(0x5a6a4a, 240, 240, -0.02); K.town({ cols: 11, rows: 7, seed: 92, rows0: [3], cols0: [5] }); const fx = K.fires();
     const lot = K.box(7, 0.03, 4.6, 0x3a3a40, 0, 0.0, 12.2); void lot; for (let i = 0; i < 7; i++) K.box(0.05, 0.035, 1.4, 0xf0f0f0, -3 + i, 0.01, 11.2);
     const parked = []; for (let i = 0; i < 6; i++) { const c = K.car(undefined, V(-2.5 + i, 0, 11.2)); parked.push(c); } for (const c of parked) K.rebase(c);
-    const post = K.group(3.9, 0, 9.6); K.box(0.07, 1.0, 0.07, 0x3a3a40, 0, 0.5, 0, post); const btn = K.box(0.14, 0.2, 0.08, 0xffd24a, 0, 0.75, 0.05, post); void btn; K.box(0.4, 0.4, 0.15, 0x2a2a2e, 0, 1.25, 0, post);
+    const post = K.group(3.9, 0, 9.6); K.box(0.07, 1.0, 0.07, 0x3a3a40, 0, 0.5, 0, post); const btn = K.box(0.14, 0.2, 0.08, 0xffd24a, 0, 0.75, 0.05, post); void btn; const push = K.sign(['PUSH', 'BUTTON'], 0.11, 0.07, { bg: '#ffd24a', fg: '#111', size: 0.028, px: 1400 }); push.position.set(0, 0.8, 0.092); post.add(push); K.ball(0.05, 0.02, 0.05, 0x222222, 0, 0.72, 0.092, post).rotation.x = Math.PI / 2; K.box(0.4, 0.4, 0.15, 0x2a2a2e, 0, 1.25, 0, post);
     const no = K.sign(["DON'T", 'WALK'], 0.34, 0.34, { bg: '#1a0808', fg: '#ff4a2a', size: 0.1 }), go = K.sign(['WALK'], 0.34, 0.34, { bg: '#081a10', fg: '#fff', size: 0.12 }); for (const s of [no, go]) { s.position.set(0, 1.25, 0.08); post.add(s); } go.visible = false;
     const man = K.person('vest', { at: V(3.6, 0, 10.0) }); man.rotation.y = 2.3;
     const W = K.walker({ s: 0.55 }); W.x = 0; W.z = 12.4; W.dy = -6; W.face = Math.PI; const crush = [];
