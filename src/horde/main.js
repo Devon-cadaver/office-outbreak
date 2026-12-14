@@ -86,7 +86,7 @@ const NOTICE = [1.7, 2.4, 3.2, 4.0, 5.0];      // how close a zombie gets before
 const zLevel = (n) => (n >= 40 ? 5 : n >= 30 ? 4 : n >= 20 ? 3 : n >= 10 ? 2 : 1);
 const HORDE_MAX = 400; const CIV = { walk: 0.8, run: 1.65, tired: 1.05 }, ZHP = 2, PEOPLE_MAX = 320;
 let level = 1, noSave = false, memOpen = 0, reserve = 0, wear = null;
-/* wear: the pause menu's skin for this round only (null: your zombies, as set in the Skin Shop: skins.js hhSet) */ const L = () => LEVELS[level - 1], CAP = isLite() ? 110 : 150;
+/* wear: the pause menu's skin for this round only (null: your zombies, as set in the Skin Shop: skins.js hhSet) */ const L = () => LEVELS[level - 1], CAP = isLite() ? 200 : 500; /* Dec 13 2026, Sean: up to 500 (was 150; lite 110). Measured on his PC: 500 zombies 7.6 ms a frame */
 const unlocked = () => { let n = 1; try { n = +localStorage.getItem(levelKey('hh')) || 1; } catch { n = 1; } return max(1, min(LEVELS.length, max(n, memOpen))); };
 
 // ---------- the world ----------
@@ -888,8 +888,9 @@ function idle(dt) { played += dt; runTimers(dt); if (!leader) return; autoTick(d
 const look = V3(); let view = 5;
 /* how much of the town the camera shows for a horde of n (Dec 13 2026, Sean: like Tornado Time!, start close in and pull back as the horde grows).
    One zombie sees a few houses round it (it was 5.1, now 3.4); it widens quickly while the horde is small, then more slowly, out to 12 at a
-   full horde of 150 (it was 10.9, reached at 86). Your own zoom (buttons, pinch, wheel) still scales it */
-const viewFor = (n) => 3 + 9 * Math.pow(min(1, max(0, n) / 150), 0.6);
+   full horde of 150 (it was 10.9, reached at 86). Past 150 (the cap is 500 since Dec 13) it keeps backing off more gently, to 15.5 at 500.
+   Your own zoom (buttons, pinch, wheel) still scales it */
+const viewFor = (n) => 3 + 9 * Math.pow(min(1, max(0, n) / 150), 0.6) + 3.5 * Math.pow(min(1, max(0, n - 150) / 350), 0.8);
 function placeCam(dt) { const n = horde.length, want = viewFor(n) * zoom; view += (want - view) * min(1, dt * 1.2); const a = innerWidth / innerHeight;
   if (leader) { const lp = leader.g.position; look.lerp(V3(lp.x + (leader.vx || 0) * 0.3, 0, lp.z + (leader.vz || 0) * 0.3), min(1, dt * 3.2)); mark.position.lerp(V3(lp.x, 0, lp.z), min(1, dt * 14)); const u = mark.userData; u.tip.position.y = 0.92 + sin(played * 5) * 0.06; { const ky = onKerb(mark.position.x, mark.position.z) ? 0.112 : 0.04; u.ring.position.y += (ky - u.ring.position.y) * min(1, dt * 14); } u.tip.rotation.y += dt * 3; u.ring.scale.set(1 + sin(played * 5) * 0.08, 1 + cos(played * 4.3) * 0.06, 1); /* (a gooey wobble) */ if (u.col !== leader.slime) { u.col = leader.slime; u.ring.material.color.setHex(leader.slime || 0x6cff3a); } }
   const hw = a >= 1 ? view * a : view * 0.85, hh = a >= 1 ? view : view * 0.85 / a;
@@ -912,13 +913,13 @@ loadThen(() => { if (params.has('quick')) { if (!noSave) level = quickLevel('hh'
 const doorRec = new Map();
 /* ---------- the debug view: add ?hhdebug to the address, or press F9. Coloured dots are what each zombie is doing, lines go
    to what it is after, red squares are walls on the way-finding grid, rings are the horde and the leash, ! marks a stuck one.
-   The buttons set the horde to 1, 10, 25, 50, 100 or 150. ---------- */
+   The buttons set the horde to 1, 10, 25, 50, 100, 150, 250 or 500. ---------- */
 let dbgOn = params.has('hhdebug'), dbgC = null, dbgP = null, dbgTxt = null;
 const ST_COL = { lead: '#ffffff', follow: '#4dff4d', idle: '#99aaaa', wander: '#c8ff7a', hunt: '#ff4040', car: '#ff9a2a', siege: '#ffe14a', regroup: '#3ae0ff', join: '#ff8ae0', pose: '#b07aff', go: '#4a7bff', conga: '#ff8ae0' };
 function setPop(nw) { if (!leader) return; reserve = 0; let guard = 400; while (horde.length > nw && guard-- > 0) { const Z = horde[horde.length - 1] === leader ? horde[horde.length - 2] : horde[horde.length - 1]; if (!Z) break; killZombie(Z, true); reserve = 0; } const lp = leader.g.position; while (horde.length < nw) { const a = rnd(0, 6.28), r = rnd(0.4, 1.8), Z = addZombie(lp.x + cos(a) * r, lp.z + sin(a) * r, OUTFITS[(Math.random() * 8) | 0]); collide(Z.g.position, 0.14); } }
 function dbgDraw() { if (!dbgOn) { if (dbgC) { dbgC.style.display = 'none'; dbgP.style.display = 'none'; } return; }
   if (!dbgC) { dbgC = document.createElement('canvas'); dbgC.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:40'; document.body.appendChild(dbgC); dbgP = document.createElement('div'); dbgP.style.cssText = 'position:fixed;left:6px;right:6px;top:118px;z-index:41;font:10px/1.35 monospace;color:#dfffd0;text-shadow:0 0 3px #000,0 0 3px #000;pointer-events:none'; dbgTxt = document.createElement('div'); dbgP.appendChild(dbgTxt);
-    const row = document.createElement('div'); row.style.cssText = 'pointer-events:auto;margin-top:3px'; for (const nw of [1, 10, 25, 50, 100, 150]) { const b = document.createElement('button'); b.textContent = nw; b.style.cssText = 'font:10px monospace;margin-right:3px;padding:2px 6px;background:#12240f;color:#dfffd0;border:1px solid #7dff3a;border-radius:4px'; b.onclick = () => setPop(nw); row.appendChild(b); } dbgP.appendChild(row); document.body.appendChild(dbgP); }
+    const row = document.createElement('div'); row.style.cssText = 'pointer-events:auto;margin-top:3px'; for (const nw of [1, 10, 25, 50, 100, 150, 250, 500]) { const b = document.createElement('button'); b.textContent = nw; b.style.cssText = 'font:10px monospace;margin-right:3px;padding:2px 6px;background:#12240f;color:#dfffd0;border:1px solid #7dff3a;border-radius:4px'; b.onclick = () => setPop(nw); row.appendChild(b); } dbgP.appendChild(row); document.body.appendChild(dbgP); }
   dbgC.style.display = ''; dbgP.style.display = ''; if (dbgC.width !== innerWidth || dbgC.height !== innerHeight) { dbgC.width = innerWidth; dbgC.height = innerHeight; } const g = dbgC.getContext('2d'); g.clearRect(0, 0, dbgC.width, dbgC.height); if (!leader || !T) return; const lp = leader.g.position, q = { x: 0, z: 0 };
   if (navB) { g.fillStyle = 'rgba(255,70,70,0.4)'; for (let x = lp.x - 7; x <= lp.x + 7; x += NG) for (let z = lp.z - 7; z <= lp.z + 7; z += NG) { const c = navCell(x, z); if (c >= 0 && navB[c]) { q.x = navX0 + ((c % navW) + 0.5) * NG; q.z = navZ0 + (((c / navW) | 0) + 0.5) * NG; const sc = toScreen(q); g.fillRect(sc.x - 2, sc.y - 1, 4, 3); } } }
   const ring = (cx, cz, r, col) => { g.strokeStyle = col; g.lineWidth = 1; g.beginPath(); for (let i = 0; i <= 40; i++) { q.x = cx + cos(i / 40 * 6.283) * r; q.z = cz + sin(i / 40 * 6.283) * r; const sc = toScreen(q); if (i) g.lineTo(sc.x, sc.y); else g.moveTo(sc.x, sc.y); } g.stroke(); };
