@@ -583,7 +583,7 @@ export function skipDown() { if (FRAME) return FRAME.skipDown(); if (!song) retu
 // play one song now (the radio station's ▶): the shuffle carries on from it afterwards
 // the first time a game is opened, its own song comes on (after that, the usual shuffle). Returns true when it did
 export function firstSong(game, src) { try { const k = 'oo_first_song_' + game; if (localStorage.getItem(k)) return false; localStorage.setItem(k, '1'); } catch { return false; } playSong(src); return true; }
-export function playSong(src) { if (FRAME) return FRAME.playSong(src); const i = SONGS.indexOf(src); if (i < 0) return; if (!song) { playSongs(); if (!song) return; } goSong(i); }
+export function playSong(src) { if (FRAME) return FRAME.playSong(src); unlockAudio(); /* a song asked for by name wakes the sound engine it plays through: an opening film's song is the first sound of a launch, and with the engine still asleep the song sat at 0:00, silent (Dec 14 2026) */ const i = SONGS.indexOf(src); if (i < 0) return; if (!song) { playSongs(); if (!song) return; } goSong(i); }
 export function songState() { if (FRAME) return FRAME.songState(); return song ? { t: song.currentTime, dur: isFinite(song.duration) ? song.duration : 0, paused: song.paused, muted: song.muted, src: SONGS[songI], loop: song.loop, vol: VOLS[volI][0], list: SONGS.length } : null; }
 function toggleRepeat() { repeat = !repeat; if (song) song.loop = repeat || SONGS.length === 1; saveRadio(); return repeat; }
 function cycleVol() { volI = (volI + 1) % VOLS.length; volV = null; applyVol(); try { localStorage.setItem('oo_music_vol', volI); localStorage.removeItem('oo_radio_vol'); } catch { /* ignore */ } return VOLS[volI][0]; }

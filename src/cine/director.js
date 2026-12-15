@@ -20,7 +20,7 @@ import { createPost } from '../camfx/post.js';
 /* each film's music: a song from the radio (the file in public/music). The radio itself is put on that song, from its very start, as
    the film begins, and plays on afterwards: into the menu, or the game, with no break (Dec 14 2026, Sean). A film can name its own
    (show.song: 'file') */
-const SONG = { lastflight: 'napalm-requiem', science: 'the-whole-damn-world', wall: 'napalm-requiem', pieces: 'beam-beam-baby', leader: 'little-green-man-at-the-rodeo', cow: 'little-green-man-at-the-rodeo', fight: 'stomp-the-block' };
+const SONG = { lastflight: 'napalm-requiem', science: 'the-whole-damn-world', wall: 'napalm-requiem', pieces: 'beam-beam-baby', leader: 'little-green-man-at-the-rodeo', cow: 'little-green-man-at-the-rodeo', fight: 'tatsumaki-justice' };
 const LOAD = { ar: () => import('./sc_air.js'), bl: () => import('./sc_blob.js'), hh: () => import('./sc_havoc.js'), bu: () => import('./sc_beam.js'), kj: () => import('./sc_kaiju.js') };
 const CSS = `#cine{position:fixed;inset:0;z-index:60;background:#05020b;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;cursor:pointer}
 #cine canvas{position:absolute;inset:0;width:100%;height:100%;display:block}

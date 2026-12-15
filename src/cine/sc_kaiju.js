@@ -12,10 +12,10 @@ export default {
      a ring at dusk: light towers, a billboard, the town round it. The two giants come down the avenue from either end and step in
      over the ropes. The tiny referee rings the bell and runs. Scorchback charges, misses, and bounces off the ropes into Mike's
      boot. Mike takes him by the tail: the game's own Spin & Throw, five turns, faster and faster, the crowd ducking as he goes over.
-     The song (Stomp the Block from its start) has its big hit at 17.0 s: that is the first building he goes through ---------- */
+     The song (Tatsumaki Justice from its start, Sean, Dec 14 2026; Stomp the Block before) drops out at 13.3 s and comes back in full at 15.6 s: that is the first building he goes through (so the spin is 3.9 s, was 5.3) ---------- */
   fight(K) {
     const PI = Math.PI, sh = K.sh, RX = 7.5, RZ = -7.5, HR = 4.2, FY = 0.45; /* the ring: its middle, half its side, the height of the mat */
-    const TG = 10.2, TL = 10.75, TS = 11.2, TR = 16.46, TF = 2.5, TE = TR + TF, HAND = 2.7, R1 = 1.45, HALF = 2.0, ZL = -10.6, X1 = -21.3; /* the grab, the lift, the spin, the let-go, the flight and where it ends */
+    const TG = 10.2, TL = 10.75, TS = 11.2, TR = 15.06, TF = 2.5, TE = TR + TF, HAND = 2.7, R1 = 1.45, HALF = 2.0, ZL = -10.6, X1 = -21.3; /* the grab, the lift, the spin, the let-go, the flight and where it ends */
     const W0 = 1.6, W1 = (PI * 10 - W0 * (TR - TS)) * 2.5 / (TR - TS), angAt = (t) => { const D = TR - TS, k = clamp((t - TS) / D); return -PI / 2 - W0 * D * k - W1 * D / 2.5 * k ** 2.5; }; /* five turns, speeding up, let go heading west, into the city */
     K.sky(DUSK); K.fog(0x5a3a5a, 80, 250); K.light({ sky: 0xe8d8ff, ground: 0x4a3a40, hemi: 1.75, sun: 0xffc890, sunK: 1.3, at: [-8, 10, 9] });
     K.ground(0x3a4a3a, 500, 500, -0.5); const solid = []; for (const cx of [5, 6, 8, 9, 10, 11, 12, 13]) for (const cy of [5, 6]) solid.push([cx, cy]); /* the two rows he is thrown through: all buildings */
@@ -74,7 +74,7 @@ export default {
       [TR, () => { K.snd.game('whoosh'); K.snd.fx.whistleFall(0.9); K.shake(0.3); }], [TE, () => { K.snd.game('boom'); K.snd.game('stomp'); K.shake(1); K.flash(0.18); for (let i = 0; i < 14; i++) fx.dust(V(X1 + rnd(-1.6, 1.6), 0, ZL + rnd(-1.6, 1.6)), 1.4, rnd(-3, 3), rnd(-3, 3)); fx.puff('smoke', V(X1, 0.8, ZL), 2.2); }],
       [TE + 0.7, () => K.say(A.g, 'kaiju', 2, { node: A.head || A.g, slow: 1.5 })], [TE + 1.05, () => { K.snd.fx.bell(1); B.rig.act('win'); K.snd.game('whoop'); }], [TE + 1.3, () => K.snd.fx.bell(1, 1400)], [TE + 1.55, () => K.snd.fx.bell(1)], [TE + 2.5, () => { B.rig.act('win'); K.snd.game('whoop'); }]];
     for (let t = 0.25; t < 2.7; t += 0.44) ev.push([t, () => { K.snd.game('stomp'); K.shake(0.2); }]); for (let t = 3.5; t < 5.6; t += 0.4) ev.push([t, () => K.shake(0.12)]); ev.sort((a, b) => a[0] - b[0]);
-    return { dur: 23.9, logo: { at: 21.3, style: 'stomp' },
+    return { dur: 22.5, logo: { at: 19.9, style: 'stomp' },
       shots: [
         sh(0, [RX - 1, 0.5, -3], [24, 44, 60], [RX, 1, -5], [18, 38, 32], 28), /* the big city at dusk, the ring lit in its square, the two of them coming down the avenue */
         sh(2.3, [10.0, 2.0, -4.0], [-24, 27, 16], [9.9, 2.3, -5.2], [-15, 29, 13.5], 28), /* Scorchback over the ropes, the landing, the roar */

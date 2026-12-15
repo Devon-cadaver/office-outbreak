@@ -144,22 +144,25 @@
     import { cinePrefs, cinePick, CINE_BY } from './src/cine/prefs.js';
     import { setMusicDuck } from './src/audio.js';
     const B = document.body.classList, flashEl = document.getElementById('flash'), Q = new URLSearchParams(location.search), first = Q.has('intro'); let flashV = 0, flashT = 0;
-    /* OPENING CINEMATICS (src/cine): off by default since v1.79.1 (the original intro plays). When switched on in 🎬 CINEMA, on a launch (index.html opens the menu with ?intro), one of the films plays after TAP TO PLAY,
-       then the logo, then this menu. ?cine=<id> picks one (testing), ?cine=off skips it. Coming back from a game never plays one */
+    /* OPENING CINEMATICS (src/cine): on for everyone again since Dec 14 2026 (Sean: "randomly played as the main menu intro", with "tap to play" before it so the music starts with it). On a launch (index.html opens the menu
+       with ?intro), TAP TO PLAY comes up over the film's first frame; the tap starts the film and its song together, then the logo, then this menu with the song playing on. Switched off in 🎬 CINEMA, the original intro plays. ?cine=<id> picks one (testing), ?cine=off skips it. Coming back from a game never plays one */
     const qc = Q.get('cine'), glOk = (() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } })();
-    const cineId = first && glOk && qc !== 'off' && (qc ? CINE_BY[qc] && qc : cinePrefs().open && cinePick()); let cine = null, cineGo = false;
+    const cineId = first && glOk && qc !== 'off' && (qc ? CINE_BY[qc] && qc : cinePrefs().open && cinePick()); let cine = null, cineGo = false, cineUp = false, cineOff = false; const cineT0 = performance.now(), tapB = document.querySelector('#tap b'), tapWords = tapB.textContent;
     const flash = (v) => { flashV = Math.max(flashV, v); if (flashT) return; const tick = () => { flashV = Math.max(0, flashV - 0.03); flashEl.style.opacity = Math.min(0.8, flashV * 2.6); flashT = flashV > 0 ? requestAnimationFrame(tick) : 0; }; flashT = requestAnimationFrame(tick); };
     let goAt = -1e9; addEventListener('click', (e) => { if (performance.now() - goAt < 600) { e.stopPropagation(); e.preventDefault(); } }, true); /* the tap that starts the game must not also press whatever menu button appears under the finger */
-    const go = () => { if (B.contains('ready')) return; goAt = performance.now(); if (cineId) { if (!cineGo) { cineGo = true; B.remove('tap'); if (cine) cine.start(); } return; } try { window.__menuMusic(); } catch { /* ignore */ } B.add('title', 'tap', 'ready'); };
+    const go = () => { if (B.contains('ready')) return; goAt = performance.now(); if (cineId) { if (cineGo) return; if (!cineUp) { /* still loading: a tap can't start it yet (the tap must be the one that starts the song). After 20 s of that, a tap goes on to the menu */ if (performance.now() - cineT0 > 20000) { cineOff = true; if (cine) cine.finish('error'); else toMenu('error'); } return; } cineGo = true; B.remove('tap'); cine.start(); return; } try { window.__menuMusic(); } catch { /* ignore */ } B.add('title', 'tap', 'ready'); };
     if (!first) B.add('title', 'tap', 'ready');
     let scene = null; const menuScene = (intro) => { try { scene = startIntroScene(document.getElementById('scene'), { intro, onBeat(what, v) { if (what === 'ready') B.add('live'); else if (what === 'flash') { if (!B.contains('ready')) flash(v); } else if (what === 'logo') B.add('title'); else if (what === 'tap') B.add('tap'); } }); } catch (e) { console.warn(e); } if (!scene) B.add('nogl', 'title', 'tap'); };
     if (!cineId) { menuScene(first); setTimeout(() => B.add('title', 'tap'), 9000); } /* whatever happens, the way in shows up */
-    else { setMusicDuck(0); B.add('tap'); /* TAP TO PLAY straight away, over the cinematic's first frame; the radio waits for the menu */
-      const toMenu = (how) => { const lg = document.getElementById('logo'); if (how === 'end') { lg.style.transition = 'none'; B.add('title'); void lg.offsetWidth; lg.style.transition = ''; } /* the cinematic's logo ends exactly where the menu's sits: no jump */
-        B.add('title', 'tap', 'ready'); goAt = performance.now(); if (!scene) menuScene(false); };
-      import('./src/cine/director.js').then((m) => { cine = m.playCinematic(cineId, { mode: 'startup', hold: !cineGo, onReady: () => B.add('live'), onHandoff: ({ how }) => toMenu(how) }); if (!cine) toMenu('error'); })
+    function toMenu(how) { const lg = document.getElementById('logo'); if (how === 'end') { lg.style.transition = 'none'; B.add('title'); void lg.offsetWidth; lg.style.transition = ''; } /* the cinematic's logo ends exactly where the menu's sits: no jump */
+        tapB.textContent = tapWords; B.add('title', 'tap', 'ready'); goAt = performance.now(); if (!scene) menuScene(false); }
+    if (cineId) { setMusicDuck(0); tapB.textContent = 'LOADING\u2026'; B.add('tap'); /* LOADING, then TAP TO PLAY over the film's first frame (Dec 14 2026, Sean: "a 'tap to play' before the intro ... So the music starts with it"): nothing plays until the tap, and the tap starts the film and its song together */
+      import('./src/cine/director.js').then((m) => { if (cineOff) return; cine = m.playCinematic(cineId, { mode: 'startup', hold: true, onReady: () => { B.add('live'); cineUp = true; tapB.textContent = tapWords; }, onHandoff: ({ how }) => toMenu(how) }); if (!cine) toMenu('error'); })
         .catch((e) => { console.error('cinematic could not load', e); toMenu('error'); setMusicDuck(0.5); }); }
-    addEventListener('pointerdown', (e) => { if (!B.contains('ready')) { e.preventDefault(); go(); } }, true); addEventListener('keydown', go);
+    /* no film: the press itself goes in. A film: it starts when the finger LIFTS (pointerup, touchend, click), because a phone only lets sound start then, and the song must start with the film; the events that follow in the same tap
+       put the song on again if the phone refused it the first time (it only plays if it is not playing) */
+    addEventListener('pointerdown', (e) => { if (!B.contains('ready')) { e.preventDefault(); if (!cineId) go(); } }, true); addEventListener('keydown', go);
+    if (cineId) { let kicks = 0; for (const ev of ['pointerup', 'touchend', 'click']) addEventListener(ev, () => { if (B.contains('ready')) return; if (!cineGo) go(); else if (performance.now() - goAt < 1500 && kicks++ < 4) { try { window.__menuMusic(); } catch { /* ignore */ } } }, true); }
     window.__menu = { get scene() { return scene; }, go, get cine() { return cine; }, cineId };
   </script>
   <!-- the player's emblem and level (player.js): bottom, left of EXIT GAME; a tap opens the PLAYER card (towns cleared, skins, badges) -->

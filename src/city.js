@@ -201,6 +201,7 @@ const cyl = new THREE.CylinderGeometry(0.5, 0.5, 1, 10);
 const cone = new THREE.ConeGeometry(0.5, 1, 8);
 const ball = new THREE.IcosahedronGeometry(0.5, 1);
 
+const SKY_CARS = !(typeof location !== 'undefined' && /[?&]skycars=0/.test(location.search || '')); /* (?skycars=0: none, for testing) */
 function skyTraffic(group, W, D, rng) {
   const sky = new THREE.Group(); group.add(sky); const cars = []; const body = new THREE.BoxGeometry(1, 1, 1), pad = new THREE.CircleGeometry(0.5, 16);
   const cols = [0xe8eef4, 0x3af0ff, 0xff4fd8, 0x9aa6b8, 0xffd24a, 0x7a5aff];
@@ -212,8 +213,10 @@ function skyTraffic(group, W, D, rng) {
     const alongX = i % 2 === 0, lane = (rng() - 0.5) * (alongX ? D : W) * 0.85, dir = rng() < 0.5 ? 1 : -1, y = 5.5 + (i % 4) * 0.9 + rng() * 0.4, span = (alongX ? W : D) / 2 + 6;
     g.scale.setScalar(0.9); g.rotation.y = alongX ? (dir > 0 ? Math.PI / 2 : -Math.PI / 2) : (dir > 0 ? 0 : Math.PI); sky.add(g);
     cars.push({ g, alongX, lane, dir, y, span, s: (rng() * 2 - 1) * span, v: 3.5 + rng() * 3, t: rng() * 6 }); }
-  return (dt) => { for (const k of cars) { k.s += k.v * k.dir * dt; if (k.s > k.span) k.s = -k.span; else if (k.s < -k.span) k.s = k.span; k.t += dt;
+  const tick = (dt) => { for (const k of cars) { k.s += k.v * k.dir * dt; if (k.s > k.span) k.s = -k.span; else if (k.s < -k.span) k.s = k.span; k.t += dt;
     if (k.alongX) k.g.position.set(k.s, k.y + Math.sin(k.t * 2) * 0.1, k.lane); else k.g.position.set(k.lane, k.y + Math.sin(k.t * 2) * 0.1, k.s); } };
+  tick(0); /* every car starts out in its lane, so the group is as wide as the town and the games' chunk sorters leave it alone (all at the middle, it was small enough to be sorted into the middle chunk and baked there) */
+  return tick;
 }
 export function buildCity(scene, wall, level) {
   const FUT = isFuture(), PAST = isPast(), LINE = PAST ? '#6a4a2c' : FUT ? '#3af0ff' : '#e3c84f'; // the Future era: glass, neon and glowing roads; the Wild West: dirt, wood and wagon ruts
@@ -714,7 +717,8 @@ const sp = prop(px, pz, 'street', false);
   const detail = createDetail(group, { grassCells: [...streetCells.filter(([x, y]) => parkFn(x, y)).map(([x, y]) => ({ ...toWorld(x, y, cols, rows), roads: wall.custom ? [] : [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dy]) => open(x + dx, y + dy)) })), ...treeLots.map((w) => ({ ...w, roads: [] }))], streetCells: streetCells.filter(([x, y]) => !parkFn(x, y)).map(([x, y]) => toWorld(x, y, cols, rows)), cell: CELL, W, D, rng: mulberry32(borderSeed * 613 + 11), skyRng: mulberry32(borderSeed * 131 + 9) });
   // Future: everything still leafy green (park trees, bushes, grass tufts) turns glowing teal or violet
   if (FUT || PAST) { const hsl = {}, done = new Map(); group.traverse((m) => { if (!m.isMesh || !m.material || Array.isArray(m.material) || !m.material.color || (PAST && m.material.color.getHex() === 0x4a7a3a)) return; m.material.color.getHSL(hsl); if (hsl.h < 0.2 || hsl.h > 0.46 || hsl.s < 0.2) return; if (!done.has(m.material)) { const nm = m.material.clone(); if (FUT) nm.color.setHSL(hsl.l > 0.3 ? 0.5 : 0.74, 0.7, Math.max(0.3, hsl.l)); else nm.color.setHSL(0.2, 0.28, Math.min(0.42, hsl.l * 0.95)); done.set(m.material, nm); } m.material = done.get(m.material); }); }
-  // Future: hover cars streaming along sky lanes above the streets (one group, so the chunk freezer leaves it moving)
-  const sky = FUT ? skyTraffic(group, W, D, rng) : null;
+  // Future: hover cars streaming along sky lanes above the streets (one group, so the chunk freezer leaves it moving).
+  /* Dec 14 2026, Sean: "two cars spawn right where the player spawns... please remove them". They were these 14: since the town's scenery is baked per chunk (v1.23.7) their parts were baked into the middle chunk, a pile on the ground at the town's centre in every game. skyTraffic now starts each car in its lane so the chunk sorters leave the group alone, and they fly again in every game (Sean, same day: "Yes add flying cars back to all future maps") */
+  const sky = FUT && SKY_CARS ? skyTraffic(group, W, D, rng) : null;
   return { group, obstacles, cols, rows, updateRain: (dt) => { updateRain(dt); if (sky) sky(dt); updateLandmarks(dt); updateProps(dt); season.update(dt); detail.update(dt); }, season, detail, buildings, cars, hazards, props, knock };
 }
