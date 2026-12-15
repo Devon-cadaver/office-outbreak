@@ -6,7 +6,7 @@
    --skip: tap to skip at that many seconds into the cinematic, and check the menu comes up with nothing pressed underneath */
 const { launch, deadline, BASE } = require('./pw.cjs');
 const fs = require('fs'), path = require('path');
-const ALL = ['lastflight', 'science', 'wall', 'pieces', 'leader', 'cow', 'fight'];
+const ALL = ['lastflight', 'science', 'wall', 'pieces', 'leader', 'cow', 'fight', 'forecast', 'chasers', 'moving'];
 const argv = process.argv.slice(2), opt = Object.fromEntries(argv.filter((a) => a.startsWith('--')).map((a) => { const [k, v] = a.slice(2).split('='); return [k, v ?? true]; }));
 let ids = argv.filter((a) => !a.startsWith('--')); if (!ids.length || ids[0] === 'all') ids = ALL;
 const OUT = path.join(__dirname, 'results', 'cine'); fs.mkdirSync(OUT, { recursive: true });

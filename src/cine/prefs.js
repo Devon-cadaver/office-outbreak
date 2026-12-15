@@ -12,6 +12,9 @@ export const CINE = [
   ['leader', 'Take Me to Your Leader', 'bu', 'saucer', 19, 'big town, a square, hot dog kiosk, tables, diners, waiter, saucer, cars, a dollar', 'Little Green Man at the Rodeo from the radio, beam, alien chirps, crunches'],
   ['cow', 'The Cow Incident', 'bu', 'saucer', 17, 'farm at night, saucer, cow, pilot, the crash', 'Little Green Man at the Rodeo from the radio, beam, moos, alien chirps, the bang'],
   ['fight', 'Fight Night', 'kj', 'kaiju', 23, 'big town at dusk, a ring in a square, Scorchback, Mike Ferguson, referee, townsfolk, a row of buildings that breaks', 'Tatsumaki Justice from the radio, bell, roars, ropes, stomps, buildings coming down'],
+  ['forecast', 'The Forecast', 'ta', 'twister', 18, 'big town, a square, weatherman, hair piece, umbrella, weather board, camera on a tripod, cameraman, the twister', 'Tornado Alley from the radio, voices, thunder, rumble, screams'],
+  ['chasers', 'Storm Chasers', 'ta', 'twister', 18, 'big town, the avenue, the storm chaser truck, two chasers, fleeing cars, the twister, a rooftop', 'What a Beautiful Disaster from the radio, horns, camera pops, thunder, tyres'],
+  ['moving', 'Moving Day', 'ta', 'twister', 19, 'big town, one of its own houses (lifted whole), a van, a family with boxes, an empty lot, a SOLD sign, the twister', 'Clean Slate from the radio, voices, rumble, the landing'],
 ].map(([id, name, game, vehicle, dur, assets, audio], i) => ({ id, n: i + 1, name, game, vehicle, dur, assets, audio }));
 export const CINE_BY = Object.fromEntries(CINE.map((c) => [c.id, c]));
 export const CINE_GAME = { ta: ['tornado.html', '🌪️', 'Tornado Time!'], kj: ['kaiju.html', '🦖', 'Kaiju Madness'], ar: ['airraid.html', '🧟', 'Zombie Air Raid'], bu: ['beamup.html', '🛸', "Beam 'Em Up!"], bl: ['blob.html', '🟣', 'Blob Unleashed!'], hh: ['horde.html', '🧠', 'Horde Havoc!'] };

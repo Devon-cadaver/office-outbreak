@@ -13,7 +13,7 @@ const fs = require('fs'), path = require('path');
 const OUT = path.join(__dirname, 'results', 'cine'); fs.mkdirSync(OUT, { recursive: true });
 const which = process.argv[2] || 'all', want = (k) => which === 'all' || which === k;
 deadline(30 * 60000, 'cineflow');
-const ALL = ['lastflight', 'science', 'wall', 'pieces', 'leader', 'cow', 'fight'];
+const ALL = ['lastflight', 'science', 'wall', 'pieces', 'leader', 'cow', 'fight', 'forecast', 'chasers', 'moving'];
 const res = []; const ok = (name, pass, info) => { const r = { test: name, pass: !!pass, ...info }; res.push(r); console.log(JSON.stringify(r)); };
 const watch = (page) => { const errs = []; page.on('pageerror', (e) => errs.push('pageerror: ' + e.message)); page.on('console', (m) => { if (m.type() === 'error') errs.push('error: ' + m.text().slice(0, 200)); }); return errs; };
 const cineGone = (page) => page.waitForFunction(() => !document.getElementById('cine'), null, { timeout: 60000 }).then(() => true, () => false);
@@ -24,7 +24,7 @@ const cineGone = (page) => page.waitForFunction(() => !document.getElementById('
   if (want('launch')) { /* the real way in (index.html, the radio out in the frame), a new player with no settings saved: TAP TO PLAY waits over a
        film's first frame with no music; the tap starts the film and its own song together; the song plays on into the menu without starting again;
        the next launch plays a different film; coming back from a game plays none */
-    const page = await ctx.newPage(), errs = watch(page), SONG = { lastflight: 'napalm-requiem', science: 'the-whole-damn-world', wall: 'napalm-requiem', pieces: 'beam-beam-baby', leader: 'little-green-man-at-the-rodeo', cow: 'little-green-man-at-the-rodeo', fight: 'tatsumaki-justice' };
+    const page = await ctx.newPage(), errs = watch(page), SONG = { lastflight: 'napalm-requiem', science: 'the-whole-damn-world', wall: 'napalm-requiem', pieces: 'beam-beam-baby', leader: 'little-green-man-at-the-rodeo', cow: 'little-green-man-at-the-rodeo', fight: 'tatsumaki-justice', forecast: 'tornado-alley', chasers: 'what-a-beautiful-disaster', moving: 'clean-slate' };
     await page.goto(BASE + 'menu.html'); await page.evaluate(() => localStorage.removeItem('oo_cine')); await page.goto('about:blank');
     const state = () => page.evaluate(() => { const w = document.getElementById('app').contentWindow, b = w.document.body.classList, c = w.__menu.cine, st = window.__radio.songState(); return { id: w.__menu.cineId, tap: b.contains('tap'), ready: b.contains('ready'), phase: c && c.phase, t: c ? +(+c.t).toFixed(2) : -1, song: st && !st.paused ? st.src : null, songT: st ? +st.t.toFixed(2) : -1, cineEl: !!w.document.getElementById('cine'), tapSeen: +getComputedStyle(w.document.getElementById('tap')).opacity > 0.5 }; });
     const open = async () => { await page.goto(BASE + 'index.html'); return page.waitForFunction(() => { const w = document.getElementById('app').contentWindow; return w && w.__menu && w.__menu.cine && w.__menu.cine.phase === 'ready'; }, null, { timeout: 120000 }).then(() => true, () => false); };
