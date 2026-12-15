@@ -1,155 +1,109 @@
-/* Horde Havoc! cinematics: 09 Monday Morning, 10 The Last Lawn Party, 11 The Great Wall of Dead. The game's own people and zombies;
-   the wall of dead is one instanced crowd (crowd.js), hundreds of zombies in a single draw; see director.js. */
-import * as THREE from 'three';
-import { V, rnd, span, ease, clamp, pick, OUTFITS, ZLOOKS } from './kit.js';
+/* Horde Havoc!'s film: 03 The Great Wall of Dead. The game's own people and zombies; the horde is instanced crowds (K.horde),
+   hundreds of zombies in a few draws; see director.js. */
+import { V, rnd, span, ease } from './kit.js';
 
 const MORNING = [[0, '#6aa8e8'], [0.42, '#b8d8f0'], [0.52, '#fff0d8'], [1, '#5a6a5a']];
-const NIGHT = [[0, '#04030a'], [0.3, '#0e0a20'], [0.48, '#2a1a40'], [0.55, '#3a2a4a'], [1, '#0a0e0a']];
-const GREEN = [0x8ab86a, 0x9ac87a, 0x7aa85a, 0xa8c890];
-
-/* a walk signal: a post with a lamp whose sign swaps between DON'T WALK and WALK */
-function signal(K, x, z, ry = 0) { const g = K.group(x, 0, z); g.rotation.y = ry; K.box(0.08, 1.6, 0.08, 0x3a3a40, 0, 0.8, 0, g); K.box(0.42, 0.42, 0.16, 0x2a2a2e, 0, 1.5, 0, g);
-  const no = K.sign(["DON'T", 'WALK'], 0.36, 0.36, { bg: '#1a0808', fg: '#ff4a2a', size: 0.11 }), go = K.sign(['WALK'], 0.36, 0.36, { bg: '#081a10', fg: '#f4fff4', size: 0.13 }); for (const s of [no, go]) { s.position.set(0, 1.5, 0.085); g.add(s); } go.visible = false;
-  return { g, set(walk) { no.visible = !walk; go.visible = walk; } }; }
 
 export default {
-  /* ---------- 09 MONDAY MORNING: commuters at the crossing with their coffees, grumbling about Monday. One of them is a zombie with a
-     briefcase, waiting as patiently as anyone. WALK. Halfway across he bites his neighbour, who bites hers, and so on all the way over.
-     At the far side the whole crowd, every one a zombie now, waits politely for the next WALK ---------- */
-  monday(K) {
-    K.sky(MORNING); K.fog(0xc8d8e8, 26, 110); K.light({ sky: 0xffffff, ground: 0x5a5a5a, hemi: 1.6, sun: 0xfff0d8, sunK: 1.1, at: [-5, 9, 7] });
-    K.ground(0x6a6a6a, 240, 240, -0.02); K.town({ cols: 9, rows: 7, seed: 41, rows0: [3], cols0: [4], solid: [[3, 2], [5, 2], [3, 4], [5, 4]] }); /* buildings on all four corners (no park trees in the way) */
-    for (let i = 0; i < 7; i++) K.box(0.36, 0.02, 2.4, 0xf2f2f2, -0.85 + i * 0.3, 0.012, 0);
-    const sA = signal(K, -1.3, 1.5, 0.3), sB = signal(K, 1.4, -1.6, Math.PI);
-    K.clear(2.2, 4.2, -2.4, 1.4); K.clear(-1.9, 1.9, 2.6, 6.8); /* (the tracking shot's path and the opening shot) */
-    const N = 7, folk = [], zom = [], DRESS = ['suit', 'pink', 'worker', 'vest', 'hoodie', 'suit', 'plaid']; for (let i = 0; i < N; i++) { const at = V(-0.9 + (i % 4) * 0.32 - (i > 3 ? 0.15 : 0), 0, 1.55 + (i > 3 ? 0.4 : 0)); const h = K.person(DRESS[i], { at }), z = K.zombie({ at, outfit: DRESS[i] }); h.rotation.y = z.rotation.y = Math.PI; z.visible = false; folk.push(h); zom.push(z);
-      K.cyl(0.18, 0.3, 0.18, 0xffffff, 0.5, 1.3, 0.3, h); }
-    const first = K.zombie({ at: V(0.45, 0, 1.6), outfit: 'suit' }); first.rotation.y = Math.PI; K.box(0.7, 0.5, 0.18, 0x4a2a1a, 0.45, 0.6, 0, first);
-    const all = [first, ...zom]; let bitten = 0;
-    const cars = [K.car(0xd8423a, V(-9, 0, -0.6)), K.car(0x3f6fd8, V(9, 0, 0.6))]; cars[0].rotation.y = Math.PI / 2; cars[1].rotation.y = -Math.PI / 2;
-    return { dur: 18, music: ['march', 15.6], logo: { at: 15.8, style: 'stomp' },
-      shots: [
-        { at: 0, p0: [1.0, 1.5, 6.2], p1: [0.8, 1.2, 5.0], l0: [-0.2, 0.8, 1.4], fov0: 40 },
-        { at: 2.6, p0: [-0.3, 0.75, 3.4], p1: [-0.1, 0.72, 3.0], l0: [-0.3, 0.6, 1.6], fov0: 34 },
-        { at: 4.6, p0: [0.8, 0.62, 2.6], l0: [0.45, 0.6, 1.6], fov0: 28 },
-        { at: 6.0, p0: [-1.2, 0.5, 2.3], l0: [-1.3, 1.5, 1.5], fov0: 30 },
-        { at: 6.8, pos: (t) => V(3.2, 1.0, 0.6 - span(t, 6.8, 13.6) * 2.2), look: (t) => V(0, 0.5, 1.4 - span(t, 6.8, 13.6) * 2.8), fov0: 42 },
-        { at: 10.6, p0: [-0.9, 2.6, 4.6], p1: [-0.8, 2.2, 3.8], l0: [0, 0.4, 0], fov0: 46 },
-        { at: 13.6, p0: [1.2, 0.7, -3.6], p1: [1.0, 0.6, -3.1], l0: [0.3, 0.6, -1.6], fov0: 38 },
-        { at: 15.8, p0: [0.5, 1.6, -5.5], p1: [0.5, 3.2, -9], l0: [0.3, 0.8, -1.2], l1: [0, 1.6, 0], fov0: 44, e: 'out' },
-      ],
-      ev: [
-        [0.4, () => K.say(folk[1], 'man', 3, { vowel: 'u', slow: 1.4 })], [1.4, () => K.say(folk[2], 'woman', 3, { vowel: 'o' })], [2.7, () => K.say(folk[0], 'man', 4, { vowel: 'u' })], [3.8, () => K.say(folk[3], 'old', 2)],
-        [4.7, () => K.say(first, 'zombie', 2, { slow: 1.2 })], [5.6, () => K.snd.game('honk')], [6.1, () => { sA.set(true); sB.set(true); }], [6.15, () => K.snd.fx.beep(1500)], [6.5, () => K.snd.fx.beep(1500)], [6.85, () => K.snd.fx.beep(1500)], [7.2, () => K.snd.fx.beep(1500)],
-        [6.8, () => { for (const p of [...folk, first]) K.walk(p, 0.8); }],
-        ...Array.from({ length: N }, (_, i) => [8.0 + i * 0.6, () => { const h = folk[i], z = zom[i]; z.position.copy(h.position); z.rotation.y = h.rotation.y; h.visible = false; z.visible = true; K.walk(z, 0.6); z.userData.bt = K.t; bitten++; K.snd.game(i % 2 ? 'groan' : 'hurt'); if (i % 3 === 0) K.say(h, 'man', 2, { shout: true, pitch: 1.6 }); }]),
-        [10.6, () => { K.snd.game('honk'); K.snd.game('scream'); }], [12.4, () => K.snd.game('honk')],
-        [13.7, () => { sA.set(false); sB.set(false); for (const z of all) K.walk(z, 0); }], [14.6, () => K.say(first, 'zombie', 3, { pitch: 1.1, slow: 1.3 })], [15.3, () => { sB.set(true); K.snd.fx.beep(1500); }],
-      ],
-      update(t, dt) {
-        const walking = t > 6.8 && t < 13.7; for (const p of [...folk, ...all]) { if (walking && p.visible) p.position.z -= dt * 0.55; if (p.visible && p.userData.cSp && t > 15.3) p.position.z -= dt * 0.3; }
-        if (t > 15.3) for (const z of all) K.walk(z, 0.5);
-        for (const z of all) if (z.userData.bt != null) K.squash(z, Math.max(0, 0.22 - (t - z.userData.bt) * 0.6));
-        if (t < 6) first.rotation.z = Math.sin(t * 1.3) * 0.04;
-        /* traffic: a car each way, stopping at the lights */
-        cars[0].position.x = t < 6 ? -9 + span(t, 0, 5.6, ease.out) * 6.6 : t < 13.7 ? -2.4 : -2.4 + (t - 13.7) * 4; cars[0].userData.go = t < 5.6 || t > 13.7 ? 1 : 0;
-        cars[1].position.x = t < 6 ? 9 - span(t, 0.6, 5.8, ease.out) * 6.4 : t < 13.7 ? 2.6 : 2.6 - (t - 13.7) * 4; cars[1].userData.go = cars[0].userData.go;
-        void bitten;
-      } };
-  },
-
-  /* ---------- 10 THE LAST LAWN PARTY: a kid sneaks into the cemetery at night with a boombox and presses play. Hands come up out of the
-     graves. The dead climb out, and start to dance. A full dance-off round the boombox before he turns round. He screams, then shrugs,
-     and joins in: they lift him up and carry him over the crowd ---------- */
-  lawn(K) {
-    K.sky(NIGHT); K.fog(0x1a1430, 16, 80); K.light({ sky: 0xb8aaf0, ground: 0x283828, hemi: 1.75, sun: 0xc8d4ff, sunK: 0.95, at: [4, 8, 9] });
-    K.ground(0x1e2a1a, 240, 240, -0.02); K.town({ cols: 9, rows: 7, seed: 5 });
-    const lawn = K.ground(0x2a4a24, 9, 7, 0.005); lawn.position.set(0, 0.005, 12); const stones = [], Z = [];
-    for (let i = 0; i < 10; i++) { const x = -3.2 + (i % 5) * 1.6, z = 10.6 + ((i / 5) | 0) * 1.9, s = K.group(x, 0, z); K.box(0.42, 0.55, 0.12, 0x8a8a92, 0, 0.27, 0, s); K.ball(0.42, 0.2, 0.12, 0x8a8a92, 0, 0.55, 0, s); K.box(0.5, 0.02, 0.9, 0x3a2a1a, 0, 0.01, 0.55, s); stones.push(s);
-      const z0 = K.zombie({ at: V(x, -0.75, z + 0.55), outfit: pick(OUTFITS), kind: i % 2 ? ZLOOKS[(i >> 1) % ZLOOKS.length] : 'classic' }); z0.rotation.y = rnd(-0.5, 0.5) + (z > 11.5 ? Math.PI : 0); z0.userData.rise = 3.4 + i * 0.28; z0.userData.dance = i % 3; Z.push(z0); }
-    const kid = K.person('hoodie', { at: V(0.4, 0, 14.2) }); kid.rotation.y = Math.PI; const box = K.group(0.4, 0.62, 13.6); K.box(0.6, 0.32, 0.16, 0x2a2a2e, 0, 0, 0, box); for (const x of [-0.17, 0.17]) K.cyl(0.18, 0.04, 0.18, 0x888890, x, 0, 0.08, box).rotation.x = Math.PI / 2; K.box(0.06, 0.04, 0.04, 0xff3a3a, 0, 0.12, 0.08, box);
-    const rock = K.box(0.9, 0.6, 0.5, 0x5a5a62, 0.4, 0.3, 13.6); void rock; const fx = K.fires(); let up = false;
-    return { dur: 18, logo: { at: 15.8, style: 'stomp' }, song: ['everybodys-dead', 316.5, 2.5], /* (the boombox starts the music: Horde Havoc!'s own song) */
-      shots: [
-        { at: 0, p0: [0.4, 2.2, 19], p1: [0.4, 1.6, 17], l0: [0.2, 0.6, 12.5], fov0: 40 },
-        { at: 2.4, p0: [0.9, 0.95, 14.6], l0: [0.4, 0.7, 13.6], fov0: 30 },
-        { at: 3.4, p0: [-0.75, 0.48, 12.25], p1: [-0.8, 0.5, 12.0], l0: [-1.6, 0.25, 11.15], fov0: 40 },
-        { at: 5.2, p0: [1.8, 1.0, 15.2], p1: [1.2, 1.2, 15.8], l0: [0, 0.4, 11.6], fov0: 48 },
-        { at: 8.0, pos: (t) => V(Math.sin(t * 0.5) * 5, 1.1, 12.2 + Math.cos(t * 0.5) * 5), look: () => V(0, 0.4, 12), fov0: 46 },
-        { at: 11.6, p0: [0.4, 0.8, 15.6], p1: [0.4, 0.75, 15.2], l0: [0.4, 0.55, 14.2], fov0: 32 },
-        { at: 13.2, p0: [-2.8, 1.3, 16.5], p1: [-2.2, 1.6, 17], l0: [0.3, 1.1, 13.4], fov0: 42 },
-        { at: 15.8, p0: [0.4, 2, 19], p1: [0.4, 3.6, 23.5], l0: [0.2, 1, 12.5], l1: [0.2, 2, 10], fov0: 44, e: 'out' },
-      ],
-      ev: [
-        [0.4, () => K.say(kid, 'kid', 3, { vowel: 'o' })], [2.5, () => K.snd.game('click')], [3.4, () => K.snd.fx.rumble(1.5, 0.6)], [3.6, () => K.snd.game('groan')],
-        [5.3, () => K.snd.game('groan')], [6.4, () => K.say(Z[2], 'zombie', 3, { pitch: 1.2 })], [8.0, () => K.snd.game('groan')], [10.6, () => K.say(Z[6], 'zombie', 4, { pitch: 1.3 })],
-        [11.7, () => K.say(kid, 'kid', 4, { shout: true, pitch: 1.5 })], [12.4, () => K.snd.game('scream')], [13.2, () => { K.say(kid, 'kid', 2, { ask: true }); up = true; }], [14.2, () => K.snd.fx.boing()], [15.2, () => K.snd.game('groan')],
-      ],
-      update(t, dt) {
-        const beat = Math.sin(t * Math.PI * 2.5), hop = Math.abs(Math.sin(t * Math.PI * 2.5)); box.scale.setScalar(t > 2.5 ? 1 + hop * 0.06 : 1);
-        kid.position.y = t > 2.5 && t < 11.6 ? hop * 0.06 : 0; kid.rotation.y = t < 11.6 ? Math.PI + Math.sin(t * 2.5) * 0.4 : 0; if (t > 2.5 && t < 11.6) kid.rotation.z = beat * 0.12;
-        for (const z of Z) { const u = z.userData; const r = clamp((t - u.rise) / 1.4); z.position.y = -0.75 + ease.out(r) * 0.75; if (r > 0 && r < 1 && Math.random() < dt * 6) fx.puff('dust', V(z.position.x, 0.05, z.position.z), 0.6);
-          if (r >= 1 && t > 6.5) { const d = u.dance; z.position.y = hop * 0.08; z.rotation.z = d === 0 ? beat * 0.25 : 0; z.rotation.y = d === 1 ? Math.sin(t * 3) * 1.2 : z.rotation.y; if (d === 2) K.squash(z, hop * 0.15); }
-          if (t > 13.2 && t < 15.8) { z.position.x += (kid.position.x - z.position.x) * dt * 0.6; z.position.z += (14 - z.position.z) * dt * 0.6; } }
-        if (up) { const k = span(t, 13.6, 14.4, ease.back); kid.position.set(0.4 + Math.sin(t * 2) * 0.3 * k, 0.75 * k + hop * 0.05, 14.2); kid.rotation.set(-1.2 * k, Math.PI, Math.sin(t * 4) * 0.2); }
-      } };
-  },
-
-  /* ---------- 11 THE GREAT WALL OF DEAD: main street at lunchtime; a man reads his paper on a bench, people stroll by. A rumble; dust
-     at the far end of the street. Then the wall: hundreds of zombies of every kind (Horde Havoc!'s own looks), packed kerb to kerb
-     and piled two and three high at the front, pouring down the street. Everyone runs. The flood parts round the bench. He turns the
-     page. A zombie steps out of the crowd, sits down beside him and reads over his shoulder. (Rebuilt Dec 14: every zombie stands on
-     the street or on the ones beneath it, none in the air) ---------- */
+  /* ---------- 03 THE GREAT WALL OF DEAD (re-shot Dec 14 to Sean's brief: a bigger city, hundreds of zombies that flow as one, seen from
+     above like the game; "the zombies are running and then they notice the guy at the little food stand and they grab him and eat
+     him"). A little square beside the avenue of a big city: a hot dog stand, the vendor with his headphones on, two customers. Far up
+     the avenue the horde comes running, kerb to kerb, every kind of zombie (Horde Havoc!'s own looks). People run ahead of it; the
+     customers run. The flood goes past behind his back. One zombie skids to a stop and sniffs. Then all of them stop, and turn, and
+     look. He takes a hot dog round with him: "...hot dog?" The song (Napalm Requiem from its start) is all but silent from 11 s and
+     comes in at 12.95: that is when they all go for him ---------- */
   wall(K) {
-    K.sky(MORNING); K.fog(0xd0d8e0, 24, 100); K.light({ sky: 0xffffff, ground: 0x4a4a3a, hemi: 1.5, sun: 0xfff0d8, sunK: 1.1, at: [-4, 10, 6] });
-    K.ground(0x5a7a3a, 240, 240, -0.02); K.town({ cols: 11, rows: 7, seed: 88, cols0: [5], rows0: [3], solid: [[4, 1], [4, 2], [4, 4], [4, 5], [6, 1], [6, 2], [6, 4], [6, 5]] }); /* main street: the avenue at x 0, z -7.5 to 7.5, buildings both sides, one cross street at z 0 */
-    K.clear(0.45, 1.65, 1.2, 6.2); K.clear(-1.65, -0.45, 0.2, 2.8); K.clear(-1.0, 1.0, 3.4, 7.6); /* (the bench's stretch of pavement and the camera spots) */
-    const SW = 0.1, BZ = 2.9; /* pavement height; the bench's place along the street */
-    const bench = K.group(1.22, SW, BZ); bench.rotation.y = -Math.PI / 2; /* on the east pavement, facing the street */
-    K.box(1.1, 0.06, 0.36, 0x8a5a2a, 0, 0.3, 0, bench); K.box(1.1, 0.28, 0.05, 0x8a5a2a, 0, 0.5, -0.16, bench); for (const x of [-0.5, 0.5]) K.box(0.05, 0.3, 0.3, 0x333338, x, 0.15, 0, bench);
-    const man = K.person('suit', { at: V(1.25, SW + 0.33 - 0.27, BZ - 0.22) }); man.rotation.y = -Math.PI / 2; K.sit(man); /* (hips on the seat) */
-    /* his newspaper: two pages open at reading height, a headline on the front */
-    const paper = K.group(0, 1.75, 0.62, man); for (const sd of [-1, 1]) { const pg = K.sign(sd < 0 ? ['DAILY', 'NEWS'] : ['ALL', 'QUIET'], 0.62, 0.82, { bg: '#ecebe2', fg: '#22222a', size: 0.16, double: true }); pg.position.set(sd * 0.3, 0, 0); pg.rotation.y = sd * 0.25; paper.add(pg); }
-    const pal = K.zombie({ at: V(0.2, 0, BZ + 0.3), kind: 'classic', outfit: 'plaid' }); pal.visible = false;
-    const folk = [[-1.2, -1.5], [-1.2, -3.4], [-1.25, 0.4], [1.2, -2.2], [1.2, -4.6], [1.25, 0.2], [-1.2, -5.8]].map(([x, z], i) => { const p = K.person(undefined, { at: V(x, SW, z), sp: 0.4 }); p.rotation.y = i % 2 ? 0 : Math.PI; p.userData.dir = i % 2 ? 1 : -1; return p; });
-    /* the wall: every zombie has a slot in the flood: across the street, how far behind the front, and its layer (0 on the street,
-       1 and 2 climbing over the ones beneath, only near the front where the pile is) */
-    const slots = [], D = K.rm ? 7 : 11; for (let d = 0; d < D; d += 0.33) for (let x = -1.38; x <= 1.39; x += 0.3) slots.push({ x: x + rnd(-0.06, 0.06), d: d + rnd(-0.1, 0.12), lay: 0 });
-    for (let d = 0.45; d < 4.4; d += 0.36) for (let x = -1.2; x <= 1.21; x += 0.32) if (Math.random() < 0.78) slots.push({ x: x + rnd(-0.07, 0.07), d: d + rnd(-0.08, 0.08), lay: 1 });
-    for (let d = 0.9; d < 2.9; d += 0.4) for (let x = -1.0; x <= 1.01; x += 0.34) if (Math.random() < 0.6) slots.push({ x: x + rnd(-0.07, 0.07), d: d + rnd(-0.08, 0.08), lay: 2 });
-    const H = K.horde(slots.length), wave = H.all; wave.forEach((o, i) => { const s = slots[i]; o.userData.slot = s; o.userData.lean = s.lay ? rnd(0.7, 1.15) : rnd(0.05, 0.3); o.userData.yaw = rnd(-0.25, 0.25); o.userData.bob = Math.random() * 6; });
-    const fx = K.fires(); let front = -8.6;
-    return { dur: 16, music: ['drama', 14.2], logo: { at: 14.4, style: 'rise' },
+    const PI = Math.PI, sh = K.sh, SX = 4.5, SZ = 3.0, VZ = 2.4, V0 = 3.4, STOP0 = 10.5, T1 = 12.95, HEAP = [SX, 2.75], HX = (t) => SX + V0 * (t - 9.4); /* the stand, the vendor's spot, how fast they run, when they stop, when they charge, where the front runner is */
+    K.sky(MORNING); K.fog(0xd0d8e0, 70, 230); K.light({ sky: 0xffffff, ground: 0x4a4a3a, hemi: 1.6, sun: 0xfff0d8, sunK: 1.25, at: [8, 12, 8] });
+    K.ground(0x4a5a3a, 500, 500, -0.5); const city = K.town({ cols: 29, rows: 19, seed: 88, rows0: [9, 4, 14], cols0: [14, 7, 21] }); const fx = K.fires(); if (city.detail && city.detail.sky) city.detail.sky(false, false);
+    /* the avenue is the horde's: nothing parked or planted in it. Beside it a little square (lots cleared and paved) for the stand */
+    const inSq = (x, z) => x > 1.5 && x < 7.5 && z > 1.5 && z < 10.5;
+    for (const p of city.props) if (Math.abs(p.z) < 1.45 || inSq(p.x, p.z)) p.g.visible = false; K.clear(-44, 44, -1.45, 1.45); K.clear(1.4, 7.6, 1.4, 10.6); for (const b of city.blds) if (inSq(b.pos.x, b.pos.z)) K.hide(b);
+    K.box(6, 0.12, 9, 0x9aa4a8, 4.5, 0.045, 6); K.paint(1, 1, (x, w, h) => { x.fillStyle = '#8a959a'; x.fillRect(0, 0, w, h); x.fillStyle = '#b6c0c4'; x.fillRect(2, 2, w - 4, h - 4); x.fillStyle = '#a4aeb2'; x.fillRect(w / 2 - 6, h / 2 - 6, 12, 12); }, { rep: [6, 9], lit: true, flat: true, at: [4.5, 0.108, 6], px: 64 });
+    for (const [x, z] of [[2.05, 9.9], [6.95, 9.9], [2.05, 7.4], [6.95, 7.4]]) { K.box(0.7, 0.32, 0.7, 0x7a6a5a, x, 0.26, z); K.ball(0.75, 0.7, 0.75, 0x3a8a4a, x, 0.7, z); }
+    for (const x of [3.6, 5.4]) { K.box(1.0, 0.06, 0.34, 0x8a5a2a, x, 0.4, 9.9); K.box(1.0, 0.26, 0.05, 0x8a5a2a, x, 0.58, 10.05); for (const sx of [-0.42, 0.42]) K.box(0.05, 0.3, 0.3, 0x333338, x + sx, 0.25, 9.9); }
+    /* the stand: a cart with HOT DOGS on its front, sausages and sauce on top, an umbrella at one end */
+    const cart = K.group(SX, 0.1, SZ); K.box(1.15, 0.5, 0.6, 0xd8281e, 0, 0.47, 0, cart); K.box(1.2, 0.05, 0.66, 0xdadfe2, 0, 0.745, 0, cart); for (const sx of [-0.38, 0.38]) for (const sz of [-0.31, 0.31]) K.cyl(0.34, 0.07, 0.34, 0x222226, sx, 0.17, sz, cart).rotation.x = PI / 2;
+    const sg = K.sign(['HOT DOGS'], 1.05, 0.3, { bg: '#fff2c8', fg: '#c8201a', size: 0.2, px: 200 }); sg.position.set(0, 0.47, 0.305); cart.add(sg);
+    for (let i = 0; i < 4; i++) { K.box(0.2, 0.06, 0.09, 0xe8b86a, -0.38 + i * 0.22, 0.8, 0.12, cart); K.cyl(0.05, 0.24, 0.05, 0xb8402a, -0.38 + i * 0.22, 0.84, 0.12, cart).rotation.z = PI / 2; } K.cyl(0.09, 0.24, 0.09, 0xf2c430, 0.42, 0.89, -0.15, cart); K.cyl(0.09, 0.24, 0.09, 0xd8281e, 0.26, 0.89, -0.15, cart);
+    const brolly = K.group(SX - 0.74, 0.1, SZ - 0.1), bv = V(); K.cyl(0.05, 1.9, 0.05, 0xdadfe2, 0, 0.95, 0, brolly); K.cone(1.7, 0.42, 1.7, 0xd8281e, 0, 1.98, 0, brolly); K.cone(1.02, 0.26, 1.02, 0xfff2c8, 0, 2.07, 0, brolly); let bfly = 0;
+    /* the vendor (white shirt, paper hat, headphones: he hears none of it) and two customers */
+    const ven = K.person('worker', { at: V(SX, 0.1, VZ), s: 0.34, skin: { outfit: { shirt: 0xffffff, pants: 0x2a2a34, hair: 0x4a3020, tie: null } } }); let nod = 0, arm = -0.9;
+    const vh = ven.userData.head, hatM = K.mat(0xffffff), gear = []; if (vh) { gear.push(K.box(0.5, 0.24, 0.5, hatM, 0, 0.8, 0, vh)); for (const sx of [-0.4, 0.4]) gear.push(K.box(0.12, 0.34, 0.34, 0x2a6ac8, sx, 0.36, 0, vh)); gear.push(K.box(0.86, 0.07, 0.1, 0x222226, 0, 0.62, 0, vh)); }
+    K.pose(ven, (u) => { if (u.head) u.head.rotation.x = nod; if (u.armR) u.armR.rotation.x = arm; });
+    const hat = K.box(0.26, 0.13, 0.26, hatM), hv = V(); hat.visible = false; const shoe = K.box(0.1, 0.07, 0.2, 0x3a2a1a), sv = V(); shoe.visible = false;
+    const cust = [[4.1, 3.85, 'pink'], [4.95, 3.9, 'hoodie']].map(([x, z, o]) => { const c = K.person(o, { at: V(x, 0.1, z), s: 0.32 }); c.rotation.y = PI; return c; }); let fled = false;
+    /* people running ahead of the horde down the avenue */
+    const ahead = [[2.2, -0.7], [3.1, 0.5], [3.9, -0.2], [5.0, 0.8], [6.2, -0.9]].map(([d, z]) => { const c = K.person(undefined, { at: V(HX(0) + d, 0, z), sp: 3.2, panic: true }); c.rotation.y = PI / 2; c.userData.d = d; return c; });
+    /* the horde: hundreds (fewer on a slow device), drawn as crowds (K.horde). Each has its place in the column: how far behind the
+       front runner, and its lane across the avenue; they run as one, and nobody swaps places */
+    const N = K.rm || K.lite ? 300 : 700, H = K.horde(N), Z = H.all, pts = [];
+    for (let r = 0, d = 0; pts.length < N; d += 0.34, r++) for (let k = 0; k < 8; k++) { if (d < 2.6 && Math.random() > 0.2 + 0.3 * d) continue; const pd = d + rnd(-0.1, 0.1), pz = -1.19 + k * 0.34 + (r % 2 ? 0.12 : -0.05) + rnd(-0.08, 0.08); if (Math.abs(pd - 2.6) < 0.4 && pz > 0.8) continue; /* (the place of the one who stops first) */ pts.push([pd, pz]); }
+    Z.forEach((o, i) => { const [d, z] = pts[i], u = o.userData; o.rotation.order = 'YXZ'; u.d = d; u.lane = z; u.ph = Math.random() * 6.28; u.stop = STOP0 + Math.abs(HX(STOP0) - d - SX) * 0.026 + rnd(0, 0.2); u.v2 = rnd(4.3, 5.8); u.lean = rnd(0.24, 0.38); o.position.set(HX(0) - d, Math.abs(z) > 1.05 ? 0.1 : 0, z); o.rotation.y = PI / 2; });
+    /* the one who notices: one of the games' own zombie figures, running along the kerb on the stand's side */
+    const nz = K.zombie({ at: V(HX(0) - 2.6, 0.1, 1.2), kind: 'classic', outfit: 'plaid', sp: 3 }); nz.rotation.y = PI / 2; let sniff = 0; K.pose(nz, (u) => { if (u.head) u.head.rotation.x = -0.55 * sniff; });
+    /* where each ends up when they go for him: the places nearest the stand, in the square and in the avenue beside it, handed out
+       nearest first so that nobody has to push through anybody */
+    const slots = []; for (let r = 0, z = -1.3; z <= 4.3; z += 0.27, r++) for (let x = -34 + (r % 2) * 0.155; x < 40; x += 0.31) { if (!(z <= 1.36 || (x > 1.7 && x < 7.3))) continue; slots.push({ x: x + rnd(-0.05, 0.05), z: z + rnd(-0.05, 0.05), r: Math.hypot(x - HEAP[0], z - HEAP[1]) }); }
+    slots.sort((a, b) => a.r - b.r); let charged = false;
+    const dist = (o) => Math.hypot(o.position.x - HEAP[0], o.position.z - HEAP[1]), charge = () => { charged = true; Z.slice().sort((a, b) => dist(a) - dist(b)).forEach((o, i) => { o.userData.slot = slots[Math.min(i, slots.length - 1)]; o.userData.go = T1 + Math.min(0.5, dist(o) * 0.02); }); };
+    const buns = []; for (let i = 0; i < 7; i++) { const g = K.group(SX, -5, SZ); K.box(0.2, 0.06, 0.09, 0xe8b86a, 0, 0, 0, g); K.cyl(0.05, 0.24, 0.05, 0xb8402a, 0, 0.04, 0, g).rotation.z = PI / 2; g.visible = false; buns.push({ g, v: V(), on: false }); }
+    const P = V(), L = V(); let T = 0, dustT = 0;
+    return { dur: 18.4, logo: { at: 15.8, style: 'rise' },
       shots: [
-        { at: 0, p0: [-0.45, 0.5, 4.3], p1: [-0.35, 0.48, 3.9], l0: [1.15, 0.45, BZ - 0.15], fov0: 40 },
-        { at: 2.8, p0: [0.25, 0.32, 4.6], l0: [0, 0.7, -7], l1: [0, 0.9, -8], fov0: 44 },
-        { at: 4.4, p0: [0.15, 0.5, 6.8], l0: [0, 0.55, -7.2], l1: [0, 0.6, -6], fov0: 22 },
-        { at: 6.2, p0: [-0.75, 0.42, 6.9], p1: [-0.8, 0.45, 6.3], l0: [0, 0.6, -3], fov0: 46 },
-        { at: 8.4, p0: [-1.25, 0.42, 1.9], p1: [-1.22, 0.44, 2.3], l0: [0.4, 0.5, -3], l1: [0.5, 0.45, -1], fov0: 48 },
-        { at: 10.2, p0: [1.32, 0.5, 4.9], p1: [1.3, 0.48, 4.5], l0: [1.1, 0.45, BZ - 0.1], fov0: 40 },
-        { at: 12.8, p0: [1.05, 1.35, 6.4], p1: [1.0, 1.5, 6.9], l0: [0.7, 0.3, 2.4], fov0: 42 },
-        { at: 14.4, p0: [0.6, 2, 7.4], p1: [0.2, 5.4, 10.2], l0: [0.4, 0.3, 1.5], l1: [0, 0, -4], fov0: 46, e: 'out' },
+        sh(0, [SX, 0.5, 3.2], [38, 40, 46], [SX, 0.5, 3.0], [30, 34, 13], 27), /* the big city, down to the little square */
+        { at: 2.5, fov0: 28, pos: (tt, k) => { L.set(HX(T) - 4, 0.4, 0); return P.set(...K.iso(L.x, L.y, L.z, 70 - 4 * k, 33, 24 - 4 * k)); }, look: () => L }, /* the horde coming down the avenue */
+        { at: 5.0, fov0: 27, pos: (tt, k) => { L.set(HX(T) - 1.4, 0.5, 0); return P.set(...K.iso(L.x, L.y, L.z, 86 - 2 * k, 22, 9.5 - 1.5 * k)); }, look: () => L }, /* the front runners, straight at us */
+        { at: 7.0, fov0: 28, pos: (tt, k) => { L.set(HX(T) - 9, 0, 0); return P.set(...K.iso(L.x, L.y, L.z, 12 + 6 * k, 64, 30)); }, look: () => L }, /* from right above: the flood */
+        sh(8.7, [SX - 0.4, 0.5, 2.3], [28, 31, 12], [SX, 0.5, 2.3], [22, 33, 10.5], 27), /* the stand; they go past behind his back */
+        sh(10.1, [SX + 0.1, 0.6, 1.8], [14, 30, 7.6], [SX + 0.1, 0.6, 1.8], [9, 32, 6.6], 27), /* one stops and sniffs */
+        sh(11.0, [1.5, 0.4, 0.8], [38, 44, 27], [1.8, 0.4, 0.8], [35, 46, 29], 27), /* all of them, stopped, looking */
+        sh(12.0, [SX, 0.6, 2.0], [44, 33, 6.6], [SX, 0.6, 2.0], [39, 35, 5.8], 27), /* "...hot dog?" */
+        sh(T1, [4.0, 0.4, 1.8], [30, 52, 21], [4.3, 0.4, 2.2], [26, 50, 17.5], 27), /* they all go for him */
+        sh(14.0, [SX, 1.3, 2.6], [24, 33, 11.5], [SX, 1.2, 2.6], [19, 37, 10], 27), /* up on their hands, and down */
+        sh(15.8, [SX, 0.8, 2.6], [30, 40, 16], [SX - 1, 0.5, 2], [38, 44, 46], 28, { e: 'out' }),
       ],
       ev: [
-        [0.5, () => K.snd.fx.tick()], [1.6, () => K.say(man, 'old', 2, { vowel: 'u' })], [2.8, () => { K.snd.fx.rumble(3, 1); K.shake(0.3); for (let i = 0; i < 6; i++) fx.puff('dust', V(rnd(-1.4, 1.4), 0.4, -7.4), 2.2); }],
-        [3.6, () => { K.snd.game('groan'); for (const p of folk) { K.walk(p, 0); p.rotation.y = Math.PI; } }],
-        [4.2, () => { K.snd.fx.rumble(4, 1.2); K.snd.game('groan'); K.shake(0.5); }], [6.2, () => K.say(folk[2], 'woman', 3, { shout: true, pitch: 1.5 })], [6.5, () => { for (const p of folk) { K.walk(p, 2); p.rotation.y = 0; } K.snd.game('scream'); }],
-        [8.0, () => K.snd.game('groan')], [9.4, () => { K.snd.game('groan'); K.shake(0.4); }], [11.1, () => { K.snd.fx.tick(); K.say(man, 'old', 2, { slow: 1.5 }); }],
-        [11.5, () => { pal.visible = true; K.walk(pal, 0.6); }], [12.25, () => { K.walk(pal, 0); K.sit(pal); pal.position.set(1.25, SW + 0.33 - 0.27, BZ + 0.3); pal.rotation.y = -Math.PI / 2 - 0.35; K.rebase(pal); K.squash(pal, 0.25); K.snd.fx.boing(0.6); }], [12.9, () => K.say(pal, 'zombie', 2, { ask: true })],
+        [1.8, () => K.snd.fx.rumble(3, 0.6)], [2.5, () => { K.snd.game('groan'); K.snd.fx.rumble(5, 1); }], [3.6, () => K.snd.game('groan')], [5.0, () => { K.snd.game('groan'); K.shake(0.25); }], [6.4, () => K.snd.game('groan')], [7.0, () => K.snd.fx.rumble(3, 1)], [8.2, () => K.snd.game('groan')],
+        [8.85, () => K.say(cust[0], 'woman', 3, { shout: true, pitch: 1.5 })], [9.05, () => { fled = true; K.snd.game('scream'); for (const c of cust) c.userData.panic = true; }], [9.5, () => K.snd.game('groan')],
+        [10.12, () => { K.snd.fx.slide(); fx.puff('dust', V(nz.position.x + 0.3, 0.15, 1.2), 0.7); }], [10.85, () => K.say(nz, 'zombie', 2, { ask: true })], [12.5, () => K.say(ven, 'man', 2, { ask: true })],
+        [T1, () => { K.snd.game('groan'); K.snd.fx.rumble(2.4, 1.5); K.shake(0.5); K.say(ven, 'man', 3, { shout: true, pitch: 1.6 }); K.squash(ven, -0.2); }], [13.1, () => K.snd.game('groan')],
+        [13.22, () => { K.snd.fx.bonk(); K.snd.game('scream'); K.shake(0.3); bfly = 1; bv.set(1.2, 7.5, 2.4); for (const b of buns) { b.on = true; b.g.visible = true; b.g.position.set(SX + rnd(-0.4, 0.4), 0.95, SZ); b.v.set(rnd(-2.5, 2.5), rnd(4, 8), rnd(0.5, 4)); } for (let i = 0; i < 8; i++) fx.puff('dust', V(SX + rnd(-1.2, 1.2), 0.3, SZ + rnd(-1, 0.6)), 1.3); }],
+        [13.9, () => K.snd.game('groan')], [14.5, () => { K.snd.game('chomp'); for (const b of buns) { b.on = true; b.g.visible = true; b.g.position.set(SX + rnd(-0.3, 0.3), 1.2, 2.75); b.v.set(rnd(-3, 3), rnd(4, 7), rnd(-1, 4)); } }], [14.62, () => { shoe.visible = true; shoe.position.set(SX, 1.0, 2.8); sv.set(2.6, 5.5, 3.4); }], [14.78, () => K.snd.game('chomp')], [14.95, () => { hat.visible = true; hat.position.set(SX, 1.4, 2.7); hv.set(0.3, 5.2, 0.2); K.snd.game('pop'); }], [15.05, () => K.snd.game('chomp')], [15.6, () => K.snd.fx.burp()],
       ],
       update(t, dt) {
-        front = t < 4.0 ? -8.6 : -8.6 + (t - 4.0) * 1.65;
-        for (const o of wave) { const u = o.userData, s = u.slot; let z = front - s.d, x = s.x;
-          if (z < -7.55 || z > 8.4) { o.scale.setScalar(0); continue; } /* (still behind the town's far edge, or gone past the end of the street) */
-          if (z > BZ - 1.1 && z < 5.4 && x > 0.62) x = 0.62 - (x - 0.62) * 0.4; /* round the bench and the camera, not over them */
-          const kerb = Math.abs(x) > 0.9 ? SW : 0, pile = s.lay ? Math.min(1, (s.d - 0.3) / 0.6, (4.6 - s.d) / 1.2) : 1; /* the pile thins out at its ends: the ones on top step down */
-          o.scale.setScalar(0.3); o.position.set(x, kerb + s.lay * 0.36 * Math.max(0, pile) + (s.lay ? Math.abs(Math.sin(t * 5 + u.bob)) * 0.03 : 0), z);
-          o.rotation.set(u.lean * (s.lay ? Math.max(0.35, pile) : 1), u.yaw, s.lay ? Math.sin(t * 3 + u.bob) * 0.2 : 0); u.phase += dt * (s.lay ? 4 : 7); u.sp = s.lay ? 0.4 : 1.1; }
+        T = t; if (!charged && t >= T1) charge();
+        /* the horde: running as one column; a ripple of stopping out from the stand, every head turned to it; then in at him, each
+           to its own place round the stand, the nearest piling up over it */
+        for (const o of Z) { const u = o.userData, p = o.position; let yaw = PI / 2, lean = 0;
+          if (u.slot && t >= u.go) { const s = u.slot, hp = Math.max(0, 1.5 - s.r), gy = p.z > 1.5 || Math.abs(p.z) > 1.05 ? 0.1 : 0;
+            if (!u.arr) { let tx = s.x, tz = s.z; if (s.z > 1.4 && p.z < 1.4 && (p.x < 1.9 || p.x > 7.1)) { tx = p.x < 1.9 ? 2.4 : 6.6; tz = p.z; } /* (along the avenue to the square first, not through the corner buildings) */
+              const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz) || 0.001, st = u.v2 * dt; if (d <= st) { p.x = tx; p.z = tz; if (tx === s.x) u.arr = true; } else { p.x += dx / d * st; p.z += dz / d * st; }
+              yaw = Math.atan2(dx, dz); lean = 0.45; u.phase += dt * 13; u.sp = 1.8; p.y = gy + Math.abs(Math.sin(u.phase)) * 0.03; }
+            else { yaw = Math.atan2(HEAP[0] - p.x, HEAP[1] - p.z); lean = hp > 0 ? 0.8 + Math.sin(t * 8 + u.ph) * 0.25 : 0.3; u.phase += dt * 6; u.sp = 0.5; p.y = gy + hp * 0.85 + Math.abs(Math.sin(t * 9 + u.ph)) * 0.04; } }
+          else if (t < u.stop) { const f = 1 - span(t, u.stop - 0.35, u.stop); p.x += V0 * f * dt; p.z = u.lane + Math.sin(t * 1.1 + u.ph) * 0.05; u.phase += dt * 11 * (0.4 + 0.6 * f); u.sp = 1.7 * f; p.y = (Math.abs(p.z) > 1.05 ? 0.1 : 0) + Math.abs(Math.sin(u.phase)) * 0.025; yaw = PI / 2 + Math.sin(t * 1.3 + u.ph) * 0.08; lean = u.lean * f; o.scale.setScalar(p.x > -43.2 ? 0.3 : 0); }
+          else { u.sp = 0; yaw = Math.atan2(SX - p.x, VZ - p.z); lean = 0.04 + Math.sin(t * 1.6 + u.ph) * 0.02; }
+          let dy = yaw - o.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); o.rotation.y += dy * Math.min(1, dt * 9); o.rotation.x += (lean - o.rotation.x) * Math.min(1, dt * 8); }
         H.sync();
-        for (const p of folk) if (p.userData.cSp > 1) p.position.z += dt * 2.2;
-        man.rotation.y = -Math.PI / 2 + (t > 2.8 && t < 4.4 ? -0.6 : 0) + (t > 11.1 && t < 11.5 ? 0.2 : 0);
-        if (t > 11.5 && t < 12.25) { pal.position.x = 0.2 + span(t, 11.5, 12.25) * 1.0; pal.position.z = BZ + 0.3; pal.rotation.y = Math.PI / 2 - 0.4; }
-        if (t > 12.25) { pal.rotation.y = -Math.PI / 2 - 0.35 + Math.sin(t * 1.5) * 0.05; }
+        if (t > 2 && t < 10.4) { dustT -= dt; if (dustT <= 0) { dustT = 0.1; fx.puff('dust', V(HX(t) - rnd(0, 4), 0.2, rnd(-1.2, 1.2)), 1.2); } }
+        for (const c of ahead) if (c.visible) { c.position.x += 3.5 * dt; if (c.position.x > 34) c.visible = false; }
+        /* the one who notices: skids to a stop behind the vendor, lifts its nose, turns; first in when they go */
+        if (t < 10.05) nz.position.x = HX(t) - 2.6; else if (t < T1) { if (t < 10.35) nz.position.x += V0 * (1 - span(t, 10.05, 10.35)) * dt; K.walk(nz, 0); sniff = span(t, 10.35, 10.6) - span(t, 11.6, 12.0); nz.rotation.y = PI / 2 * (1 - span(t, 10.6, 10.95)); }
+        else if (nz.visible) { const dx = SX - nz.position.x, dz = VZ - 0.1 - nz.position.z, d = Math.hypot(dx, dz); K.walk(nz, 3); nz.rotation.y = Math.atan2(dx, dz); if (d > 0.15) { nz.position.x += dx / d * 5.5 * dt; nz.position.z += dz / d * 5.5 * dt; } else if (t > 13.3) nz.visible = false; }
+        /* the customers: off down the side street */
+        if (fled) for (const c of cust) if (c.visible) { const tx = c.position.x > 1.2 && c.position.z < 5.5 ? 0.9 : 0.2, tz = c.position.x > 1.2 && c.position.z < 5.5 ? 5.8 : 20, dx = tx - c.position.x, dz = tz - c.position.z, d = Math.hypot(dx, dz); c.position.x += dx / d * 3.8 * dt; c.position.z += dz / d * 3.8 * dt; c.position.y = c.position.x < 1.5 ? 0 : 0.1; c.rotation.y = Math.atan2(dx, dz); K.walk(c, 3.4); if (c.position.z > 14) c.visible = false; }
+        /* the vendor: nodding along, working the grill; round he comes with a hot dog; grabbed, held up on their hands, and down */
+        if (t < 12.2) { nod = Math.sin(t * 6.3) * 0.13; arm = -0.9 + Math.sin(t * 3) * 0.25; ven.rotation.y = Math.sin(t * 1.4) * 0.12; }
+        else if (t < 13.25) { nod = 0; arm = -1.35; ven.rotation.y = PI * span(t, 12.2, 12.8); }
+        else if (ven.visible) { const up = span(t, 13.25, 13.65, ease.out), dn = span(t, 14.35, 14.95, ease.in); arm = -2.6; K.walk(ven, 3); ven.position.set(SX + 0.15 + Math.sin(t * 5) * 0.15, 0.1 + 2.3 * up * (1 - dn) + Math.sin(t * 11) * 0.06, 2.75 + 0.3 * up + Math.cos(t * 4) * 0.12); ven.rotation.set(-PI / 2 * up, PI + (t - 13.25) * 2.2, 0); ven.scale.setScalar((0.34 + 0.1 * up) * (1 - dn * 0.85)); if (dn >= 1) ven.visible = false; }
+        /* the stand goes over; the umbrella, the hot dogs, a shoe and the hat go up */
+        const tip = span(t, 13.2, 13.5); cart.rotation.x = 1.4 * tip; cart.position.set(SX, 0.1 + 0.2 * tip, SZ + 0.5 * tip);
+        if (bfly === 1) { bv.y -= 9 * dt; brolly.position.addScaledVector(bv, dt); brolly.rotation.x += dt * 3.2; brolly.rotation.z += dt * 1.7; if (brolly.position.y < 0.75 && bv.y < 0) { bfly = 2; brolly.position.y = 0.75; brolly.rotation.set(1.9, 0, 0.4); } }
+        for (const b of buns) if (b.on) { b.v.y -= 13 * dt; b.g.position.addScaledVector(b.v, dt); b.g.rotation.x += dt * 9; b.g.rotation.z += dt * 6; if (b.g.position.y < 0.2 && b.v.y < 0) { b.on = false; b.g.visible = false; } }
+        if (shoe.visible && sv.lengthSq()) { sv.y -= 12 * dt; shoe.position.addScaledVector(sv, dt); shoe.rotation.x += dt * 10; if (shoe.position.y < 0.16 && sv.y < 0) { shoe.position.y = 0.16; shoe.rotation.set(0, 0.6, 0); sv.set(0, 0, 0); } }
+        if (hat.visible && hv.lengthSq()) { hv.y -= 5 * dt; hat.position.addScaledVector(hv, dt); hat.position.x += Math.sin(t * 5) * 0.4 * dt; hat.rotation.z = Math.sin(t * 5) * 0.3; if (hat.position.y < 1.9 && hv.y < 0) { hat.position.y = 1.9; hat.rotation.z = 0.15; hv.set(0, 0, 0); } }
+        if (t > 14.3) for (const m of gear) m.visible = false;
       } };
   },
+  /* ---------- end of the horde films ---------- */
 };

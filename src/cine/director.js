@@ -1,4 +1,4 @@
-/* The cinematic director: plays one of the nineteen opening cinematics (src/cine/sc_*.js) on its own canvas over the menu, then the
+/* The cinematic director: plays one of the opening cinematics (src/cine/sc_*.js) on its own canvas over the menu, then the
    logo, then hands back. One timeline per cinematic, on its own clock: frames add their (capped) time, so a slow phone, a 120 Hz
    screen or a tab switched away and back all keep the same timing and never jump ahead. Events fire as the clock passes them (none
    are lost on a slow frame), the camera follows the cinematic's shot list (cuts between shots, moves within them), and the music
@@ -12,19 +12,16 @@ import * as THREE from 'three';
 import { makeKit, V, ease, clamp } from './kit.js';
 import { cineSound } from './sound.js';
 import { CINE_BY, cineBegin, cineWatched, cineReduced } from './prefs.js';
-import { setMenuQuiet, setMusicDuck } from '../audio.js';
+import { setMenuQuiet, setMusicDuck, isRadioPaused, toggleRadioPause } from '../audio.js';
 import { reducedMotion } from '../camfx/settings.js';
 import { isLite } from '../lite.js';
 import { createPost } from '../camfx/post.js';
 
-/* each film's music: its own game's song from the radio, [file in public/music, where in the song it starts (s), when in the film it
-   comes in (s)]. The start points are where the song builds (measured from the recordings). A film can set its own (show.song) */
-const SONG = { kansas: ['tornado-alley', 148.5], chasers: ['twister-vs-army', 97], lastflight: ['napalm-requiem', 217.5], chow: ['napalm-requiem', 119.5], airport: ['napalm-requiem', 72.5],
-  outer: ['the-whole-damn-world', 101.5], buffet: ['the-whole-damn-world', 202.5], science: ['the-whole-damn-world', 76.5],
-  monday: ['what-fun-it-is-to-die', 37.5], lawn: ['everybodys-dead', 316.5], wall: ['what-a-beautiful-disaster', 217.5],
-  pieces: ['beam-beam-baby', 136.5], leader: ['little-green-man-at-the-rodeo', 123.5], cow: ['beam-beam-baby', 77.5], beneath: ['little-green-man-at-the-rodeo', 104.5], parking: ['beam-beam-baby', 3.5], steps: ['little-green-man-at-the-rodeo', 0],
-  king: ['stomp-the-block', 132.5], fight: ['feeding-ground', 170.5] };
-const LOAD = { ta: () => import('./sc_tornado.js'), ar: () => import('./sc_air.js'), bl: () => import('./sc_blob.js'), hh: () => import('./sc_havoc.js'), bu: () => import('./sc_beam.js'), kj: () => import('./sc_kaiju.js') };
+/* each film's music: a song from the radio (the file in public/music). The radio itself is put on that song, from its very start, as
+   the film begins, and plays on afterwards: into the menu, or the game, with no break (Dec 14 2026, Sean). A film can name its own
+   (show.song: 'file') */
+const SONG = { lastflight: 'napalm-requiem', science: 'the-whole-damn-world', wall: 'napalm-requiem', pieces: 'beam-beam-baby', leader: 'little-green-man-at-the-rodeo', cow: 'little-green-man-at-the-rodeo', fight: 'stomp-the-block' };
+const LOAD = { ar: () => import('./sc_air.js'), bl: () => import('./sc_blob.js'), hh: () => import('./sc_havoc.js'), bu: () => import('./sc_beam.js'), kj: () => import('./sc_kaiju.js') };
 const CSS = `#cine{position:fixed;inset:0;z-index:60;background:#05020b;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;cursor:pointer}
 #cine canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 #cine .lb{position:absolute;left:0;right:0;height:0;background:#000;z-index:3;transition:height .7s cubic-bezier(.4,0,.2,1)}#cine .lb.t{top:0}#cine .lb.b{bottom:0}#cine.on .lb{height:min(9vh,11vw)}
@@ -59,18 +56,18 @@ export function playCinematic(id, o = {}) {
   root.innerHTML = '<canvas></canvas>' + (lite ? '' : '<div class="ts t"></div><div class="ts b"></div>') + '<div class="vg"></div><div class="lb t"></div><div class="lb b"></div><div class="fl"></div><div class="ttl"><small>#' + String(meta.n).padStart(2, '0') + ' · ' + (meta.vehicle || '').toUpperCase() + '</small>' + meta.name.toUpperCase() + '</div><div class="sub"></div><div class="skip">TAP TO SKIP ▸</div><img class="logo" src="./logo.png" alt="My Little Disaster">';
   document.body.appendChild(root); if (o.hold) root.style.zIndex = '2'; /* waiting for the tap: under the menu's TAP TO PLAY */
   const canvas = root.querySelector('canvas'), flEl = root.querySelector('.fl'), logoEl = root.querySelector('.logo'), ttl = root.querySelector('.ttl'), skipEl = root.querySelector('.skip'), subEl = root.querySelector('.sub'); let post = null, subOn = null;
-  let songAt = -1, songSrc = null, songFaded = false, renderer = null, done = false, phase = 'load', t = 0, last = 0, raf = 0, paused = false, started = !o.hold, startedAt = 0, kit = null, show = null, snd = null, evI = 0, flashV = 0, logoOn = false, signed = false, armAt = 1e12, padHeld = true, swallowUntil = 0;
+  let songSrc = null, radioWasPaused = false, renderer = null, done = false, phase = 'load', t = 0, last = 0, raf = 0, paused = false, started = !o.hold, startedAt = 0, kit = null, show = null, snd = null, evI = 0, flashV = 0, logoOn = false, signed = false, armAt = 1e12, padHeld = true, swallowUntil = 0;
   const stats = { frames: 0, ms: 0, worst: 0, slow: 0, buildMs: 0 }; /* frame times while it plays (the tests read them) */
   const cam = new THREE.PerspectiveCamera(40, 1, 0.1, 600), scene = new THREE.Scene(), P = V(), L = V(), P1 = V(), L1 = V();
   const flash = (v) => { flashV = Math.max(flashV, rm ? Math.min(v, 0.25) : v); };
-  const ctl = { id, get phase() { return phase; }, get t() { return t; }, get scene() { return scene; }, get renderer() { return renderer; }, get kit() { return kit; }, start, skip: () => finish('skip'), finish, pause: (on) => { paused = !!on; last = performance.now(); if (snd) snd.songHold(paused); }, get sound() { return snd; }, stats };
+  const ctl = { id, get phase() { return phase; }, get t() { return t; }, get scene() { return scene; }, get renderer() { return renderer; }, get kit() { return kit; }, start, skip: () => finish('skip'), finish, pause: (on) => { paused = !!on; last = performance.now(); }, get sound() { return snd; }, stats };
   current = ctl;
 
   /* ---------- input: tap, click, Space, Enter, Esc, a controller button. The tap that started it (or opened the gallery) doesn't count ---------- */
   const isSkipKey = (e) => e.key === ' ' || e.key === 'Enter' || e.key === 'Escape' || e.key === 'Spacebar';
   const onDown = (e) => { if (done) return; if (e.type === 'keydown' && !isSkipKey(e)) return; if (!started) return; /* (still waiting: the menu's own TAP TO PLAY has it) */ e.preventDefault(); e.stopPropagation(); if (performance.now() < armAt) return; finish('skip'); };
   const swallow = (e) => { if (performance.now() < swallowUntil || (!done && started)) { e.preventDefault(); e.stopPropagation(); } }; /* a skip must not also press the menu button under the finger */
-  const onVis = () => { paused = document.hidden; last = performance.now(); if (snd) snd.songHold(paused); };
+  const onVis = () => { paused = document.hidden; last = performance.now(); }; /* (the song is the radio: it plays on while away, as the radio does) */
   const onLost = (e) => { e.preventDefault(); console.warn('cinematic: the graphics context was lost, going to the menu'); finish('error'); };
   addEventListener('pointerdown', onDown, true); addEventListener('keydown', onDown, true); for (const ev of ['click', 'pointerup', 'touchend', 'mousedown', 'touchstart']) addEventListener(ev, swallow, true); document.addEventListener('visibilitychange', onVis); canvas.addEventListener('webglcontextlost', onLost);
 
@@ -81,9 +78,11 @@ export function playCinematic(id, o = {}) {
     if (show.post === 'horror') try { post = createPost(renderer); } catch (e) { console.warn('cinematic: no camera effects, drawing plain', e); post = null; } /* the film's own look: Camera & Effects' HORROR */
     draw(0);
     stats.buildMs = performance.now() - b0; phase = 'ready'; if (o.onReady) try { o.onReady(ctl); } catch (e) { console.error(e); } if (started) begin(); }
-  function begin() { phase = 'play'; root.style.zIndex = ''; startedAt = performance.now(); last = startedAt; armAt = startedAt + 450; root.classList.add('on'); setMenuQuiet(false); setMusicDuck(0); /* the radio waits until the menu */
+  function begin() { phase = 'play'; root.style.zIndex = ''; startedAt = performance.now(); last = startedAt; armAt = startedAt + 450; root.classList.add('on'); setMenuQuiet(false);
     if (!snd.on) { try { snd.stop(); } catch { /* none */ } snd = cineSound(); kit.snd = snd; } /* (the sound could only start at the tap) */
-    cineBegin(id, o.mode === 'startup'); if (o.mode === 'startup') try { sessionStorage.setItem('oo_cine_open_game', meta.game); } catch { /* none */ } /* (a first-time introduction for this game isn't needed now) */ const sg = show.song || SONG[id]; if (sg) { songSrc = sg; songAt = sg[2] || 0; } else if (show.music) snd.music(show.music[0], 0, show.music[1] || (show.logo ? show.logo.at : show.dur));
+    cineBegin(id, o.mode === 'startup'); if (o.mode === 'startup') try { sessionStorage.setItem('oo_cine_open_game', meta.game); } catch { /* none */ } /* (a first-time introduction for this game isn't needed now) */ songSrc = [].concat(show.song || SONG[id] || [])[0] || null;
+    if (songSrc) { try { radioWasPaused = isRadioPaused(); } catch { radioWasPaused = false; } snd.song('music/' + songSrc + '.mp3'); setMusicDuck(1); } /* the radio goes onto the film's song, from its start, at a round's volume */
+    else { setMusicDuck(0); if (show.music) snd.music(show.music[0], 0, show.music[1] || (show.logo ? show.logo.at : show.dur)); }
     setTimeout(() => !done && ttl.classList.add('on'), 400); setTimeout(() => !done && ttl.classList.remove('on'), 3600); setTimeout(() => !done && skipEl.classList.add('on'), 1200); }
   function start() { if (done || started) return; started = true; if (phase === 'ready') begin(); }
 
@@ -108,8 +107,6 @@ export function playCinematic(id, o = {}) {
       const raw = now - last; stats.frames++; stats.ms += raw; if (raw > stats.worst && stats.frames > 3) stats.worst = raw; if (raw > 50) stats.slow++; let dt = Math.min(0.05, Math.max(0, raw / 1000)); last = now; if (o.fixedDt) dt = o.fixedDt; t += dt; kit.t = t;
       pollPad();
       while (evI < show.ev.length && show.ev[evI][0] <= t) { const e = show.ev[evI++]; try { e[1](t); } catch (err) { console.error('cinematic ' + id + ' event at ' + e[0] + 's failed', err); } }
-      if (songAt >= 0 && t >= songAt) { songAt = -1; snd.song('music/' + songSrc[0] + '.mp3', songSrc[1] + (t - (songSrc[2] || 0))); }
-      if (songSrc && !songFaded && t >= show.dur - 1.3) { songFaded = true; snd.songFade(1.25); } /* the song runs under the logo, then away */
       kit.shakeV = Math.max(0, kit.shakeV - dt * 2.2); kit.tick(dt, t); if (show.update) show.update(t, dt); snd.tick(t);
       if (show.logo && !logoOn && t >= show.logo.at) { logoOn = true; phase = 'logo'; logoEl.classList.add(show.logo.style || 'slam'); if (!songSrc) snd.stopMusic(0.5); }
       if (logoOn && !signed && t >= show.logo.at + (show.logo.sing ?? 0.45)) { signed = true; snd.signature(!songSrc); }
@@ -117,7 +114,7 @@ export function playCinematic(id, o = {}) {
       resize(); place(t); draw(dt);
       { let s = null; for (const x of show.subs || []) if (t >= x[0] && t < x[0] + x[1]) s = x[2]; if (s !== subOn) { subOn = s; if (s) subEl.textContent = s; subEl.classList.toggle('on', !!s); } } /* subtitles */
       if (t >= show.dur) { cineWatched(id); finish('end'); }
-      else if (now - startedAt > (show.dur * 4 + 20) * 1000) { console.warn('cinematic ' + id + ': ran far too long, going on'); finish('end'); } /* the watchdog */
+      else if (stats.ms > (show.dur * 8 + 30) * 1000) { console.warn('cinematic ' + id + ': ran far too long, going on'); finish('end'); } /* the watchdog: the time spent playing (not paused), for a device so slow the film crawls */
     } catch (err) { console.error('cinematic ' + id + ' failed', err); finish('error'); }
   }
   /* the picture: plain, or through the film's look (the HORROR preset of Camera & Effects: drained colour, grain, scratches and flicker,
@@ -139,11 +136,14 @@ export function playCinematic(id, o = {}) {
     const takeDown = () => { try { scene.traverse((m) => { if (m.geometry) m.geometry.dispose(); const ms = m.material ? [].concat(m.material) : []; for (const x of ms) { for (const k of Object.keys(x)) if (x[k] && x[k].isTexture) x[k].dispose(); x.dispose(); } }); if (scene.background && scene.background.isTexture) scene.background.dispose(); scene.clear(); } catch (e) { console.warn('cinematic cleanup', e); }
       try { if (post) post.dispose(); } catch { /* gone */ } try { if (renderer) { renderer.dispose(); renderer.forceContextLoss(); } } catch { /* already gone */ } root.remove(); kit = null; show = null; };
     if (how === 'end' && o.mode === 'gallery') { root.classList.add('out'); setTimeout(takeDown, 460); } else takeDown();
-    setMenuQuiet(o.quietAfter !== false); if (o.duckAfter !== null) setMusicDuck(o.duckAfter ?? 0.5);
+    setMenuQuiet(o.quietAfter !== false);
+    /* the song plays on. Down to the menu's volume in a few small steps (not one jump); a radio that was paused before the film is paused again */
+    if (songSrc && radioWasPaused) { try { if (!isRadioPaused()) toggleRadioPause(); } catch (e) { console.warn(e); } if (o.duckAfter !== null) setMusicDuck(o.duckAfter ?? 0.5); }
+    else if (o.duckAfter !== null) { const to = o.duckAfter ?? 0.5; if (songSrc && to < 1 && to > 0) { for (let i = 1; i <= 5; i++) setTimeout(() => { if (!current) setMusicDuck(1 + (to - 1) * i / 5); }, i * 80); } else setMusicDuck(to); }
     try { if (o.onDone) o.onDone({ id, how }); } catch (e) { console.error(e); } }
 
   raf = requestAnimationFrame(frame);
   const loadTimer = setTimeout(() => { if (phase === 'load') { console.warn('cinematic ' + id + ': took too long to load'); finish('error'); } }, 10000);
-  LOAD[meta.game]().then((mod) => { clearTimeout(loadTimer); if (!done) build(mod); }).catch((err) => { clearTimeout(loadTimer); console.error('cinematic ' + id + ' could not be built', err); finish('error'); });
+  (LOAD[meta.game] || (() => Promise.reject(new Error('no films for ' + meta.game))))().then((mod) => { clearTimeout(loadTimer); if (!done) build(mod); }).catch((err) => { clearTimeout(loadTimer); console.error('cinematic ' + id + ' could not be built', err); finish('error'); });
   return ctl;
 }

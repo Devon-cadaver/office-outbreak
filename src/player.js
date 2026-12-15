@@ -5,7 +5,7 @@
 import { ERAS, TOWNS, winsList } from './progress.js';
 import { SKINS, getOwned } from './skins.js';
 import { FUN, totalStars } from './fun.js';
-import { cineAllWatched } from './cine/prefs.js';
+import { CINE, cineAllWatched } from './cine/prefs.js';
 
 export const GAMES = [
   { k: 'ta', name: 'Tornado Time!', icon: '🌪️', word: 'TORNADO', col: '#7dff3a' },
@@ -46,7 +46,7 @@ export function badges(S = stats()) { const { P } = S, B = [], add = (id, name, 
   for (const [e, en] of ERAS) add('era_' + e, en + ' Hero', ERA_ICON[e], 'Clear every town of every game in the ' + en, '#3af0ff', GAMES.every((g) => allTrue(P[g.k][e])));
   add('all4', 'Four Disasters', '🌀', 'Clear all ' + N + ' towns of every game (any era)', '#ff5ae0', GAMES.every((g) => champ(g.k)));
   add('everything', 'The End of the World', '☄️', 'Clear every town, in every era, in every game', '#ff3a2a', S.beaten === S.total);
-  add('cinema', 'Disaster Movie Marathon', '🎬', 'Watch all 19 opening cinematics to the end (🎬 CINEMA on the main menu)', '#ffd24a', cineAllWatched());
+  add('cinema', 'Disaster Movie Marathon', '🎬', 'Watch all ' + CINE.length + ' opening cinematics to the end (🎬 CINEMA on the main menu)', '#ffd24a', cineAllWatched());
   for (const s of S.sets) add('skins_' + s.id, 'All ' + s.name, s.icon, 'Own every one of the ' + s.all + ' ' + s.name.toLowerCase() + ' skins', '#c9a6ff', s.have === s.all);
   for (const n of [10, 50, 100, 200]) add('own' + n, n + ' Skins', '🎨', 'Own ' + n + ' skins', '#ffd24a', S.skins >= n);
   add('allskins', 'Every Skin', '💎', 'Own every skin in the shop', '#7dfffa', S.skins >= S.skinTotal);

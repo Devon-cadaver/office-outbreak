@@ -1,6 +1,7 @@
 /* Opening cinematics: a close look at one film (dev only). Plays it through the real menu launch in one software-drawn page, stops
    its clock at each moment asked for, takes a picture, and lays them out on one sheet with the times (results/cine/snap-<id>.png).
-   node tools/stress/cinesnap.cjs <id> [times, comma separated; default every second] [--w=960 --h=540] [--cols=4] [--name=x] */
+   node tools/stress/cinesnap.cjs <id> [times, comma separated; default every second] [--w=960 --h=540] [--cols=4] [--name=x]
+   --cam=x,y,z,lx,ly,lz[,fov]: look at each moment from a camera of your own instead of the film's (drawn plain, without the film's look) */
 const { launch, deadline, BASE } = require('./pw.cjs');
 const fs = require('fs'), path = require('path');
 const argv = process.argv.slice(2), opt = Object.fromEntries(argv.filter((a) => a.startsWith('--')).map((a) => { const [k, v] = a.slice(2).split('='); return [k, v ?? true]; }));
@@ -26,6 +27,7 @@ deadline(420000, 'cinesnap');
     if (!live) break;
     const ok = await page.waitForFunction(() => window.__hit || !window.__menu.cine, null, { timeout: 120000 }).then(() => true, () => false);
     if (!ok || !(await page.evaluate(() => !!window.__menu.cine))) break;
+    if (opt.cam) await page.evaluate((c) => { const k = window.__menu.cine, cam = k.kit.cam; cam.position.set(c[0], c[1], c[2]); cam.up.set(0, 1, 0); cam.lookAt(c[3], c[4], c[5]); cam.fov = c[6] || 40; cam.updateProjectionMatrix(); k.renderer.render(k.scene, cam); }, String(opt.cam).split(',').map(Number));
     await page.waitForTimeout(150);
     const t = await page.evaluate(() => window.__menu.cine.t);
     shots.push({ t, b: await page.screenshot({ type: 'jpeg', quality: 72 }) });

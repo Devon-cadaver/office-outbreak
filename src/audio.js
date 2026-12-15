@@ -520,7 +520,13 @@ let duck = 1;
 export function setMusicDuck(k) { if (FRAME) return FRAME.setMusicDuck(k); if (awayHold >= 0) { if (!isAway() && k > 0) awayHold = -1; else k = Math.max(k, awayHold); } if (k === duck) return; const was = duck; duck = k; applyVol(); if (!song) return; if (k === 0) song.pause(); else if (was === 0 && song.paused && !musicMuted && !radioPaused && duck > 0) song.play().catch(() => {}); }
 function applyVol() { const v = curVol() * duck; if (songGain) songGain.gain.value = v; else if (song) song.volume = Math.min(1, v); }
 // once the sound engine is running, the song goes through it (iPad/iPhone ignore an element's volume; MUSIC: OFF covers it)
-function routeSong() { if (!song || songGain || !ctx || liteNow()) return; /* (LITE: the song plays straight from the device, see unrouteSong) */ try { songGain = ctx.createGain(); ctx.createMediaElementSource(song).connect(songGain).connect(musicSw); song.volume = 1; } catch { songGain = null; } applyVol(); }
+function routeSong() { if (!song || songGain || !ctx || liteNow()) return; /* (LITE: the song plays straight from the device, see unrouteSong) */ try { songGain = ctx.createGain(); ctx.createMediaElementSource(song).connect(songGain).connect(toneLP || musicSw); song.volume = 1; } catch { songGain = null; } applyVol(); }
+/* an opening film can have the song heard from somewhere else (Dec 14 2026: a saucer arriving with its radio on): muffled and quiet
+   (hz low, k low), eased back to open and full (20000, 1), tc seconds to get there. Only where the song goes through the sound engine */
+let toneLP = null, toneG = null;
+export function songTone(hz = 20000, k = 1, tc = 0.15) { if (FRAME) return FRAME.songTone ? FRAME.songTone(hz, k, tc) : undefined; if (!ctx || !songGain) return;
+  try { if (!toneLP) { if (hz >= 20000 && k === 1) return; const lp = ctx.createBiquadFilter(), g = ctx.createGain(); lp.type = 'lowpass'; lp.Q.value = 0.7; lp.frequency.value = 20000; songGain.disconnect(); songGain.connect(lp); lp.connect(g); g.connect(musicSw); toneLP = lp; toneG = g; }
+    const n = ctx.currentTime; toneLP.frequency.setTargetAtTime(Math.max(40, Math.min(20000, hz)), n, Math.max(0.005, tc)); toneG.gain.setTargetAtTime(Math.max(0, Math.min(1.5, k)), n, Math.max(0.005, tc)); } catch { /* the song plays on as it was */ } }
 // LITE mode (lite.js) on a slow device: a song going through the sound mixer slows down and speeds up when the game
 // struggles, so it plays straight from the device instead (iPad/iPhone then keep it at the device's own volume). A song
 // already in the mixer can't come out of it: a fresh player takes over where it was, at the next tap (iPad/iPhone only let
@@ -591,7 +597,7 @@ const volName = () => (volV !== null ? Math.round(volV * 100) + '%' : VOLS[volI]
 // the frame page shares its radio with the pages inside it
 // wake the radio after iOS paused it (Control Center, a call, another app): resume the audio engine and the song
 function wake() { unlockAudio(); if (song && song.paused && !musicMuted && !radioPaused && duck > 0) song.play().catch(() => {}); }
-export function frameRadio() { songI = -1; resumeAt = 0; order = []; /* a fresh start of the game: back to the first track */ window.__radio = { setMusicDuck, holdDuck, wake, menuMusic, playSongs, nextSong, prevSong, isShuffle, toggleShuffle, skipDown, playSong, songState, toggleRepeat, cycleVol, isRadioPaused, toggleRadioPause, musicVol, setMusicVol, setMuted, setMusicMuted, get repeat() { return repeat; }, get volName() { return volName(); } }; }
+export function frameRadio() { songI = -1; resumeAt = 0; order = []; /* a fresh start of the game: back to the first track */ window.__radio = { songTone, setMusicDuck, holdDuck, wake, menuMusic, playSongs, nextSong, prevSong, isShuffle, toggleShuffle, skipDown, playSong, songState, toggleRepeat, cycleVol, isRadioPaused, toggleRadioPause, musicVol, setMusicVol, setMuted, setMusicMuted, get repeat() { return repeat; }, get volName() { return volName(); } }; }
 // a game page's soundtrack: starts on the first tap and keeps going; SKIP SONG, REPEAT and VOLUME on the given screen
 export function gameMusic(host, list) {
   radio();

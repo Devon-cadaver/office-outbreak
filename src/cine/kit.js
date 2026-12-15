@@ -21,6 +21,7 @@ import { createBlob, rToMass } from '../blob/blob.js';
 import { isLite } from '../lite.js';
 import { CHAR_SKINS, armySkin } from '../skins.js';
 import { sculptTank } from '../ally/unitLooks.js';
+import { nukeBlast } from '../nuke.js';
 
 export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export const rnd = (a, b) => a + Math.random() * (b - a), pick = (a) => a[(Math.random() * a.length) | 0], clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
@@ -34,7 +35,11 @@ export const HORDE_MIX = [['classic', 'short', 20], ['classic', 'long', 14], ['c
 export const ZLOOKS = ['bones', 'mummy', 'vamp', 'gourd', 'frost', 'wolf', 'orc'];
 
 export function makeKit(scene, cam, opts = {}) {
-  const K = { scene, cam, renderer: opts.renderer, rm: !!opts.reduced, snd: opts.snd, flash: opts.flash || (() => {}), t: 0, shakeV: 0 };
+  const K = { scene, cam, renderer: opts.renderer, rm: !!opts.reduced, lite: isLite(), snd: opts.snd, flash: opts.flash || (() => {}), t: 0, shakeV: 0 };
+  /* a camera above a point, the way the games look at their towns (theirs: 45 round, 41 up): which way round (degrees from +z toward +x),
+     how steep, how far. sh(): a shot from one such camera to another: sh(at, [x, y, z], [yaw, el, d], to point, to camera, fov, extra) */
+  K.iso = (x, y, z, yaw, el, d) => { const a = yaw * Math.PI / 180, e = el * Math.PI / 180; return [x + Math.sin(a) * Math.cos(e) * d, y + Math.sin(e) * d, z + Math.cos(a) * Math.cos(e) * d]; };
+  K.sh = (at, a, ca, b, cb, fov, x) => ({ at, l0: a, p0: K.iso(...a, ...ca), l1: b || a, p1: K.iso(...(b || a), ...(cb || ca)), fov0: fov, ...x });
   const mats = new Map(), people = [], crafts = [], beams = [], walkers = [], kaijus = [], cars = [], talkers = new Set(), tickers = [];
   K.mat = (c, o = {}) => { const k = c + JSON.stringify(o); let m = mats.get(k); if (!m) { m = o.basic ? new THREE.MeshBasicMaterial({ color: c, transparent: !!o.op, opacity: o.op ?? 1, side: o.side || THREE.FrontSide, depthWrite: o.op ? false : true }) : new THREE.MeshLambertMaterial({ color: c, emissive: o.glow || 0, transparent: !!o.op, opacity: o.op ?? 1, flatShading: !!o.flat }); mats.set(k, m); } return m; };
   const G = { box: new THREE.BoxGeometry(1, 1, 1), ball: new THREE.SphereGeometry(0.5, 16, 12), cyl: new THREE.CylinderGeometry(0.5, 0.5, 1, 16), cone: new THREE.ConeGeometry(0.5, 1, 14), disc: new THREE.CircleGeometry(0.5, 24) };
@@ -79,8 +84,10 @@ export function makeKit(scene, cam, opts = {}) {
   K.fit = (o, size, by) => { o.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(o), s = bb.getSize(V()), m = by === 'h' ? s.y : Math.max(s.x, s.y, s.z); if (m > 0) o.scale.multiplyScalar(size / m); return o; };
   K.fires = () => { if (!K.fx) { K.fx = createFires(scene); tickers.push((dt) => K.fx.update(dt)); } return K.fx; };
   K.twisters = () => { if (!K.tw) { K.tw = createTwisters(scene, { onBolt: (p, ground) => { if (ground) K.fires().zap(p, 0xb8c8ff); } }); K.tw.setFx(K.fires()); K.tw.setBounds({ x: 60, z: 60 }); tickers.push((dt) => K.tw.update(dt)); } return K.tw; };
-  /* wreck a town building the way the twister does (Tornado Time!'s own tear) */
-  K.tear = (x, T) => { if (x.done) return; x.done = true; const ex = x.obj === x.b ? (x.b.userData.extras || []).filter((m) => m.parent) : []; if (x.b.userData.edges) x.b.userData.edges.visible = false; K.twisters().tear(x.obj, x.pos, new THREE.Box3().setFromObject(x.obj).getSize(V()), T, [], ex); };
+  /* wreck a town building the way the twister does (Tornado Time!'s own tear); with no twister T it breaks where it stands */
+  K.tear = (x, T, o) => { if (x.done) return; x.done = true; const ex = x.obj === x.b ? (x.b.userData.extras || []).filter((m) => m.parent) : []; if (x.b.userData.edges) x.b.userData.edges.visible = false; K.twisters().tear(x.obj, x.pos, new THREE.Box3().setFromObject(x.obj).getSize(V()), T || null, [], ex, o || {}); }; /* (o: the tear's own options: { collapse, from, power } is how a kaiju's blow breaks one) */
+  /* the games' own nuke (nuke.js): the flash, the fireball, the shockwave along the ground and the mushroom cloud. o.onRadius(r) as the wave spreads */
+  K.nuke = (at, R, o = {}) => { const b = nukeBlast(scene, at, R, o); let live = true; tickers.push((dt) => { if (live && b.update(dt) === false) live = false; }); return b; };
   K.hide = (x) => { if (x.done) return; x.done = true; x.obj.visible = false; for (const m of (x.obj === x.b ? x.b.userData.extras || [] : [])) m.visible = false; };
 
   /* ---------- the cast ---------- */
@@ -131,6 +138,17 @@ export function makeKit(scene, cam, opts = {}) {
   /* THE blob: Blob Unleashed!'s own creature (blob.js), black liquid with its tendrils, strands and fanged mouths, driven the way the
      game drives it. go(x, z): crawl there. size(R): grow (or shrink) to that radius, smoothly. look / bite: a mouth rises toward a point
      (look: hisses and holds; bite: snaps). eat(obj, kind): taken in and digested. at: where it is */
+  /* a painted surface: draw(ctx, w, h) paints a canvas. A flat panel (o.flat: lying on the floor), or a tube seen from outside
+     (o.tube: [radius, height]; pass w as its way round). o.rep [x, y] tiles the picture. userData.redraw() paints it again. */
+  K.paint = (w, h, draw, o = {}) => { const c = document.createElement('canvas'), px = o.px || 96; c.width = Math.max(2, Math.round(w * px)); c.height = Math.max(2, Math.round(h * px)); const x = c.getContext('2d'); draw(x, c.width, c.height);
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; const rep = o.rep || [1, 1]; if (o.rep) { tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(rep[0], rep[1]); }
+    const P = { map: tex, side: o.double ? THREE.DoubleSide : THREE.FrontSide, transparent: !!o.clear, depthWrite: !o.clear }, mat = o.lit ? new THREE.MeshLambertMaterial(P) : new THREE.MeshBasicMaterial(P);
+    const m = new THREE.Mesh(o.tube ? new THREE.CylinderGeometry(o.tube[0], o.tube[0], o.tube[1], 40, 1, true) : new THREE.PlaneGeometry(w * rep[0], h * rep[1]), mat); if (o.flat) m.rotation.x = -Math.PI / 2; if (o.at) m.position.set(...o.at); (o.par || scene).add(m);
+    m.userData.redraw = () => { x.clearRect(0, 0, c.width, c.height); draw(x, c.width, c.height); tex.needsUpdate = true; }; return m; };
+  /* a small coloured light in the set (a glowing tank, an alarm lamp) */
+  K.lamp = (c, k, dist, x, y, z) => { const l = new THREE.PointLight(c, k, dist, 1.2); l.position.set(x, y, z); scene.add(l); return l; };
+  /* a ring lying flat (a tank's rim, a hoop) */
+  K.ring = (r, tube, c, x = 0, y = 0, z = 0, par, o) => { const m = new THREE.Mesh(new THREE.TorusGeometry(r, tube, 8, 36), c && c.isMaterial ? c : K.mat(c, o)); m.rotation.x = Math.PI / 2; m.position.set(x, y, z); (par || scene).add(m); return m; };
   K.goo = (o = {}) => { const world = { wall: () => null, pick: () => null, eaten() {}, push: () => null }, had = new Set(scene.children);
     const b = createBlob(scene, K.renderer, world, (ev) => { try { if (ev === 'bite') K.snd.fx.gulp(0.7); } catch (e) { console.warn('cinematic blob sound', e); } });
     if (isLite()) b.setRes(32); b.teleport(o.x || 0, o.z || 0); b.setMass(rToMass(o.R || 0.6)); b.G.R = o.R || 0.6;

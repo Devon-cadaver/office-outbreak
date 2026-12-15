@@ -1,10 +1,10 @@
-/* The cinematics' sound: the film's own game song from the radio (song: Dec 14, Sean: "they need the music for the game they represent"),
+/* The cinematics' sound: the film's own game song, played by the radio (song: Dec 14, Sean: "they need the music for the game they represent"),
    gibberish voices made from oscillators and formant filters (no recordings, no words), small music cues (only if a film has no song)
    played by a look-ahead sequencer that runs on the cinematic's own clock (so a pause or a slow frame never puts it out of step), the
    logo's signature, and the games' own sound effects. Everything goes into the games' mixer (audio.js cineAudio), at the player's
    EFFECTS and MUSIC volumes; SOUND: OFF silences it. Before the first tap there is no sound at all: then every call here is silent
    but still returns its syllable timings, so mouths keep moving in step. */
-import { cineAudio, sfx, readySfx } from '../audio.js';
+import { cineAudio, sfx, readySfx, playSong, songState, songTone as radioTone } from '../audio.js';
 
 const VOW = { a: [800, 1200], e: [450, 1900], i: [320, 2300], o: [520, 900], u: [360, 760], aa: [700, 1100] }, VK = Object.keys(VOW);
 const rnd = (a, b) => a + Math.random() * (b - a), pick = (a) => a[(Math.random() * a.length) | 0];
@@ -107,21 +107,16 @@ export function cineSound() {
     if (tones) { for (const [f, s, d, v] of S) sing(f, t0 + s, d, v); for (const f of C(60, [0, 4, 7, 12])) I.pad(f, t0 + 1.16, 1.2, 1.4); I.timp(NOTE(36), t0 + 1.16, 0.8); }
     const silly = pick(['boing', 'slide', 'kazoo', 'bonk', 'squeak', 'honk', 'pop', 'moo']); setTimeout(() => { if (!alive) return; if (silly === 'honk' || silly === 'pop') game(silly); else fx[silly](0.9); }, tones ? 1850 : 500); return silly; }
 
-  /* ---------- the game's own song (public/music), from a point in it: its own element, into this mixer at the MUSIC volume ---------- */
-  let songEl = null, songG = null;
-  function song(src, off = 0) { if (!alive || !(A.musicK > 0) || songEl) return false;
-    try { const el = new Audio(); el.preload = 'auto'; el.src = src + '#t=' + off; const k = 0.6 * A.musicK;
-      try { const n = ctx.createMediaElementSource(el); songG = ctx.createGain(); songG.gain.setValueAtTime(0.0001, now()); songG.gain.linearRampToValueAtTime(k, now() + 0.6); n.connect(songG); songG.connect(bus); }
-      catch (e) { console.warn('cinematic song: played straight, not through the mixer', e); songG = null; el.volume = Math.min(1, k); }
-      el.addEventListener('loadedmetadata', () => { if (Math.abs(el.currentTime - off) > 0.5) try { el.currentTime = off; } catch (e) { console.warn('cinematic song: could not seek', e); } }, { once: true });
-      songEl = el; el.play().catch((e) => console.warn('cinematic song could not start', e)); return true; } catch (e) { console.warn('cinematic song', e); return false; } }
-  function songHold(on) { if (!songEl || !alive) return; if (on) songEl.pause(); else songEl.play().catch(() => { /* the browser wants a tap: it stays quiet */ }); }
-  function songFade(d = 1.2) { if (!songEl) return; if (songG) { const g = songG.gain, n = now(); g.cancelScheduledValues(n); g.setValueAtTime(g.value, n); g.linearRampToValueAtTime(0.0001, n + d); return; }
-    const el = songEl, v0 = el.volume, t0 = performance.now(), step = () => { const q = (performance.now() - t0) / (d * 1000); el.volume = Math.max(0, v0 * (1 - Math.min(1, q))); if (q < 1 && songEl === el) requestAnimationFrame(step); }; step(); }
-  function songOff() { if (!songEl) return; const el = songEl; songEl = null; try { el.pause(); el.removeAttribute('src'); el.load(); } catch { /* gone */ } try { if (songG) songG.disconnect(); } catch { /* gone */ } songG = null; }
+  /* ---------- the film's song: the radio itself (audio.js), put on that song from its very start, so it plays on into the menu or the
+     game without a break (Dec 14 2026, Sean: "continue playing that same song ... seamlessly"). songT: where the song is (s), or -1.
+     songTone: heard from somewhere else (muffled and quiet), see audio.js ---------- */
+  let songSrc = null, toneHz = 20000, toneK = 1;
+  function song(src) { songSrc = src; try { playSong(src); } catch (e) { console.warn('cinematic song', e); } return true; }
+  function songAt() { if (!songSrc) return -1; try { const st = songState(); return st && st.src === songSrc && !st.paused ? st.t : -1; } catch { return -1; } }
+  function songTone(hz = 20000, k = 1, tc = 0.15) { if (Math.abs(hz - toneHz) < toneHz * 0.01 && Math.abs(k - toneK) < 0.005) return; toneHz = hz; toneK = k; try { radioTone(hz, k, tc); } catch (e) { console.warn('cinematic song tone', e); } }
 
-  function fade(d = 0.35) { if (!alive) return; const n = now(); bus.gain.cancelScheduledValues(n); bus.gain.setValueAtTime(bus.gain.value, n); bus.gain.linearRampToValueAtTime(0.0001, n + d); if (songEl && !songG) songFade(d); }
+  function fade(d = 0.35) { if (!alive) return; const n = now(); bus.gain.cancelScheduledValues(n); bus.gain.setValueAtTime(bus.gain.value, n); bus.gain.linearRampToValueAtTime(0.0001, n + d); }
   /* everything off and out of the mixer (idempotent) */
-  function stop() { songOff(); if (!alive) return; alive = false; cue = null; for (const n of nodes) { try { n.onended = null; n.stop(); } catch { /* not started */ } } nodes.clear(); try { bus.disconnect(); } catch { /* gone */ } }
-  return { get on() { return alive; }, say, fx, game, music, tick, stopMusic, signature, fade, stop, song, songHold, songFade, get songOn() { return !!songEl; }, get songT() { return songEl ? songEl.currentTime : -1; }, get live() { return nodes.size; } };
+  function stop() { if (toneHz !== 20000 || toneK !== 1) songTone(20000, 1, 0.3); if (!alive) return; alive = false; cue = null; for (const n of nodes) { try { n.onended = null; n.stop(); } catch { /* not started */ } } nodes.clear(); try { bus.disconnect(); } catch { /* gone */ } }
+  return { get on() { return alive; }, say, fx, game, music, tick, stopMusic, signature, fade, stop, song, songTone, get songT() { return songAt(); }, get songMix() { return [toneHz, toneK, songSrc]; }, get live() { return nodes.size; } };
 }

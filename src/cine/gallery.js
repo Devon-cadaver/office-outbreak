@@ -1,8 +1,9 @@
-/* The CINEMA: every opening cinematic in one place (main menu 🎬 CINEMA, or CAMERA & EFFECTS > CINEMATICS). Found ones show their
-   title, game and whether they've been watched to the end, and play again from here; ones not yet seen are a silhouette and a "?".
-   PLAY RANDOM, PLAY SELECTED, PLAY ALL DISCOVERED. A replay comes back here and never touches the startup shuffle bag; nothing here
-   costs or pays coins, and nothing resets. The CINEMATICS settings sit underneath.
-   Also: FIRST-TIME GAME INTRODUCTIONS (firstIntro), the one cinematic of a game played the first time it's opened from the menu. */
+/* The CINEMA: every film in one place (main menu 🎬 CINEMA, or CAMERA & EFFECTS > CINEMATICS). Each card shows its title, its game
+   and whether it has been watched to the end, and plays from here: all of them, seen before or not (Dec 14 2026: with the films cut
+   to seven and no longer played at launch, a locked "?" card could only be opened by playing its game first). PLAY RANDOM, PLAY
+   SELECTED, PLAY ALL. A replay comes back here and never touches the startup shuffle bag; nothing here costs or pays coins, and
+   nothing resets. The CINEMATICS settings sit underneath.
+   Also: FIRST-TIME GAME FILMS (firstIntro): a game's own film, played the first time that game is opened from the menu. */
 import { CINE, CINE_BY, CINE_GAME, cinePrefs, setCinePref, cineDiscovered, cineFirstDone } from './prefs.js';
 
 const CSS = `#cineBox{position:fixed;inset:0;z-index:9000;display:grid;place-items:center;background:#05020bcc;font:800 13px/1.25 system-ui,'Segoe UI',sans-serif;color:#e9ddff}
@@ -40,18 +41,17 @@ export function openCinema() { if (document.getElementById('cineBox')) return;
   /* a replay (or a run of them): the gallery steps aside, the menu's own scene rests, then both come back */
   const run = (ids) => { if (!ids.length) return; root.style.display = 'none'; menuScene(false); let i = 0;
     const next = (r) => { if (r && r.how !== 'end') i = ids.length; if (i >= ids.length) { root.style.display = ''; menuScene(true); draw(); return; } play(ids[i++], next).catch((e) => { console.error(e); i = ids.length; next(); }); }; next(); };
-  function draw() { const S = cinePrefs(), found = CINE.filter((c) => S.seen[c.id]), n = found.length; if (sel && !S.seen[sel]) sel = null;
+  function draw() { const S = cinePrefs(), found = CINE, n = found.length, w = CINE.filter((c) => S.watched[c.id]).length; if (sel && !CINE_BY[sel]) sel = null;
     box.innerHTML = '<div class="top"><h2>🎬 CINEMA</h2><button class="go" data-a="done">DONE</button></div>'
-      + '<div class="prog">CINEMATICS DISCOVERED ' + n + ' / ' + CINE.length + '<div class="bar"><i style="width:' + Math.round(n / CINE.length * 100) + '%"></i></div>' + CINE.filter((c) => S.watched[c.id]).length + ' 🎬</div>'
-      + '<div class="acts"><button data-a="rnd"' + (n ? '' : ' disabled') + '>🎲 PLAY RANDOM</button><button data-a="sel"' + (sel ? '' : ' disabled') + '>▶ PLAY SELECTED</button><button data-a="all"' + (n ? '' : ' disabled') + '>▶▶ PLAY ALL DISCOVERED</button></div>'
-      + (n ? '' : '<p style="margin:0 0 10px;color:#9d8cc0">A new one plays each time the game starts. Watch them here once you have seen them.</p>')
-      + '<div class="grid">' + CINE.map((c) => { const k = !!S.seen[c.id], g = CINE_GAME[c.game]; return k
-        ? '<div class="card' + (sel === c.id ? ' sel' : '') + '" data-id="' + c.id + '"><div class="th" style="--g:' + GRAD[c.game] + '"><span class="n">#' + String(c.n).padStart(2, '0') + '</span>' + g[1] + '<span class="v">' + (VEH[c.vehicle] || '') + '</span></div><button class="play" data-p="' + c.id + '" aria-label="Play ' + c.name + '">▶</button><div class="meta"><b>' + c.name + '</b><small>' + g[2] + ' · ' + c.dur + ' s</small>' + (S.watched[c.id] ? '<em>✓ WATCHED</em>' : '<small>Seen, not watched to the end</small>') + '</div></div>'
-        : '<div class="card unk"><div class="th"><span class="n">#' + String(c.n).padStart(2, '0') + '</span>?</div><div class="meta"><b>???</b><small>Not discovered yet</small></div></div>'; }).join('') + '</div>'
+      + '<div class="prog">FILMS WATCHED ' + w + ' / ' + n + '<div class="bar"><i style="width:' + Math.round(w / n * 100) + '%"></i></div>🎬</div>'
+      + '<div class="acts"><button data-a="rnd">🎲 PLAY RANDOM</button><button data-a="sel"' + (sel ? '' : ' disabled') + '>▶ PLAY SELECTED</button><button data-a="all">▶▶ PLAY ALL</button></div>'
+      + '<p style="margin:0 0 10px;color:#9d8cc0;font-weight:600">A game\'s film plays the first time you open that game, and its song plays on into the game. Watch any of them again here.</p>'
+      + '<div class="grid">' + CINE.map((c) => { const g = CINE_GAME[c.game]; return '<div class="card' + (sel === c.id ? ' sel' : '') + '" data-id="' + c.id + '"><div class="th" style="--g:' + GRAD[c.game] + '"><span class="n">#' + String(c.n).padStart(2, '0') + '</span>' + g[1] + '<span class="v">' + (VEH[c.vehicle] || '') + '</span></div><button class="play" data-p="' + c.id + '" aria-label="Play ' + c.name + '">▶</button><div class="meta"><b>' + c.name + '</b><small>' + g[2] + ' · ' + c.dur + ' s</small>'
+        + (S.watched[c.id] ? '<em>✓ WATCHED</em>' : S.seen[c.id] ? '<small>Seen, not watched to the end</small>' : '<small>Not watched yet</small>') + '</div></div>'; }).join('') + '</div>'
       + '<h3>CINEMATICS</h3>'
-      + row('open', 'Opening cinematics', 'one plays each time the game starts') + row('first', 'First-time game introductions', 'the first time you open each game, one of its cinematics')
-      + row('rand', 'Randomize introductions', 'off: always play the one you pick below') + (S.rand ? '' : '<div class="row"><span>Your opening<small>played every time</small></span><select data-k="pick">' + CINE.map((c) => '<option value="' + c.id + '"' + (S.pick === c.id ? ' selected' : '') + (S.seen[c.id] ? '' : ' disabled') + '>' + (S.seen[c.id] ? c.name : '#' + c.n + ' ???') + '</option>').join('') + '</select></div>')
-      + row('avoid', 'Avoid repeats', 'all nineteen once before any comes round again')
+      + row('open', 'Opening cinematics', 'one plays each time the game starts') + row('first', 'First-time game films', 'the first time you open a game, its film plays first')
+      + row('rand', 'Randomize introductions', 'off: always play the one you pick below') + (S.rand ? '' : '<div class="row"><span>Your opening<small>played every time</small></span><select data-k="pick">' + CINE.map((c) => '<option value="' + c.id + '"' + (S.pick === c.id ? ' selected' : '') + '>' + c.name + '</option>').join('') + '</select></div>')
+      + row('avoid', 'Avoid repeats', 'all of them once before any comes round again')
       + '<div class="row"><span>Reduced cinematic motion<small>no shakes or wobbles; AUTO follows Reduced motion in CAMERA &amp; EFFECTS</small></span><div class="seg">' + [[null, 'AUTO'], [true, 'ON'], [false, 'OFF']].map(([v, l]) => '<button data-rm="' + v + '" class="' + (S.reduced === v ? 'on' : '') + '">' + l + '</button>').join('') + '</div></div>';
     function row(k, l, s) { return '<div class="row"><span>' + l + '<small>' + s + '</small></span><input type="checkbox" data-k="' + k + '"' + (S[k] ? ' checked' : '') + '></div>'; }
     box.querySelector('[data-a=done]').onclick = close;
@@ -60,25 +60,26 @@ export function openCinema() { if (document.getElementById('cineBox')) return;
     box.querySelector('[data-a=all]').onclick = () => run(found.map((c) => c.id));
     for (const c of box.querySelectorAll('.card[data-id]')) c.onclick = () => { sel = c.dataset.id; draw(); };
     for (const b of box.querySelectorAll('[data-p]')) b.onclick = (e) => { e.stopPropagation(); run([b.dataset.p]); };
-    for (const i of box.querySelectorAll('input[data-k]')) i.onchange = () => { setCinePref(i.dataset.k, i.checked); if (i.dataset.k === 'rand' && !i.checked && !cinePrefs().pick) { const f = CINE.find((c) => cinePrefs().seen[c.id]); if (f) setCinePref('pick', f.id); } draw(); };
+    for (const i of box.querySelectorAll('input[data-k]')) i.onchange = () => { setCinePref(i.dataset.k, i.checked); if (i.dataset.k === 'rand' && !i.checked && !CINE_BY[cinePrefs().pick]) setCinePref('pick', CINE[0].id); draw(); };
     const sp = box.querySelector('select[data-k=pick]'); if (sp) sp.onchange = () => setCinePref('pick', sp.value);
     for (const b of box.querySelectorAll('[data-rm]')) b.onclick = () => { setCinePref('reduced', b.dataset.rm === 'null' ? null : b.dataset.rm === 'true'); draw(); };
   }
   addEventListener('oo-cine', draw); draw(); void cineDiscovered;
 }
 
-/* FIRST-TIME GAME INTRODUCTIONS: going into a game from the menu for the first time (when switched on), one of that game's cinematics
-   plays first: for Zombie Air Raid and Beam 'Em Up, one with the vehicle you fly. Done or skipped, it never plays for that game again.
-   If this launch's opening was already that game's, it counts. Returns true when it has taken over the trip (it goes on afterwards) */
+/* FIRST-TIME GAME FILMS: going into a game from the menu for the first time (unless switched off), that game's film plays first, with
+   its song from the start; the song is the radio's, so it plays on into the game (the game's own first-round song is marked as
+   done, or it would cut in over it). A game with more than one film (Beam 'Em Up has three) shows the next one on each of its next
+   visits, in the list's order; a game with none (Tornado Time!) goes straight in. Done or skipped, a film never plays this way
+   again. If this launch's opening was that game's, it counts as one. Returns true when it has taken over the trip (it goes on
+   afterwards) */
 const PAGE_GAME = Object.fromEntries(Object.entries(CINE_GAME).map(([g, [p]]) => [p, g]));
 export function firstIntro(href) {
-  const S = cinePrefs(), page = String(href).split('?')[0].split('/').pop(), game = PAGE_GAME[page]; if (!S.first || !game || S.firstDone[game]) return false;
-  let opened = null; try { opened = sessionStorage.getItem('oo_cine_open_game'); } catch { /* none */ }
+  const S = cinePrefs(), page = String(href).split('?')[0].split('/').pop(), game = PAGE_GAME[page]; if (!S.first || !game) return false;
+  const pool = CINE.filter((c) => c.game === game), n = +S.firstDone[game] || 0; if (n >= pool.length) return false;
+  let opened = null; try { opened = sessionStorage.getItem('oo_cine_open_game'); if (opened === game) sessionStorage.removeItem('oo_cine_open_game'); } catch { /* none */ }
   if (opened === game) { cineFirstDone(game); return false; }
-  let pool = CINE.filter((c) => c.game === game); const ls = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
-  if (game === 'ar') { const v = ls('ar_craft') === 'heli' ? 'heli' : 'plane'; pool = pool.filter((c) => c.vehicle === v); }
-  if (game === 'bu') { const v = ls('bu_craft') === 'walker' ? 'walker' : 'saucer'; pool = pool.filter((c) => c.vehicle === v); }
-  const fresh = pool.filter((c) => !S.seen[c.id]), from = fresh.length ? fresh : pool, id = from[(Math.random() * from.length) | 0].id;
-  menuScene(false); play(id, () => { cineFirstDone(game); location.href = href; }, { mode: 'first', duckAfter: null }).catch((e) => { console.error(e); cineFirstDone(game); location.href = href; });
+  const id = pool[n].id, go = () => { cineFirstDone(game); location.href = href; }; try { localStorage.setItem('oo_first_song_' + game, '1'); } catch { /* the game may put its own song on */ }
+  menuScene(false); play(id, go, { mode: 'first', duckAfter: null }).catch((e) => { console.error(e); go(); });
   return true; }
 export { CINE_BY };

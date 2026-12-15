@@ -1,40 +1,32 @@
-/* OPENING CINEMATICS (Dec 2026): the settings, the list of all nineteen, the shuffle bag and what has been seen or watched.
+/* OPENING CINEMATICS (Dec 2026): the settings, the list of films (seven since Dec 14 2026: Sean kept the ones he had re-shot
+   and had the other twelve taken out; any more are to be made from scratch), the shuffle bag and what has been seen or watched.
    Small on purpose: the menu, the PLAYER card (the DISASTER MOVIE MARATHON badge) and the Cinema gallery read it without
    loading any of the scenes. Everything is kept on this device in one key (oo_cine); a damaged value starts fresh. */
 
 /* id, name, game key (as player.js / fun.js: ta kj ar bu bl hh), vehicle, length in seconds, what it is built from, what it sounds like */
 export const CINE = [
-  ['kansas', "We're Not in Kansas Anymore", 'ta', 'twister', 17, 'town, Liberty Twister, cows, farmer, house', 'wind, thunder, cow moos, wah-wah voices, drama music'],
-  ['chasers', 'Storm Chasers', 'ta', 'twister', 15, 'storm chaser truck, twister, town, camera crew', 'engine, wind, voices, tension music'],
-  ['lastflight', 'The Last Flight', 'ar', 'plane', 18, 'Air Raid bomber, zombie town, fires', 'engine, groans, bombs, march music'],
-  ['chow', 'Apocalypse Chow', 'ar', 'heli', 18, 'Air Raid gunship, diner, zombies', 'rotor, groans, guns, surf-rock music'],
-  ['airport', 'The Wrong Airport', 'ar', 'plane', 15, 'Air Raid bomber, runway, zombie ground crew', 'engine, radio chatter, groans'],
-  ['outer', 'It Came From Outer Space', 'bl', 'blob', 18, 'meteor, blob, town, townsfolk', 'whoosh, bubbling, burp, voices'],
-  ['buffet', 'The All-You-Can-Eat Buffet', 'bl', 'blob', 17, 'blob, buffet sign, diner, townsfolk', 'bubbling, chomps, burp, lounge music'],
-  ['science', 'Science Gone Wrong', 'bl', 'blob', 16, 'lab, scientist, clipboard, blob', 'zaps, bubbling, voices, sting'],
-  ['monday', 'Monday Morning', 'hh', 'zombie', 18, 'street, WALK signal, commuters, zombies', 'traffic, crossing beeps, groans, march music'],
-  ['lawn', 'The Last Lawn Party', 'hh', 'zombie', 18, 'cemetery, boombox, dancing zombies', 'boombox beat, groans, scream'],
-  ['wall', 'The Great Wall of Dead', 'hh', 'zombie', 16, 'town, instanced zombie wave, townsfolk', 'groans, rumble, drama music'],
-  ['pieces', 'We Come in Pieces', 'bu', 'saucer', 19, 'saucer, podium, ambassador, flowers, plants', 'alien chirps, wah-wah voices, beam'],
-  ['leader', 'Take Me to Your Leader', 'bu', 'saucer', 18, 'giant saucer, hot dog stand, town, cars', 'beam, alien chirps, crunches'],
-  ['cow', 'The Cow Incident', 'bu', 'saucer', 16, 'saucer, cow, field, alien', 'beam, moos, alien chirps, thud'],
-  ['beneath', 'Something Beneath Us', 'bu', 'walker', 20, 'Longshanks walker, parking lot, crossing button', 'rumble, crossing beeps, crunches'],
-  ['parking', 'Parallel Parking', 'bu', 'walker', 18, 'walker, street, cars, parking ticket', 'stomps, car alarms, alien chirps'],
-  ['steps', 'First Steps', 'bu', 'walker', 17, 'walker, suburb, manual, houses', 'stomps, alien chirps, crunches'],
-  ['king', 'King of the Suburbs', 'kj', 'kaiju', 17, 'kaiju, sea, suburb, boat, wave', 'roar, cough, splash, drama music'],
-  ['fight', 'Fight Night', 'kj', 'kaiju', 18, 'two kaiju, referee, bell, town', 'bell, roars, crowd, fight music'],
+  ['lastflight', 'The Last Flight', 'ar', 'plane', 20, 'big town, 1,000 instanced zombies, Air Raid bomber, bomb, the nuke', 'Napalm Requiem from the radio, engine, groans, the blast'],
+  ['science', 'Science Gone Wrong', 'bl', 'blob', 16, 'cut-away lab, tank, scientist, lab hand, clipboard, blob', 'The Whole Damn World from the radio, zaps, cracking glass, alarm, voices'],
+  ['wall', 'The Great Wall of Dead', 'hh', 'zombie', 18, 'big town, a square, hot dog stand, vendor, 700 instanced zombies, townsfolk', 'Napalm Requiem from the radio, groans, rumble, chomps'],
+  ['pieces', 'We Come in Pieces', 'bu', 'saucer', 26, 'town park, saucer, podium, ambassador, army, tanks, townsfolk, dove', 'Beam Beam Baby from the saucer, alien chirps, wah-wah voices, ray guns'],
+  ['leader', 'Take Me to Your Leader', 'bu', 'saucer', 19, 'big town, a square, hot dog kiosk, tables, diners, waiter, saucer, cars, a dollar', 'Little Green Man at the Rodeo from the radio, beam, alien chirps, crunches'],
+  ['cow', 'The Cow Incident', 'bu', 'saucer', 17, 'farm at night, saucer, cow, pilot, the crash', 'Little Green Man at the Rodeo from the radio, beam, moos, alien chirps, the bang'],
+  ['fight', 'Fight Night', 'kj', 'kaiju', 24, 'big town at dusk, a ring in a square, Scorchback, Mike Ferguson, referee, townsfolk, a row of buildings that breaks', 'Stomp the Block from the radio, bell, roars, ropes, stomps, buildings coming down'],
 ].map(([id, name, game, vehicle, dur, assets, audio], i) => ({ id, n: i + 1, name, game, vehicle, dur, assets, audio }));
 export const CINE_BY = Object.fromEntries(CINE.map((c) => [c.id, c]));
 export const CINE_GAME = { ta: ['tornado.html', '🌪️', 'Tornado Time!'], kj: ['kaiju.html', '🦖', 'Kaiju Madness'], ar: ['airraid.html', '🧟', 'Zombie Air Raid'], bu: ['beamup.html', '🛸', "Beam 'Em Up!"], bl: ['blob.html', '🟣', 'Blob Unleashed!'], hh: ['horde.html', '🧠', 'Horde Havoc!'] };
 
 const KEY = 'oo_cine';
-const DEF = () => ({ open: false, first: false, offV: 0, rand: true, avoid: true, reduced: null, pick: null, bag: [], cycle: [], last: null, lastGame: null, seen: {}, watched: {}, firstDone: {} });
+const DEF = () => ({ open: false, first: true, offV: 0, rand: true, avoid: true, reduced: null, pick: null, bag: [], cycle: [], last: null, lastGame: null, seen: {}, watched: {}, firstDone: {} });
 let S = null;
 function load() { if (S) return S; S = DEF(); try { const v = JSON.parse(localStorage.getItem(KEY) || 'null'); if (v && typeof v === 'object') for (const k of Object.keys(S)) if (v[k] !== undefined && (S[k] === null || typeof v[k] === typeof S[k])) S[k] = v[k]; } catch (e) { console.warn('cinematics: saved settings unreadable, starting fresh', e); }
   for (const k of ['bag', 'cycle']) if (!Array.isArray(S[k])) S[k] = [];
   /* v1.79.1: the openings are off for now (being edited) and the original intro plays; anyone who had v1.79.0 is switched off
      once. Turning them back on in the CINEMA settings saves offV, so that choice stays */
-  if (!(S.offV >= 1)) { S.open = false; S.first = false; S.offV = 1; } for (const k of ['seen', 'watched', 'firstDone']) if (!S[k] || typeof S[k] !== 'object' || Array.isArray(S[k])) S[k] = {}; return S; }
+  if (!(S.offV >= 1)) { S.open = false; S.offV = 1; }
+  /* Dec 14 2026: a game's own film plays the first time that game is opened, on for everyone, once (it can be switched off in the
+     CINEMA settings); the count of them starts again, so the re-shot films are the ones seen */
+  if (!(S.offV >= 2)) { S.first = true; S.firstDone = {}; S.offV = 2; } for (const k of ['seen', 'watched', 'firstDone']) if (!S[k] || typeof S[k] !== 'object' || Array.isArray(S[k])) S[k] = {}; return S; }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* saving blocked: kept for this visit */ } try { dispatchEvent(new Event('oo-cine')); } catch { /* ignore */ } }
 export function cinePrefs() { return load(); }
 export function setCinePref(k, v) { load(); if (!['open', 'first', 'rand', 'avoid', 'reduced', 'pick'].includes(k)) return; S[k] = v; save(); }
@@ -67,6 +59,8 @@ export function cineWatched(id) { load(); if (!CINE_BY[id] || S.watched[id]) ret
 export const cineSeen = (id) => !!load().seen[id];
 export const cineDiscovered = () => CINE.filter((c) => load().seen[c.id]).length;
 export const cineAllWatched = () => CINE.every((c) => load().watched[c.id]);
-export function cineFirstDone(game, v = true) { load(); S.firstDone[game] = v ? 1 : 0; save(); }
+/* a game's first-time film has played (or been skipped): how many of that game's films have, so a game with three shows one on each
+   of its first three visits. v: a number to set the count */
+export function cineFirstDone(game, v = true) { load(); S.firstDone[game] = v === true ? (+S.firstDone[game] || 0) + 1 : +v || 0; save(); }
 /* REDUCED CINEMATIC MOTION: its own switch, or (never set) whatever the camera's Reduced motion and the device say */
 export function cineReduced(camReduced = false) { const r = load().reduced; return r === null ? !!camReduced || (typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches) : !!r; }
