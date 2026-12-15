@@ -13,7 +13,7 @@ const NOTE = (n) => 440 * Math.pow(2, (n - 69) / 12); /* MIDI note number to Hz 
 export function cineSound() {
   const A = cineAudio(), ctx = A && A.ctx; let alive = !!ctx, cue = null, cueAt = 0, sent = 0; const nodes = new Set();
   let bus, fxB, voB, muB;
-  if (alive) { bus = ctx.createGain(); bus.gain.value = 1; bus.connect(A.out); fxB = ctx.createGain(); fxB.gain.value = 0.9 * A.sfxK; voB = ctx.createGain(); voB.gain.value = 1.05 * A.sfxK; muB = ctx.createGain(); muB.gain.value = 0.42 * A.musicK; for (const b of [fxB, voB, muB]) b.connect(bus); }
+  if (alive) { bus = ctx.createGain(); bus.gain.value = 1; bus.connect(A.out); fxB = ctx.createGain(); fxB.gain.value = 0.6 * A.sfxK; voB = ctx.createGain(); voB.gain.value = 0.7 * A.sfxK; /* (Dec 14 2026, Sean: "the sounds could be a little lower") were 0.9 and 1.05 */ muB = ctx.createGain(); muB.gain.value = 0.42 * A.musicK; for (const b of [fxB, voB, muB]) b.connect(bus); }
   const now = () => ctx.currentTime;
   const keep = (n, end) => { nodes.add(n); n.onended = () => nodes.delete(n); try { n.start(Math.max(now(), end[0])); n.stop(end[1]); } catch { nodes.delete(n); } return n; };
   function osc(type, f, t0, t1, dest) { const o = ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t0); o.connect(dest); return keep(o, [t0, t1]); }
@@ -22,13 +22,14 @@ export function cineSound() {
   function filt(type, f, q, dest) { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; b.connect(dest); return b; }
 
   /* ---------- voices: kind, syllable count, options. Returns [[start, length], ...] in seconds from now ---------- */
+  const CREATURE = { blob: 1, kaiju: 1, zombie: 1 };
   const KINDS = {
     man: { f: 125, vary: 0.25, syl: [0.12, 0.22] }, woman: { f: 230, vary: 0.25, syl: [0.1, 0.2] }, kid: { f: 330, vary: 0.3, syl: [0.08, 0.15] }, old: { f: 105, vary: 0.35, syl: [0.15, 0.26] },
     alien: { f: 520, vary: 0.6, syl: [0.06, 0.12] }, blob: { f: 140, vary: 0.5, syl: [0.07, 0.14] }, kaiju: { f: 62, vary: 0.25, syl: [0.25, 0.5] }, zombie: { f: 98, vary: 0.2, syl: [0.35, 0.7] } };
   function say(kind = 'man', n = 4, o = {}) { const K = KINDS[kind] || KINDS.man, out = []; let t = o.delay || 0; const base = K.f * (o.pitch || 1) * rnd(0.92, 1.08);
     for (let i = 0; i < n; i++) { const d = rnd(K.syl[0], K.syl[1]) * (o.slow || 1), gap = rnd(0.03, 0.09) * (o.slow || 1); out.push([t, d]); t += d + gap; }
     if (o.shout) out[out.length - 1][1] *= 1.6;
-    if (!alive) return out; const t0 = now() + 0.01, vol = (o.vol || 1) * (o.shout ? 1.4 : 1);
+    if (!alive || !CREATURE[kind]) return out; /* (Dec 14 2026, Sean: "The talking sounds in the cinematics are a bit wonky, could do without them") people and aliens are silent now; mouths still move. Creature noises (blob, kaiju, zombie) stay */ const t0 = now() + 0.01, vol = (o.vol || 1) * (o.shout ? 1.4 : 1);
     out.forEach(([s, d], i) => { const at = t0 + s, f = base * (1 + rnd(-K.vary, K.vary)) * (o.shout && i === out.length - 1 ? 1.35 : 1) * (o.ask && i === out.length - 1 ? 1.3 : 1);
       if (kind === 'alien') { const g = env(at, 0.01, d * 0.7, 0.05, 0.07 * vol, filt('highpass', 380, 0.7, voB)), x = osc('square', f, at, at + d + 0.08, g); for (let k = 1; k < 4; k++) x.frequency.setValueAtTime(f * pick([0.75, 1, 1.25, 1.5, 2]), at + d * k / 4);
         const trem = ctx.createGain(); trem.gain.value = 0; g.gain.cancelScheduledValues(at); g.gain.setValueAtTime(0.0001, at); g.gain.linearRampToValueAtTime(0.07 * vol, at + 0.01); g.gain.setValueAtTime(0.07 * vol, at + d); g.gain.exponentialRampToValueAtTime(0.0001, at + d + 0.06);

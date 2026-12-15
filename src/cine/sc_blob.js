@@ -18,6 +18,9 @@ export default {
   science(K) {
     const YAW = 36, yr = YAW * Math.PI / 180, CAM = [Math.sin(yr), Math.cos(yr)], sh = K.sh, M = K.mat, PI = Math.PI, T0 = 8.0, FONT = 'px system-ui, sans-serif';
     K.scene.background = null; K.sky([[0, '#060b10'], [1, '#0a1318']]); K.fog(0x0a1318, 45, 120); K.light({ sky: 0xc8f4ec, ground: 0x26343c, hemi: 1.5, sun: 0xe8fff4, sunK: 1.05, at: [6, 10, 8] });
+    /* (Dec 14 2026, Sean: "have the blob eat everything in the lab, then show outside in a mega city, where the blob eats the entire building, growing to full size and eating multiple buildings, then have the logo come in") the big city is built now and kept out of sight until the cut outside */
+    const TC = 13.1, hadT = new Set(K.scene.children); K.ground(0x26303a, 500, 500, -0.5); const city = K.town({ cols: 29, rows: 19, seed: 77, rows0: [9, 4, 14], cols0: [14, 7, 21] }); if (city.detail && city.detail.sky) city.detail.sky(false, false);
+    const townObjs = K.scene.children.filter((c) => !hadT.has(c) && c.visible); for (const c of townObjs) c.visible = false; const had0 = new Set(K.scene.children);
     /* the room: a slab of tiled floor, the back wall and the left wall */
     K.box(13.8, 0.6, 9.8, 0x1a2228, 0, -0.31, 0);
     K.paint(1, 1, (x, w, h) => { x.fillStyle = '#44525a'; x.fillRect(0, 0, w, h); x.fillStyle = '#62737a'; x.fillRect(2, 2, w - 4, h - 4); x.fillStyle = '#6a7b82'; x.fillRect(5, 5, w - 10, h * 0.42); }, { rep: [13, 9], lit: true, flat: true, at: [0, 0.004, 0], px: 64 });
@@ -29,29 +32,20 @@ export default {
     const pipe = (y, r, c) => { K.cyl(r, 13.0, r, c, 0, y, -4.36).rotation.z = PI / 2; }; pipe(3.66, 0.2, 0xb0703a); pipe(3.4, 0.12, 0x3a8a9a); for (const x of [-5.6, -2.2, 1.4, 5.2]) K.box(0.12, 0.6, 0.2, dark, x, 3.54, -4.4);
     K.ring(0.2, 0.04, 0xd8281e, 1.9, 3.66, -4.2).rotation.x = 0;
     K.box(3.7, 1.9, 0.06, 0x6a4a2a, -0.5, 2.2, -4.48);
-    K.paint(3.5, 1.7, (x, w) => { const u = w / 3.5, ink = (c) => { x.strokeStyle = c; x.fillStyle = c; }; x.fillStyle = '#1c3a2e'; x.fillRect(0, 0, w, 1.7 * u); x.lineWidth = 2.4; x.lineCap = 'round'; x.textBaseline = 'middle'; ink('#e8f0e0'); x.font = '700 ' + 0.2 * u + FONT; x.fillText('EXPERIMENT 7', 0.12 * u, 0.2 * u);
-      x.beginPath(); x.arc(0.4 * u, 0.78 * u, 0.13 * u, 0, 6.3); x.stroke(); x.beginPath(); x.moveTo(0.62 * u, 0.78 * u); x.lineTo(0.95 * u, 0.78 * u); x.lineTo(0.87 * u, 0.71 * u); x.moveTo(0.95 * u, 0.78 * u); x.lineTo(0.87 * u, 0.85 * u); x.stroke(); x.font = '700 ' + 0.12 * u + FONT; x.fillText('ZAP', 0.66 * u, 0.64 * u);
-      x.beginPath(); x.arc(1.38 * u, 0.78 * u, 0.3 * u, 0, 6.3); x.stroke(); x.beginPath(); for (let i = 0; i < 5; i++) { x.moveTo((1.16 + i * 0.09) * u, 0.8 * u); x.lineTo((1.205 + i * 0.09) * u, 0.91 * u); x.lineTo((1.25 + i * 0.09) * u, 0.8 * u); } x.stroke(); x.fillRect(1.24 * u, 0.62 * u, 0.06 * u, 0.06 * u); x.fillRect(1.46 * u, 0.62 * u, 0.06 * u, 0.06 * u);
-      x.beginPath(); x.moveTo(2.05 * u, 0.25 * u); x.lineTo(2.05 * u, 1.08 * u); x.lineTo(3.35 * u, 1.08 * u); x.stroke(); ink('#ffb0c8'); x.beginPath(); x.moveTo(2.05 * u, 1.02 * u); x.quadraticCurveTo(2.95 * u, 1.0 * u, 3.28 * u, 0.2 * u); x.stroke(); x.font = '700 ' + 0.15 * u + FONT; x.fillText('HUNGER', 2.2 * u, 0.42 * u);
-      ink('#ffe36a'); x.font = '900 ' + 0.24 * u + FONT; x.fillText('DO NOT FEED!!', 0.2 * u, 1.4 * u); x.beginPath(); x.moveTo(0.2 * u, 1.56 * u); x.lineTo(1.95 * u, 1.56 * u); x.stroke(); }, { at: [-0.5, 2.2, -4.44], px: 110 });
+    K.box(3.5, 1.7, 0.02, 0x1c3a2e, -0.5, 2.2, -4.44);
     const JARC = [0x7dff3a, 0xff5ae0, 0x3af0ff, 0xffd23a, 0xb07aff];
     for (const sy of [1.75, 2.6]) { K.box(2.9, 0.07, 0.5, 0x8a9aa2, -4.5, sy, -4.25); for (let i = 0; i < 5; i++) { const c = JARC[(i + (sy > 2 ? 2 : 0)) % 5], j = K.group(-5.6 + i * 0.55, sy + 0.035, -4.25); K.cyl(0.3, 0.42, 0.3, M(c, { glow: c, op: 0.8 }), 0, 0.21, 0, j); K.cyl(0.32, 0.06, 0.32, dark, 0, 0.45, 0, j); if (i % 2) K.ball(0.16, 0.16, 0.16, 0x0a0a10, 0, 0.16, 0, j); } }
     K.box(3.0, 0.55, 0.9, bench, -4.3, 0.275, -3.98); K.box(3.1, 0.06, 1.0, top, -4.3, 0.58, -3.98); K.box(0.7, 0.1, 0.2, dark, -5.2, 0.66, -3.9); for (let i = 0; i < 5; i++) { const c = JARC[i % 3]; K.cyl(0.07, 0.3, 0.07, M(c, { glow: c, op: 0.8 }), -5.46 + i * 0.13, 0.82, -3.9); }
     K.cyl(0.5, 0.3, 0.5, 0xd8e0e4, -4.3, 0.76, -3.95); K.cyl(0.36, 0.04, 0.36, 0x3a8a9a, -4.3, 0.93, -3.95); K.box(0.3, 0.06, 0.36, dark, -3.4, 0.64, -3.9); K.box(0.08, 0.4, 0.08, dark, -3.4, 0.84, -4.02); K.cyl(0.1, 0.3, 0.1, 0xe8e8e8, -3.4, 0.95, -3.9).rotation.x = 0.5;
-    const dayA = K.sign(['DAYS WITHOUT', 'AN INCIDENT', '3'], 1.5, 1.1, { bg: '#f4f0d8', fg: '#1a2a3a', size: 0.2, border: '#2a6a3a' }), dayB = K.sign(['DAYS WITHOUT', 'AN INCIDENT', '0'], 1.5, 1.1, { bg: '#f4f0d8', fg: '#c8201a', size: 0.2, border: '#c8201a' }); for (const d of [dayA, dayB]) { d.position.set(2.6, 2.4, -4.46); K.scene.add(d); } dayB.visible = false;
-    K.paint(1.3, 1.6, (x, w, h) => { x.fillStyle = '#f2c81e'; x.fillRect(0, 0, w, h); x.strokeStyle = '#141414'; x.lineWidth = w * 0.05; x.strokeRect(w * 0.04, w * 0.04, w * 0.92, h - w * 0.08); const cx = w / 2, cy = h * 0.4, r = w * 0.16; x.lineWidth = w * 0.06; for (let i = 0; i < 3; i++) { const a = -PI / 2 + i * PI * 2 / 3; x.beginPath(); x.arc(cx + Math.cos(a) * r * 0.9, cy + Math.sin(a) * r * 0.9, r, 0, 6.3); x.stroke(); }
-      x.fillStyle = '#141414'; x.beginPath(); x.arc(cx, cy, r * 0.42, 0, 6.3); x.fill(); x.textAlign = 'center'; x.font = '900 ' + w * 0.17 + FONT; x.fillText('CAUTION', cx, h * 0.8); x.font = '900 ' + w * 0.1 + FONT; x.fillText('HUNGRY SPECIMEN', cx, h * 0.92, w * 0.84); }, { at: [4.9, 2.3, -4.46], px: 110 });
     const beaconM = M(0x4a0c0d, { basic: true }); for (const x of [-2.75, 3.85]) { K.cyl(0.36, 0.08, 0.36, dark, x, 3.0, -4.44).rotation.x = PI / 2; K.ball(0.3, 0.3, 0.26, beaconM, x, 3.0, -4.4); }
     for (const z of [-4.0, -3.4]) { K.cyl(0.42, 1.5, 0.42, z < -3.6 ? 0x3a8a4a : 0xc8501e, 6.05, 0.75, z); K.cyl(0.16, 0.2, 0.16, dark, 6.05, 1.6, z); } K.cyl(0.2, 0.5, 0.2, 0xd8281e, 3.75, 0.72, -4.36); K.cyl(0.08, 0.14, 0.08, dark, 3.75, 1.04, -4.36);
     /* left wall: the console bank with its three screens and its buttons, the way out */
     K.box(1.0, 0.9, 3.6, 0x5a6c74, -5.98, 0.45, -1.6); K.box(0.3, 0.9, 3.6, 0x2c383e, -6.33, 1.35, -1.6); K.box(1.04, 0.05, 3.64, 0x8fa2a8, -5.98, 0.92, -1.6);
     let alarm = false, ph = 0, scrT = 0; const scr = [0, 1, 2].map((i) => { const s = K.paint(1.0, 0.6, (x, w, h) => { x.fillStyle = alarm ? '#2a0606' : '#04140c'; x.fillRect(0, 0, w, h); x.strokeStyle = alarm ? '#ff4a3a' : '#3aff7a'; x.lineWidth = 2; x.beginPath();
       for (let k = 0; k <= 24; k++) { const y = h / 2 + Math.sin(k * (0.5 + i * 0.3) + ph * (2 + i)) * h * (alarm ? 0.4 : 0.16 + 0.08 * i) * (i === 1 ? Math.sin(k * 0.26) : 1); if (k) x.lineTo(k * w / 24, y); else x.moveTo(0, y); } x.stroke();
-      if (alarm && Math.sin(ph * 6) > 0) { x.fillStyle = '#ff4a3a'; x.font = '900 ' + h * 0.4 + FONT; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('DANGER', w / 2, h / 2); } }, { at: [-6.17, 1.36, -2.8 + i * 1.2], px: 90 }); s.rotation.y = PI / 2; return s; });
+      }, { at: [-6.17, 1.36, -2.8 + i * 1.2], px: 90 }); s.rotation.y = PI / 2; return s; });
     const btn = []; for (let i = 0; i < 12; i++) btn.push(K.box(0.12, 0.05, 0.12, M([0xff4a3a, 0x3aff7a, 0xffd23a, 0x3ac8ff][i % 4], { basic: true }), -5.75 - (i % 2) * 0.3, 0.97, -3.15 + (i >> 1) * 0.58));
     K.box(0.1, 2.5, 1.7, dark, -6.47, 1.25, 3.0); K.box(0.02, 2.3, 1.4, M(0x04070a, { basic: true }), -6.41, 1.15, 3.0); const door = K.group(-6.36, 1.15, 3.0); K.box(0.08, 2.3, 1.4, 0x93a4ac, 0, 0, 0, door); K.box(0.02, 0.5, 0.6, M(0xbfe8ff, { basic: true }), 0.045, 0.55, 0, door); K.box(0.02, 0.2, 1.4, 0xe8c83a, 0.045, -0.95, 0, door);
-    const exit = K.sign(['EXIT'], 0.8, 0.3, { bg: '#0a3a1a', fg: '#7dff9a', size: 0.22 }); exit.position.set(-6.4, 2.75, 3.0); exit.rotation.y = PI / 2; K.scene.add(exit);
-    K.paint(2.4, 0.7, (x, w, h) => { x.fillStyle = 'rgba(232,200,58,0.85)'; x.beginPath(); x.moveTo(w * 0.04, h / 2); x.lineTo(w * 0.2, h * 0.12); x.lineTo(w * 0.2, h * 0.36); x.lineTo(w * 0.42, h * 0.36); x.lineTo(w * 0.42, h * 0.64); x.lineTo(w * 0.2, h * 0.64); x.lineTo(w * 0.2, h * 0.88); x.closePath(); x.fill(); x.font = '900 ' + h * 0.6 + FONT; x.textBaseline = 'middle'; x.fillText('EXIT', w * 0.48, h * 0.54); }, { flat: true, clear: true, at: [-4.3, 0.012, 3.0], px: 80 });
     K.cyl(0.44, 0.4, 0.44, 0xa8643a, -5.9, 0.2, 4.2); K.ball(0.8, 0.9, 0.8, 0x3a9a4a, -5.9, 0.8, 4.2);
     /* the tank in the middle of the room: a hazard ring on the floor, a glass drum of green liquid, a lid, a zapper on a gantry over it */
     const TK = V(-0.2, 0, -0.4), GR = 0.95;
@@ -79,12 +73,13 @@ export default {
     K.cyl(0.4, 0.06, 0.4, 0xd8281e, 5.3, 0.45, 0.6); K.cyl(0.08, 0.45, 0.08, 0x8a9aa0, 5.3, 0.22, 0.6);
     const spec = [-2.7, -1.2].map((z, i) => { const g = K.group(5.6, 0, z); K.cyl(1.0, 0.2, 1.0, dark, 0, 0.1, 0, g); K.cyl(0.8, 1.5, 0.8, glassM, 0, 0.95, 0, g); K.cyl(0.7, 1.3, 0.7, M(i ? 0xff5ae0 : 0x3af0ff, { op: 0.3, glow: i ? 0x6a1a5a : 0x1a5a6a }), 0, 0.88, 0, g); g.userData.pet = K.ball(0.3, 0.3, 0.3, 0x0a0a10, 0, 0.7, 0, g); K.cyl(1.0, 0.16, 1.0, dark, 0, 1.78, 0, g); return g; });
     const tl = K.lamp(0x6aff7a, 6, 7, TK.x, 1.2, TK.z), al = K.lamp(0xff2a20, 0, 18, 0.5, 3.6, 0.5);
+    const labObjs = K.scene.children.filter((c) => !had0.has(c));
     /* the cast */
     const B = K.goo({ x: TK.x, z: TK.z, R: 0.34 }); B.b.tune.length = 0.4; B.b.tune.spread = 0.5; /* (its reach kept inside the glass until it breaks) */
     const sci = K.person('worker', { at: V(-3.05, 0, -0.4), s: 0.36, skin: { outfit: { shirt: 0xf6f6f0, pants: 0x3a4250, hair: 0xe4e4e4, tie: 0x2a8a5a } } }); sci.rotation.y = PI / 2;
     const hand = K.person('worker', { at: V(3.6, 0, 0.85), s: 0.36, skin: CHAR_SKINS.hazmat });
     const clip = K.group(0, 0, 0), page = K.sign(['EXPERIMENT 7', 'MOOD:', 'HUNGRY'], 0.3, 0.4, { bg: '#fffff0', fg: '#1a1a6a', size: 0.075, px: 600 }), page2 = K.sign(['EXPERIMENT 7', 'MOOD:', 'STILL', 'HUNGRY'], 0.3, 0.4, { bg: '#fffff0', fg: '#a8180a', size: 0.07, px: 600 });
-    K.box(0.34, 0.46, 0.02, 0xa8784a, 0, 0, 0, clip); K.box(0.14, 0.05, 0.03, 0x8a9aa0, 0, 0.2, 0.012, clip); clip.add(page, page2); page.position.z = page2.position.z = 0.012; page2.visible = false; clip.rotation.order = 'YXZ';
+    K.box(0.34, 0.46, 0.02, 0xa8784a, 0, 0, 0, clip); K.box(0.14, 0.05, 0.03, 0x8a9aa0, 0, 0.2, 0.012, clip); clip.add(page, page2); page.position.z = page2.position.z = 0.012; page2.visible = false; clip.rotation.order = 'YXZ'; page.visible = false; /* (Dec 14 2026, Sean: "Remove the signs": the notes are a plain clipboard, and the wall signs are gone) */
     const stalk = K.cyl(0.1, 1, 0.1, 0x08080c); stalk.visible = false;
     let hold = false; K.pose(sci, (u) => { if (hold && u.armL && u.armR) u.armL.rotation.x = u.armR.rotation.x = -1.1; });
     /* the break-out: shards of glass and the lid, thrown and left lying */
@@ -101,28 +96,44 @@ export default {
     /* run along a list of [x, z] points; true once there */
     const run = (c, pts, sp, dt) => { const u = c.userData, p = pts[u.wp || 0]; if (!p) { K.walk(c, 0); return true; } const dx = p[0] - c.position.x, dz = p[1] - c.position.z, d = Math.hypot(dx, dz), st = sp * dt; c.rotation.y = Math.atan2(dx, dz); if (d <= st) { c.position.x = p[0]; c.position.z = p[1]; u.wp = (u.wp || 0) + 1; } else { c.position.x += dx / d * st; c.position.z += dz / d * st; } K.walk(c, sp); return false; };
     const CL = [-3.05 + CAM[0] * 0.32, 0.56, -0.4 + CAM[1] * 0.32];
-    return { dur: 16, logo: { at: 13.4, style: 'goo' },
+    /* everything in the lab goes into it: benches, tubes, consoles, the tank's frame, then the floor and the walls */
+    const eatLab = () => { const big = (o) => Math.max(o.scale.x, o.scale.z) > 8, list = [...labObjs, clip, ...shards.map((q) => q.m)].filter((o) => o.visible && o.parent && !o.isLight), small = list.filter((o) => !big(o)).sort((a, b) => Math.hypot(a.position.x, a.position.z + 0.5) - Math.hypot(b.position.x, b.position.z + 0.5)), bigs = list.filter(big);
+      small.forEach((o, i) => sink(sinks, o, 11.05 + 1.35 * i / small.length, 0.45)); bigs.forEach((o, i) => sink(sinks, o, 12.35 + 0.5 * i / Math.max(1, bigs.length), 0.5)); for (const q of shards) q.on = false; };
+    /* outside: the lab is one building of the big city. It shakes, and goes into the blob whole; then the blob takes the street */
+    const LB = city.blds.slice().sort((a, b) => Math.hypot(a.pos.x - 4.5, a.pos.z - 4.5) - Math.hypot(b.pos.x - 4.5, b.pos.z - 4.5))[0], LBp = LB.obj.position.clone(); let outside = false, eatT = 0, grown = 1.5, goT = 0;
+    const eatB = (b, t, d) => { b.done = true; sink(sinks, b.obj, t, d); if (b.obj === b.b) for (const m of (b.b.userData.extras || [])) if (m.parent) sink(sinks, m, t, d); if (b.b.userData.edges) b.b.userData.edges.visible = false; };
+    const goOut = () => { outside = true; for (const o of labObjs) o.visible = false; clip.visible = false; for (const q of shards) q.m.visible = false; for (const c of townObjs) c.visible = true; K.fog(0x0a1318, 70, 240); B.snap(1.5); B.place(LB.pos.x, LB.pos.z); B.halt(); eatB(LB, 13.9, 1.0); };
+    const street = (t, dt) => { if (!outside) return; if (t < 13.9) { LB.obj.position.x = LBp.x + Math.sin(t * 60) * 0.05 * span(t, TC, 13.9); return; }
+      eatT -= dt; goT -= dt; const c = B.at; let next = null, nd = 1e9; for (const b of city.blds) { if (b.done) continue; const d = Math.hypot(b.pos.x - c.x, b.pos.z - c.z); if (d < nd) { nd = d; next = b; } }
+      if (next && nd < B.R + 1.6 && eatT <= 0 && t < 19.5) { eatT = 0.22; eatB(next, t, 0.7); grown = Math.min(7, grown + 0.45); B.size(grown); B.bite(next.pos.x, next.pos.z, 1.5, 0.9); K.snd.fx.gulp(); K.shake(0.25); }
+      else if (t > 14.2 && t < 15 && grown < 3.4) { grown = 3.4; B.size(grown); }
+      if (next && goT <= 0) { goT = 0.4; B.go(next.pos.x, next.pos.z); } };
+    return { dur: 21.6, logo: { at: 18.8, style: 'goo' },
       shots: [
         sh(0, [-0.2, 0.9, -0.2], [30, 40, 30], [-0.2, 0.8, -0.3], [36, 37, 25], 27), /* the whole lab from above */
         sh(2.3, [-0.9, 1.1, -0.4], [42, 31, 12.5], [-0.7, 1.0, -0.4], [38, 33, 10.5], 27), /* the lever, the zapper, the tank */
-        sh(4.6, CL, [YAW, 34, 3.5], CL, [YAW, 34, 3.0], 27), /* the clipboard */
+        sh(4.6, [TK.x, 0.8, TK.z], [YAW, 30, 7.4], [TK.x, 0.8, TK.z], [YAW + 6, 32, 6.4], 27), /* it grows; he notes it down */
         sh(6.2, [TK.x + 0.2, 0.8, TK.z + 0.3], [30, 24, 6.4], [TK.x + 0.2, 0.8, TK.z + 0.3], [36, 26, 5.2], 27), /* a mouth at the glass; the cracks */
         sh(T0 - 0.02, [-1.0, 0.6, 0.3], [38, 40, 19], [-1.2, 0.6, 0.5], [34, 43, 21.5], 27), /* it bursts; he runs for the door */
         sh(9.6, [1.6, 0.7, 1.2], [42, 38, 15], [2.2, 0.7, 1.0], [47, 36, 13], 27), /* the lab hand, the bench */
-        { at: 11.4, fov0: 27, pos: (tt, k) => { L.set(B.at.x + CAM[0] * 0.4, 1.9 + k * 0.3, B.at.z + CAM[1] * 0.4); return P.set(...K.iso(L.x, L.y, L.z, YAW, 24 + 3 * k, 7.6 - 1.4 * k)); }, look: () => L }, /* STILL HUNGRY */
-        sh(13.4, [0.4, 0.9, 0], [36, 38, 21], [0, 0.9, -0.3], [30, 44, 31], 27, { e: 'out' }),
+        sh(11.0, [0, 0.8, -0.4], [34, 44, 25], [0, 0.6, -0.4], [28, 48, 29], 27), /* everything in the lab goes in */
+        { at: TC, fov0: 28, pos: (tt, k) => { L.set(LB.pos.x, 1.5, LB.pos.z); return P.set(...K.iso(L.x, L.y, L.z, 32 - 6 * k, 38, 30 - 6 * k)); }, look: () => L }, /* outside: the big city at night, one building shaking */
+        { at: 15.0, fov0: 28, pos: (tt, k) => { L.set(B.at.x, 1.5, B.at.z); return P.set(...K.iso(L.x, L.y, L.z, 26 + 14 * k, 42 + 6 * k, 32 + 34 * k)); }, look: () => L }, /* full size, and down the street: building after building */
+        { at: 18.8, fov0: 28, pos: (tt, k) => { L.set(B.at.x, 1.5, B.at.z); return P.set(...K.iso(L.x, L.y, L.z, 40 + 4 * k, 48, 66 + 8 * k)); }, look: () => L },
       ],
       ev: [
         [0.3, () => K.snd.game('bubble')], [0.9, () => K.say(sci, 'old', 4, { vowel: 'e' })], [2.45, () => K.snd.fx.tick()], [2.7, () => { zap(0x7dff3a); B.size(0.44); }], [3.2, () => { B.look(-3.05, -0.4, 0.9, 0.5, 0.7); K.snd.say('blob', 3); }],
         [3.75, () => K.snd.fx.tick()], [4.0, () => { zap(0xff5ae0); B.size(0.54); }], [4.45, () => { hold = true; }], [4.9, () => K.snd.fx.tick()], [5.2, () => K.snd.fx.tick()], [5.5, () => K.snd.fx.tick()], [5.7, () => K.snd.game('bubble')],
         [6.25, () => { K.snd.fx.squeak(); B.look(TK.x + CAM[0] * 1.5, TK.z + CAM[1] * 1.5, 1.9, 0.7, 0.95); K.snd.say('blob', 2, { pitch: 0.8 }); }], [6.9, () => cracks(1, 0.08)], [7.35, () => cracks(2, 0.12)],
-        [7.7, () => { cracks(3, 0.18); fx.pool(V(TK.x + CAM[0] * 1.2, 0, TK.z + CAM[1] * 1.2), 0.5, 0x3ac84a, 12, 0.45); }], [T0, smash], [8.15, () => { alarm = true; K.snd.game('alarm'); }], [8.3, () => { dayA.visible = false; dayB.visible = true; K.snd.fx.bell(); }],
+        [7.7, () => { cracks(3, 0.18); fx.pool(V(TK.x + CAM[0] * 1.2, 0, TK.z + CAM[1] * 1.2), 0.5, 0x3ac84a, 12, 0.45); }], [T0, smash], [8.15, () => { alarm = true; K.snd.game('alarm'); }], [8.3, () => { K.snd.fx.bell(); }],
         [8.35, () => { hold = false; sci.userData.panic = true; K.say(sci, 'old', 4, { shout: true, pitch: 1.6 }); }], [8.5, () => { hand.userData.panic = true; }], [9.55, () => K.snd.game('scream')],
         [9.75, () => { handGone = true; B.bite(hand.position.x, hand.position.z, 0.5, 0.7); B.eat(hand, 'person'); B.size(1.1); }], [9.92, () => K.snd.fx.bonk()], [10.0, () => B.go(2.5, 0.7)],
         ...beakers.map((b, i) => [10.25 + i * 0.12, () => { if (i % 2 === 0) B.bite(b.position.x, b.position.z, 0.8, 0.6); B.eat(b, 'item'); }]), [10.35, () => K.snd.fx.gulp()], [10.75, () => { sink(sinks, isl, 10.75, 0.7); K.snd.fx.gulp(); B.size(1.45); }], [11.1, () => { K.snd.fx.gulp(); B.go(1.2, 1.2); }],
-        [11.45, () => { page.visible = false; page2.visible = true; K.snd.say('blob', 3, { pitch: 0.8 }); }], [12.6, () => K.snd.fx.burp()], [13.8, () => { B.look(5.6, -1.9, 1.6, 0.9, 0.85); K.snd.say('blob', 2, { pitch: 0.7 }); }],
+        [11.0, () => { eatLab(); B.size(2.4); B.go(0, -0.5); K.snd.say('blob', 3, { pitch: 0.8 }); }], [11.6, () => { K.snd.fx.gulp(); B.size(3.0); }], [12.2, () => { K.snd.fx.gulp(); B.size(3.6); }], [12.8, () => K.snd.fx.burp()],
+        [TC, goOut], [13.4, () => { K.snd.fx.rumble(2, 1); K.shake(0.25); }], [14.0, () => { K.snd.game('crunch', true); K.snd.fx.gulp(); K.shake(0.5); }], [15.0, () => K.snd.say('blob', 3, { pitch: 0.6 })], [17.2, () => K.snd.say('blob', 2, { pitch: 0.55 })], [18.6, () => K.snd.fx.burp()],
       ],
       update(t, dt) {
+        street(t, dt);
         /* the tank: bubbles, the lamps, the glass shaking as it cracks */
         const sk = t > 6.9 && t < T0 ? 0.008 + 0.03 * span(t, 6.9, T0, ease.lin) : 0; glass.position.x = crack.position.x = TK.x + Math.sin(t * 70) * sk; glass.position.z = crack.position.z = TK.z + Math.cos(t * 53) * sk;
         bub.forEach((b, i) => { const k = (t * 0.45 + i / bub.length) % 1; b.position.set(TK.x + Math.sin(i * 2.4) * 0.6, 0.2 + k * 1.0, TK.z + Math.cos(i * 2.4) * 0.6); });
@@ -131,7 +142,7 @@ export default {
         scrT += dt; if (scrT > 0.16) { scrT = 0; ph += 0.16; for (const s of scr) s.userData.redraw(); } btn.forEach((b, i) => { b.visible = alarm ? Math.sin(t * 14 + i) > 0 : Math.sin(t * (1.5 + i % 3) + i * 1.7) > -0.4; });
         spec.forEach((g, i) => { g.userData.pet.position.set(Math.sin(t * (out ? 9 : 1.3) + i) * 0.08, 0.7 + Math.sin(t * 1.7 + i * 2) * 0.12, Math.cos(t * (out ? 7 : 1.1) + i) * 0.08); });
         /* the alarm: red lamps turning, the light bars flickering */
-        const red = out && t > 8.15; al.intensity = red ? 11 * (0.5 + 0.5 * Math.sin(t * 8)) : 0; beaconM.color.setHex(red && Math.sin(t * 8) > 0 ? 0xff3a2a : 0x4a0c0d); K.hemi.intensity = out ? 1.1 : 1.5; for (const l of bars) l.visible = !(out && t < T0 + 2.6 && Math.sin(t * 23) > 0.5);
+        const red = out && t > 8.15 && t < TC; al.intensity = red ? 11 * (0.5 + 0.5 * Math.sin(t * 8)) : 0; beaconM.color.setHex(red && Math.sin(t * 8) > 0 ? 0xff3a2a : 0x4a0c0d); K.hemi.intensity = t >= TC ? 1.7 : out ? 1.1 : 1.5; for (const l of bars) l.visible = !(out && t < T0 + 2.6 && Math.sin(t * 23) > 0.5);
         if (out && t < 13 && Math.random() < dt * 2.5) fx.sparks(Math.random() < 0.5 ? TIP : V(-5.9, 1.3, rnd(-3, 0)), 6, { c: [0xffffff, 0x9affc8], speed: 4, up: 2, life: 0.4 });
         /* glass and lid */
         for (const s of shards) if (s.on) { const p = s.m.position; s.v.y -= 14 * dt; p.addScaledVector(s.v, dt); s.m.rotation.x += s.sp.x * dt; s.m.rotation.y += s.sp.y * dt; s.m.rotation.z += s.sp.z * dt;
@@ -147,8 +158,8 @@ export default {
         const sp = sci.position, c = B.at;
         if (t < 4.45) { clip.position.set(sp.x + 0.05, 0.42, sp.z + 0.24); clip.rotation.set(-0.2, yr, 0); clip.scale.setScalar(1); }
         else if (t < 8.35) { const k = span(t, 4.45, 4.75); clip.position.set(sp.x + CAM[0] * 0.32 * k + 0.05 * (1 - k), 0.42 + 0.14 * k + Math.sin(t * 9) * 0.004, sp.z + CAM[1] * 0.32 * k + 0.24 * (1 - k)); clip.rotation.set(-0.2 - 0.39 * k, yr, Math.sin(t * 2) * 0.02); clip.scale.setScalar(1 + 0.3 * k); }
-        else if (t < 11.45) { const k = span(t, 8.35, 8.7, ease.in); clip.position.set(-2.73 + (CF.x + 2.73) * k, 0.56 + (CF.y - 0.56) * k, -0.14 + (CF.z + 0.14) * k); clip.rotation.set(-0.59 + (-PI / 2 + 0.59) * k, yr + 0.5 * k, 0); clip.scale.setScalar(1.3 - 0.3 * k); }
-        else { const k = span(t, 11.45, 12.0, ease.out), ux = c.x + CAM[0] * B.R * 0.3, uz = c.z + CAM[1] * B.R * 0.3, uy = 1.15 + B.R * 0.95 + Math.sin(t * 3) * 0.05; clip.position.set(CF.x + (ux - CF.x) * k, CF.y + (uy - CF.y) * k, CF.z + (uz - CF.z) * k); clip.rotation.set(-PI / 2 + (PI / 2 - 0.45) * k, yr + 0.5 * (1 - k), Math.sin(t * 2) * 0.06 * k); clip.scale.setScalar(1 + 1.3 * k);
+        else if (t < 11.0) { const k = span(t, 8.35, 8.7, ease.in); clip.position.set(-2.73 + (CF.x + 2.73) * k, 0.56 + (CF.y - 0.56) * k, -0.14 + (CF.z + 0.14) * k); clip.rotation.set(-0.59 + (-PI / 2 + 0.59) * k, yr + 0.5 * k, 0); clip.scale.setScalar(1.3 - 0.3 * k); }
+        else if (K.never) { const k = span(t, 11.45, 12.0, ease.out), ux = c.x + CAM[0] * B.R * 0.3, uz = c.z + CAM[1] * B.R * 0.3, uy = 1.15 + B.R * 0.95 + Math.sin(t * 3) * 0.05; clip.position.set(CF.x + (ux - CF.x) * k, CF.y + (uy - CF.y) * k, CF.z + (uz - CF.z) * k); clip.rotation.set(-PI / 2 + (PI / 2 - 0.45) * k, yr + 0.5 * (1 - k), Math.sin(t * 2) * 0.06 * k); clip.scale.setScalar(1 + 1.3 * k);
           stalk.visible = k > 0.5; const y1 = clip.position.y - 0.45; stalk.position.set(ux, y1 / 2 + 0.1, uz - 0.03); stalk.scale.set(0.1, Math.max(0.01, y1 - 0.2), 0.1); }
       } };
   },

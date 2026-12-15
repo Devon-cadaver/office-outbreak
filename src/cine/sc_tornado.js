@@ -94,13 +94,13 @@ export default {
     const S = stage(K, 47), { city, fx, storm } = S, sh = K.sh, STOP = -9, UP = 12.6, DOWN = 14.5;
     for (const p of city.props) if (Math.abs(p.z) < 1.45) p.g.visible = false; K.clear(-44, 44, -1.45, 1.45);
     const roofB = near(city, 17, 4.5, (b) => b.h > 2.4 && b.h < 5.5 && Math.abs(b.pos.z) > 2.5), keep = new Set([roofB]), RY = topOf(roofB), RX = roofB.pos.x, RZ = roofB.pos.z;
-    const truck = makeChaser(); K.fit(truck, 1.25); K.scene.add(truck); truck.rotation.y = -PI / 2; truck.position.set(40, 0, -0.55); K.rebase(truck);
+    const truck = makeChaser(); K.fit(truck, 1.25); K.scene.add(truck); truck.rotation.y = -PI / 2; truck.position.set(18, 0, -0.55); K.rebase(truck);
     const lamp = K.ball(0.16, 0.12, 0.16, K.mat(0xffb020, { basic: true }));
     const flee = []; for (let i = 0; i < 11; i++) { const c = K.car(undefined, V(-30 + i * 6.5 + rnd(-1.5, 1.5), 0, 0.55 + (i % 3 === 0 ? 0.22 : 0))); c.rotation.y = PI / 2; c.userData.v = rnd(7.5, 9.5); flee.push(c); }
     const a = K.person('hivis', { at: V(STOP + 0.2, 0, -1.25), s: 0.32 }), b = K.person('plaid', { at: V(STOP - 0.9, 0, -1.3), s: 0.32 }); a.visible = b.visible = false; a.rotation.y = b.rotation.y = -PI / 2; let cheer = 0;
     K.pose(a, (u) => { if (u.armR) u.armR.rotation.x = -2.9 * cheer; if (u.armL) u.armL.rotation.x = -2.9 * cheer; }); K.pose(b, (u) => { if (u.armR) u.armR.rotation.x = cheer ? -2.9 : -1.4; if (u.armL) u.armL.rotation.x = cheer ? -2.9 : -1.4; });
     /* where the truck is on the avenue (x), and where the twister is */
-    const tx = (t) => t < 4.4 ? 40 + (STOP - 40) * ease.out(clamp(t / 4.4)) : t < 8.6 ? STOP : STOP + 27 * Math.pow(clamp((t - 8.6) / (UP - 8.6)), 1.5);
+    const tx = (t) => t < 4.4 ? 18 + (STOP - 18) * ease.out(clamp(t / 4.4)) : t < 8.6 ? STOP : STOP + 17 * Math.pow(clamp((t - 8.6) / (UP - 8.6)), 1.5);
     const sx = (t) => t < 7.2 ? -30 + 6 * span(t, 2, 7.2) : t < UP ? -24 + (tx(UP) - 1 + 24) * span(t, 7.2, UP, ease.in) : t < DOWN ? tx(UP) - 1 + (RX - 1.5 - tx(UP)) * span(t, UP, DOWN) : RX - 2.5 + (t - DOWN) * 2.5;
     const sz = (t) => t < 7.2 ? -4 : t < 8.8 ? -4 + 4 * span(t, 7.2, 8.8) : t < UP ? 0 : t < DOWN ? (RZ - Math.sign(RZ) * 3.6) * span(t, UP, DOWN) : RZ - Math.sign(RZ) * 3.6 - (t - DOWN) * 3 * Math.sign(RZ);
     const P = V(), L = V(); let landed = false;

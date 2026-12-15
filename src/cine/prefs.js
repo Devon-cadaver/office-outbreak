@@ -6,7 +6,7 @@
 /* id, name, game key (as player.js / fun.js: ta kj ar bu bl hh), vehicle, length in seconds, what it is built from, what it sounds like */
 export const CINE = [
   ['lastflight', 'The Last Flight', 'ar', 'plane', 20, 'big town, 1,000 instanced zombies, Air Raid bomber, bomb, the nuke', 'Napalm Requiem from the radio, engine, groans, the blast'],
-  ['science', 'Science Gone Wrong', 'bl', 'blob', 16, 'cut-away lab, tank, scientist, lab hand, clipboard, blob', 'The Whole Damn World from the radio, zaps, cracking glass, alarm, voices'],
+  ['science', 'Science Gone Wrong', 'bl', 'blob', 22, 'cut-away lab, tank, scientist, lab hand, clipboard, blob', 'The Whole Damn World from the radio, zaps, cracking glass, alarm, voices'],
   ['wall', 'The Great Wall of Dead', 'hh', 'zombie', 18, 'big town, a square, hot dog stand, vendor, 700 instanced zombies, townsfolk', 'Napalm Requiem from the radio, groans, rumble, chomps'],
   ['pieces', 'We Come in Pieces', 'bu', 'saucer', 26, 'town park, saucer, podium, ambassador, army, tanks, townsfolk, dove', 'Beam Beam Baby from the saucer, alien chirps, wah-wah voices, ray guns'],
   ['leader', 'Take Me to Your Leader', 'bu', 'saucer', 19, 'big town, a square, hot dog kiosk, tables, diners, waiter, saucer, cars, a dollar', 'Little Green Man at the Rodeo from the radio, beam, alien chirps, crunches'],
@@ -14,7 +14,7 @@ export const CINE = [
   ['fight', 'Fight Night', 'kj', 'kaiju', 23, 'big town at dusk, a ring in a square, Scorchback, Mike Ferguson, referee, townsfolk, a row of buildings that breaks', 'Tatsumaki Justice from the radio, bell, roars, ropes, stomps, buildings coming down'],
   ['forecast', 'The Forecast', 'ta', 'twister', 18, 'big town, a square, weatherman, hair piece, umbrella, weather board, camera on a tripod, cameraman, the twister', 'Tornado Alley from the radio, voices, thunder, rumble, screams'],
   ['chasers', 'Storm Chasers', 'ta', 'twister', 18, 'big town, the avenue, the storm chaser truck, two chasers, fleeing cars, the twister, a rooftop', 'What a Beautiful Disaster from the radio, horns, camera pops, thunder, tyres'],
-  ['moving', 'Moving Day', 'ta', 'twister', 19, 'big town, one of its own houses (lifted whole), a van, a family with boxes, an empty lot, a SOLD sign, the twister', 'Clean Slate from the radio, voices, rumble, the landing'],
+  ['moving', 'Moving Day', 'ta', 'twister', 19, 'big town, one of its own houses (lifted whole), a van, a family with boxes, an empty lot, a SOLD sign, the twister', 'Twister vs Army from the radio, voices, rumble, the landing'],
 ].map(([id, name, game, vehicle, dur, assets, audio], i) => ({ id, n: i + 1, name, game, vehicle, dur, assets, audio }));
 export const CINE_BY = Object.fromEntries(CINE.map((c) => [c.id, c]));
 export const CINE_GAME = { ta: ['tornado.html', '🌪️', 'Tornado Time!'], kj: ['kaiju.html', '🦖', 'Kaiju Madness'], ar: ['airraid.html', '🧟', 'Zombie Air Raid'], bu: ['beamup.html', '🛸', "Beam 'Em Up!"], bl: ['blob.html', '🟣', 'Blob Unleashed!'], hh: ['horde.html', '🧠', 'Horde Havoc!'] };
