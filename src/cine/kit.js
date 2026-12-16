@@ -64,7 +64,7 @@ export function makeKit(scene, cam, opts = {}) {
   /* a small town from the games' own builder: Present era, no season, so every cinematic looks the same each time.
      roads: rows and columns that are all street; open: [x, y] cells kept clear; land: [x, y, type] forced landmarks */
   K.town = (o = {}) => { const cols = o.cols || 9, rows = o.rows || 7; forceEra(o.era || 'present'); forceSeason(o.season || 'none'); let city;
-    try { const rng = mulberry32(o.seed || 7), maze = generateMaze(cols, rows, 10, rng);
+    try { const rng = mulberry32(o.seed || 7), maze = generateMaze(cols, rows, o.loops || 10, rng);
       for (const r of o.rows0 || []) for (let x = 1; x < cols - 1; x++) maze[r][x] = false;
       for (const c of o.cols0 || []) for (let y = 1; y < rows - 1; y++) maze[y][c] = false;
       for (const [x, y] of o.open || []) maze[y][x] = false; for (const [x, y] of o.solid || []) maze[y][x] = true;

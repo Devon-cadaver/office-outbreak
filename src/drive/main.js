@@ -12,7 +12,7 @@ import { toCell, toWorld, CELL } from '../city.js';
 import { isLite } from '../lite.js';
 import { unlockAudio, sfx, cineAudio, menuMusic } from '../audio.js';
 
-const COLS = 29, ROWS = 19, LITE = isLite(), TOUCH = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+const COLS = 57, ROWS = 57 /* as big as The Sprawl, the games' biggest town (Sean, Dec 16 2026) */, LITE = isLite(), TOUCH = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
 document.title = 'Test Drive - My Little Disaster';
 document.body.innerHTML = ''; document.body.style.cssText = 'margin:0;overflow:hidden;background:#0b1416;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;font-family:system-ui,sans-serif';
 const canvas = document.createElement('canvas'); canvas.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;display:block'; document.body.appendChild(canvas);
@@ -24,8 +24,9 @@ const K = makeKit(scene, cam, { renderer });
 const size = () => { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }; addEventListener('resize', size); size();
 
 /* ---------- the stage: the films' big city, in daylight ---------- */
-K.sky([[0, '#4f86d8'], [0.5, '#a9cdf0'], [0.62, '#dfe8ee'], [1, '#dfe8ee']]); K.fog(0xcfdde8, 30, 120); K.light({ hemi: 1.6, sunK: 1.1, at: [-8, 14, 6] }); K.ground(0x4a5a3a, 500, 500, -0.5);
-const city = K.town({ cols: COLS, rows: ROWS, seed: 77, rows0: [9, 4, 14], cols0: [14, 7, 21] }); if (city.detail && city.detail.sky) city.detail.sky(false, false);
+/* Halloween for now (Sean, Dec 16 2026): the season's decorations on the buildings, under a dusk sky with the season's purple light */
+K.sky([[0, '#1c1240'], [0.42, '#5a3a8e'], [0.56, '#e8843e'], [0.62, '#f0a060'], [1, '#f0a060']]); K.fog(0x6a4a78, 30, 120); K.light({ sky: 0xb088e8, ground: 0x2a1a3a, sun: 0xd0b0ff, hemi: 1.9, sunK: 1.0, at: [-8, 14, 6] }); K.ground(0x4a5a3a, 500, 500, -0.5);
+const city = K.town({ cols: COLS, rows: ROWS, seed: 77, loops: 390, season: 'halloween', rows0: [28, 14, 42], cols0: [28, 14, 42] }); if (city.detail && city.detail.sky) city.detail.sky(false, false);
 const fx = K.fires();
 
 /* what is solid: the town's own obstacle list (buildings, parked cars, bins...), sorted into the street grid so a look-up is a few boxes */
@@ -47,8 +48,8 @@ function shove(p, r, vel) { let hit = 0; const c = toCell(p.x, p.z, COLS, ROWS);
 const solidAt = (x, z) => { const c = toCell(x, z, COLS, ROWS); return isWall(c.cx, c.cy); };
 
 /* ---------- the car ---------- */
-const start = toWorld(14, 9, COLS, ROWS);
-const CS = 0.8, PS = 0.25; /* the sizes the games themselves use for a car and a person (the films use a smaller car and bigger people, which looked wrong from the street: Sean, Dec 15 2026) */
+const start = toWorld(28, 28, COLS, ROWS);
+const CS = 0.68 /* (0.8 is the games' size: Sean, Dec 16 2026, "the cars need to be a little bit smaller") */, PS = 0.25; /* the sizes the games themselves use for a car and a person (the films use a smaller car and bigger people, which looked wrong from the street: Sean, Dec 15 2026) */
 const car = K.car(0xd8423a, V(start.x - 6, 0, start.z + 0.5)); car.scale.setScalar(CS); car.userData.go = 0;
 const C = { h: Math.PI / 2, vel: { x: 0, z: 0 }, sf: 0, steer: 0, lean: 0, bump: 0 };
 /* the driver's seat (Sean, Dec 15 2026: "it looked like the first person view was in the engine, and the grill from the car in the front was in the way"):
@@ -62,15 +63,15 @@ const seatView = (on) => { for (const m of carParts) m.visible = !on; cabin.visi
 const input = { gas: 0, brake: 0, left: 0, right: 0, drift: 0, tx: 0, tg: 0, tb: 0 /* the joystick: steering -1 to 1, gas and brake 0 to 1 */ };
 
 /* ---------- the zombies: Horde Havoc!'s crowd, wandering the streets ---------- */
-const NZ = LITE ? 140 : 260, horde = K.horde(NZ), zs = horde.all;
-const spot = (far) => { for (let i = 0; i < 40; i++) { const [cx, cy] = pick(streets), w = toWorld(cx, cy, COLS, ROWS), x = w.x + rnd(-1, 1), z = w.z + rnd(-1, 1); if (!far || Math.hypot(x - car.position.x, z - car.position.z) > 18) return { x, z, cx, cy }; } const [cx, cy] = pick(streets), w = toWorld(cx, cy, COLS, ROWS); return { x: w.x, z: w.z, cx, cy }; };
+const NZ = LITE ? 200 : 400, FAR = 75 /* the town is far bigger than the crowd: whoever is left this far behind turns up again nearer the car */, horde = K.horde(NZ), zs = horde.all;
+const spot = (far) => { for (let i = 0; i < 40; i++) { const [cx, cy] = pick(streets), w = toWorld(cx, cy, COLS, ROWS), x = w.x + rnd(-1, 1), z = w.z + rnd(-1, 1); const d = Math.hypot(x - car.position.x, z - car.position.z); if (d < 60 && (!far || d > 28)) return { x, z, cx, cy }; } const [cx, cy] = pick(streets), w = toWorld(cx, cy, COLS, ROWS); return { x: w.x, z: w.z, cx, cy }; };
 const nextCell = (u) => { const opts = []; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const x = u.cx + dx, y = u.cy + dy; if (x < 1 || y < 1 || x >= COLS - 1 || y >= ROWS - 1 || isWall(x, y)) continue; opts.push([x, y, x === u.px && y === u.py ? 0.15 : 1]); }
   if (!opts.length) return; let tot = 0; for (const o of opts) tot += o[2]; let r = Math.random() * tot, c = opts[0]; for (const o of opts) { r -= o[2]; if (r <= 0) { c = o; break; } }
   u.px = u.cx; u.py = u.cy; u.cx = c[0]; u.cy = c[1]; const w = toWorld(u.cx, u.cy, COLS, ROWS); u.tx = w.x + rnd(-0.95, 0.95); u.tz = w.z + rnd(-0.95, 0.95); };
 function place(o, far) { const s = spot(far), u = o.userData; o.position.set(s.x, 0, s.z); o.rotation.set(0, rnd(0, 6.28), 0); o.scale.setScalar(PS); u.cx = s.cx; u.cy = s.cy; u.px = u.py = -1; u.st = 'walk'; u.v = rnd(0.3, 0.6); u.sp = 0.9; u.wait = 0; nextCell(u); }
 for (const o of zs) place(o, false);
 /* a few townsfolk on the pavements (the games' own people) */
-const folk = []; for (let i = 0; i < (LITE ? 18 : 32); i++) { const p = K.person(undefined, { sp: 1 }); p.userData.folk = true; place(p, false); p.userData.v = rnd(0.45, 0.7); p.userData.cSp = 1; folk.push(p); }
+const folk = []; for (let i = 0; i < (LITE ? 26 : 48); i++) { const p = K.person(undefined, { sp: 1 }); p.userData.folk = true; place(p, false); p.userData.v = rnd(0.45, 0.7); p.userData.cSp = 1; folk.push(p); }
 /* the people in the car (4 seats) and where they want to go: a ring on the road under a tall beam of light */
 const SEATS = 4, riders = []; let boarding = 0;
 const drop = { on: false, x: 0, z: 0, g: K.group() };
@@ -82,7 +83,7 @@ function pickDrop() { let best = null; for (let i = 0; i < 30; i++) { const [cx,
 function folkTick(o, dt, fx0, fz0, sp) { const u = o.userData; if (u.st === 'in') return; if (u.st !== 'walk' && u.st !== 'board') { walker(o, dt, false); return; }
   const dx = o.position.x - car.position.x, dz = o.position.z - car.position.z, d = Math.hypot(dx, dz) || 1;
   if (u.st === 'board') { if (d > 3.4 || sp > 1.2) { u.st = 'walk'; u.cSp = 1; boarding--; return; }
-    if (d < 0.62) { u.st = 'in'; boarding--; riders.push(o); o.scale.setScalar(0.001); o.position.y = -5; pop('🧍 ' + riders.length + ' / ' + SEATS + (riders.length === SEATS ? '  FULL: ZOMBIES x2' : ''), V(car.position.x, 1.1, car.position.z), '#9affe8'); try { sfx.pickup(); } catch (e) { console.warn('test drive sound', e); } if (!drop.on) pickDrop(); return; }
+    if (d < 0.55) { u.st = 'in'; boarding--; riders.push(o); o.scale.setScalar(0.001); o.position.y = -5; pop('🧍 ' + riders.length + ' / ' + SEATS + (riders.length === SEATS ? '  FULL: ZOMBIES x2' : ''), V(car.position.x, 1.1, car.position.z), '#9affe8'); try { sfx.pickup(); } catch (e) { console.warn('test drive sound', e); } if (!drop.on) pickDrop(); return; }
     o.position.x -= dx / d * 1.3 * dt; o.position.z -= dz / d * 1.3 * dt; o.rotation.y = Math.atan2(-dx, -dz); u.cSp = 1.4; return; }
   if (sp < 0.5 && d < 2.3 && riders.length + boarding < SEATS && !(u.noRide > K.t)) { u.st = 'board'; boarding++; return; }
   if (sp > 1.4 && d < 4.2) { /* the car is coming: off to the side of its path, running */ const ahead = dx * fx0 + dz * fz0, side = dx * fz0 - dz * fx0; if (ahead > -0.6 && Math.abs(side) < 1.5) { const sg = side >= 0 ? 1 : -1, nx = o.position.x + fz0 * sg * 2.4 * dt, nz = o.position.z - fx0 * sg * 2.4 * dt; if (!solidAt(nx + fz0 * sg * 0.3, nz - fx0 * sg * 0.3)) { o.position.x = nx; o.position.z = nz; o.rotation.y = Math.atan2(fz0 * sg, -fx0 * sg); u.cSp = 1.6; u.panic = true; return; } } }
@@ -99,6 +100,22 @@ const tip = el('position:fixed;left:50%;bottom:calc(8px + env(safe-area-inset-bo
 const way = el('position:fixed;left:50%;top:calc(8px + env(safe-area-inset-top,0px));transform:translateX(-50%);display:none;align-items:center;gap:6px;color:#7dff3a;font-weight:900;font-size:14px;text-shadow:0 1px 3px #000;pointer-events:none;white-space:nowrap', '<span id="wayA" style="display:inline-block;font-size:22px;line-height:1">▲</span><span id="wayT"></span>'), wayA = way.querySelector('#wayA'), wayT = way.querySelector('#wayT');
 const btn = (txt, css) => { const b = document.createElement('button'); b.textContent = txt; b.style.cssText = 'position:fixed;margin:0;padding:0;border-radius:50%;font-weight:900;color:#1a0f2e;border:3px solid #5a2f80;touch-action:none;-webkit-user-select:none;user-select:none;' + css; document.body.appendChild(b); return b; };
 const camB = btn('🎥', 'right:10px;top:calc(8px + env(safe-area-inset-top,0px));width:46px;height:46px;border-radius:12px;background:#7dff3a;font-size:20px');
+/* the mini map, bottom left (Sean, Dec 16 2026: "so you know where civilians are compared to zombies"): the streets round the car, the way the car faces at the top. Zombies red, townsfolk blue-green, the drop-off a green ring (held at the rim when it is further off) */
+const MAP = 132, MAPR = 38 /* how far it sees, each way */, mapC = document.createElement('canvas'); { const q = Math.min(2, devicePixelRatio || 1); mapC.width = mapC.height = MAP * q; mapC.style.cssText = 'position:fixed;left:calc(8px + env(safe-area-inset-left,0px));bottom:calc(8px + env(safe-area-inset-bottom,0px));width:' + MAP + 'px;height:' + MAP + 'px;border-radius:50%;border:2px solid #b05cff;box-shadow:0 0 10px #b05cff88;pointer-events:none;opacity:.92'; document.body.appendChild(mapC); }
+const mapG = mapC.getContext('2d'); let mapT = 0;
+function drawMap(fx0, fz0) { if (K.t < mapT) return; mapT = K.t + (LITE ? 0.16 : 0.08); const g = mapG, W = mapC.width, h = W / 2, s = h / MAPR, px = car.position.x, pz = car.position.z;
+  g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#1a0f2e'; g.fillRect(0, 0, W, W); g.save(); g.beginPath(); g.arc(h, h, h, 0, 6.2832); g.clip();
+  /* world to map: across the screen is the car's right, up the screen is ahead of it */
+  g.setTransform(-fz0 * s, -fx0 * s, fx0 * s, -fz0 * s, h - (-fz0 * px + fx0 * pz) * s, h - (-fx0 * px - fz0 * pz) * s);
+  g.fillStyle = '#4a3470'; const c = toCell(px, pz, COLS, ROWS), n = Math.ceil(MAPR * 1.42 / CELL);
+  for (let y = c.cy - n; y <= c.cy + n; y++) for (let x = c.cx - n; x <= c.cx + n; x++) { if (x < 0 || y < 0 || x >= COLS || y >= ROWS || !wallCell[y * COLS + x]) continue; const w = toWorld(x, y, COLS, ROWS); g.fillRect(w.x - CELL / 2 + 0.2, w.z - CELL / 2 + 0.2, CELL - 0.4, CELL - 0.4); }
+  const dot = (o, r) => { const dx = o.position.x - px, dz = o.position.z - pz; if (dx * dx + dz * dz > MAPR * MAPR) return; g.beginPath(); g.arc(o.position.x, o.position.z, r, 0, 6.2832); g.fill(); };
+  g.fillStyle = '#ff4a3a'; for (const o of zs) { const st = o.userData.st; if (st === 'walk' || st === 'rise') dot(o, 0.8); }
+  g.fillStyle = '#7df9ff'; for (const o of folk) { const st = o.userData.st; if (st === 'walk' || st === 'board') dot(o, 1.25); }
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  if (drop.on) { let mx = (-fz0 * (drop.x - px) + fx0 * (drop.z - pz)) * s, my = (-fx0 * (drop.x - px) - fz0 * (drop.z - pz)) * s; const d = Math.hypot(mx, my), lim = h - 7 * W / MAP; if (d > lim) { mx *= lim / d; my *= lim / d; } g.strokeStyle = '#7dff3a'; g.lineWidth = 2.5 * W / MAP; g.beginPath(); g.arc(h + mx, h + my, 5 * W / MAP, 0, 6.2832); g.stroke(); }
+  /* the car: an arrow in the middle, pointing up */
+  const a = 6 * W / MAP; g.fillStyle = '#fff'; g.beginPath(); g.moveTo(h, h - a); g.lineTo(h + a * 0.7, h + a * 0.8); g.lineTo(h, h + a * 0.35); g.lineTo(h - a * 0.7, h + a * 0.8); g.closePath(); g.fill(); g.restore(); }
 let mode = 0; /* 0: behind the car, 1: the driver's seat */
 const flip = () => { mode = 1 - mode; snap = true; seatView(mode === 1); }; camB.addEventListener('click', flip);
 /* touch: ONE joystick, anywhere on the screen (Sean, Dec 15 2026: "instead of there being like a gas and brake and reverse, just using a joystick. So forward and to the left will drive you forward to the left"). Up is gas, down is brake and then reverse, sideways steers; how far you push is how hard */
@@ -118,13 +135,13 @@ let eng = null, woke = false, splatT = 0;
 function wake() { if (woke) return; woke = true; try { unlockAudio(); menuMusic(); const A = cineAudio(); if (A) { const o = A.ctx.createOscillator(), o2 = A.ctx.createOscillator(), f = A.ctx.createBiquadFilter(), g = A.ctx.createGain(); o.type = 'sawtooth'; o2.type = 'square'; f.type = 'lowpass'; f.frequency.value = 320; g.gain.value = 0; o.connect(f); o2.connect(f); f.connect(g); g.connect(A.out); o.start(); o2.start(); eng = { o, o2, f, g, ctx: A.ctx, k: A.sfxK }; } } catch (e) { console.warn('test drive sound', e); } }
 
 /* ---------- once a frame ---------- */
-let score = 0, hits = 0, combo = 0, comboT = 0, snap = true, last = 0, fps = 60, shake = 0;
+let frameN = 0, score = 0, hits = 0, combo = 0, comboT = 0, snap = true, last = 0, fps = 60, shake = 0;
 const camP = V(), camL = V(), tP = V(), tL = V(), tmp = V();
 const pops = [];
 function pop(txt, at, col = '#ffe27a') { const d = el('position:fixed;left:0;top:0;font-weight:900;font-size:16px;color:' + col + ';text-shadow:0 2px 4px #000;pointer-events:none;white-space:nowrap', txt); pops.push({ d, at: at.clone(), t: 0 }); }
 function launch(o, fwdX, fwdZ, sp) { const u = o.userData; u.st = 'fly'; const side = rnd(-0.5, 0.5); u.vx = C.vel.x * 0.95 + -fwdZ * side * sp * 0.3; u.vz = C.vel.z * 0.95 + fwdX * side * sp * 0.3; u.vy = 2.2 + sp * 0.55 + rnd(0, 1.2); u.rx = rnd(-9, 9); u.rz = rnd(-9, 9); u.sp = 0; if (u.folk) u.cSp = 0; }
 function hitCheck(o, fx0, fz0, sp, dt) { const u = o.userData, dx = o.position.x - car.position.x, dz = o.position.z - car.position.z; if (Math.abs(dx) > 1.5 || Math.abs(dz) > 1.5) return;
-  const lz = dx * fx0 + dz * fz0, lx = dx * fz0 - dz * fx0; if (Math.abs(lx) > 0.5 || Math.abs(lz) > 0.9) return;
+  const lz = dx * fx0 + dz * fz0, lx = dx * fz0 - dz * fx0; if (Math.abs(lx) > 0.43 || Math.abs(lz) > 0.77) return;
   if (sp > 1.3) { launch(o, fx0, fz0, sp); C.sf *= 0.985; shake = Math.max(shake, 0.02 + sp * 0.004); const at = V(o.position.x, 0.5, o.position.z);
     if (u.folk) { score = Math.max(0, score - 50); combo = 0; pop('OOPS -50', at, '#ff6a5a'); } else { hits++; combo = comboT > 0 ? combo + 1 : 1; comboT = 1.6; const pts = 10 * Math.min(combo, 10) * (riders.length === SEATS ? 2 : 1); score += pts; pop('+' + pts + (combo > 1 ? '  x' + combo : ''), at); fx.pool(o.position, rnd(0.25, 0.45), 0x4a8a2a, 9, 0.55); }
     fx.puff('dust', { x: o.position.x, y: 0.2, z: o.position.z }, 0.5); if (K.t - splatT > 0.07) { splatT = K.t; try { sfx.splat(); } catch (e) { console.warn('test drive sound', e); } } }
@@ -151,15 +168,16 @@ function frame(now) { requestAnimationFrame(frame); const dt = Math.min(0.05, (n
   C.vel.x = fwdX * sf + fwdZ * sl; C.vel.z = fwdZ * sf - fwdX * sl; C.sf = sf;
   const p = car.position; p.x += C.vel.x * dt; p.z += C.vel.z * dt; const sp = Math.hypot(C.vel.x, C.vel.z);
   if (sp > 2 && city.knock(p.x + fwdX * 0.7, p.z + fwdZ * 0.7, 0.85, C.vel.x / sp, C.vel.z / sp)) { regrid(); shake = Math.max(shake, 0.05); C.vel.x *= 0.85; C.vel.z *= 0.85; try { sfx.crunch(); } catch (e) { console.warn('test drive sound', e); } } /* bins, lamp posts and parked cars go flying */
-  const hit = Math.max(shove({ get x() { return p.x; }, set x(v) { p.x = v; }, get z() { return p.z; }, set z(v) { p.z = v; } }, 0.5, C.vel), 0);
+  const hit = Math.max(shove({ get x() { return p.x; }, set x(v) { p.x = v; }, get z() { return p.z; }, set z(v) { p.z = v; } }, 0.43, C.vel), 0);
   if (hit > 1.5) { shake = Math.max(shake, Math.min(0.12, hit * 0.015)); C.bump = 0.25; try { sfx.crunch(); } catch (e) { console.warn('test drive sound', e); } fx.puff('dust', { x: p.x + fwdX * 0.4, y: 0.25, z: p.z + fwdZ * 0.4 }, 0.6); }
   const lim = [COLS * CELL / 2 + 5, ROWS * CELL / 2 + 5]; p.x = clamp(p.x, -lim[0], lim[0]); p.z = clamp(p.z, -lim[1], lim[1]);
   car.rotation.y = C.h; C.lean += ((-C.steer * sf * 0.018 - sl * 0.05) - C.lean) * Math.min(1, dt * 8); car.rotation.z = clamp(C.lean, -0.22, 0.22); C.bump = Math.max(0, C.bump - dt); car.rotation.x = -C.bump * 0.2;
   rollVehicle(car, sf * dt / CS);
   /* everyone on the streets */
-  comboT -= dt; const near = 5.5;
-  for (let i = 0; i < zs.length; i++) { const o = zs[i], u = o.userData; walker(o, dt, true); if (u.st === 'walk' || u.st === 'rise') hitCheck(o, fwdX, fwdZ, sp, dt); }
-  for (const o of folk) { folkTick(o, dt, fwdX, fwdZ, sp); if (o.userData.st === 'walk') hitCheck(o, fwdX, fwdZ, sp, dt); }
+  comboT -= dt; frameN++;
+  for (let i = 0; i < zs.length; i++) { const o = zs[i], u = o.userData; walker(o, dt, true); if (u.st === 'walk' || u.st === 'rise') hitCheck(o, fwdX, fwdZ, sp, dt); if ((i + frameN) % 45 === 0 && u.st === 'walk' && Math.hypot(o.position.x - p.x, o.position.z - p.z) > FAR) place(o, true); }
+  for (let i = 0; i < folk.length; i++) { const o = folk[i]; folkTick(o, dt, fwdX, fwdZ, sp); if (o.userData.st === 'walk') { hitCheck(o, fwdX, fwdZ, sp, dt); if ((i + frameN) % 45 === 0 && o.userData.st === 'walk' && Math.hypot(o.position.x - p.x, o.position.z - p.z) > FAR) { const v = o.userData.v; place(o, true); o.userData.v = v; } } }
+  drawMap(fwdX, fwdZ);
   if (drop.on) { const dd = Math.hypot(drop.x - p.x, drop.z - p.z); drop.ring.scale.setScalar(1 + Math.sin(K.t * 4) * 0.06); if (dd < 1.7 && sp < 0.8 && riders.length) deliver();
     else { const ddx = drop.x - p.x, ddz = drop.z - p.z; way.style.display = 'flex'; wayA.style.transform = 'rotate(' + Math.atan2(ddx * -fwdZ + ddz * fwdX, ddx * fwdX + ddz * fwdZ) + 'rad)'; wayT.textContent = 'DROP-OFF ' + Math.round(dd * 3) + ' m' + (dd < 1.7 ? ': STOP' : ''); } }
   if (!drop.on) way.style.display = 'none';
