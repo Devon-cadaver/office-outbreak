@@ -60,6 +60,6 @@
   <div id="dcCleared" class="screen hidden"><h1 id="dcClearedTitle">NIGHT 1<br>SURVIVED</h1><p id="dcClearedText"></p><div id="store"></div><button id="dcNext">NEXT NIGHT</button><button class="ghost menuBtn" onclick="location.href='menu.html'">MAIN MENU</button></div>
   <div id="dcPaused" class="screen hidden"><h1>PAUSED</h1><p id="dcPauseText" class="small"></p><button id="dcResume">RESUME</button><button id="dcSave" class="ghost">SAVE &amp; MAIN MENU</button><button id="dcQuit" class="ghost">MAIN MENU (no save)</button></div>
   <div id="dcOver" class="screen hidden"><h1 id="dcOverTitle">OVERRUN</h1><p id="dcOverText"></p><button id="dcAgain">TRY AGAIN</button><button class="ghost menuBtn" onclick="location.href='menu.html'">MAIN MENU</button></div>
-  <script type="module" src="./src/deadcity/main.js"></script>
+  <script type="module">/* ?drive: the hidden TEST DRIVE page (src/drive/main.js) instead of Dead City */ if (/[?&]drive\b/.test(location.search)) import("./src/drive/main.js"); else import("./src/deadcity/main.js");</script>
 </body>
 </html>

@@ -1,0 +1,147 @@
+/* TEST DRIVE (Dec 15 2026, Sean: "I just want to see what it looks like to drive as one of those cars in the mega city from first or
+   third person view and like run over zombies"). A hidden test page, not a game and not on any menu: deadcity.html?drive
+   The films' big city (cine/kit.js), one of the games' cars, the Horde Havoc! zombie crowd and a few townsfolk. A camera behind the car
+   or at the driver's seat; keys on a PC, a steering drag and GAS / BRAKE buttons on a touch screen. No levels, no prizes, no saves. */
+import * as THREE from 'three';
+import { makeKit, V, rnd, pick, clamp } from '../cine/kit.js';
+import { rollVehicle } from '../car.js';
+import { toCell, toWorld, CELL } from '../city.js';
+import { isLite } from '../lite.js';
+import { unlockAudio, sfx, cineAudio, menuMusic } from '../audio.js';
+
+const COLS = 29, ROWS = 19, LITE = isLite(), TOUCH = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+document.title = 'Test Drive - My Little Disaster';
+document.body.innerHTML = ''; document.body.style.cssText = 'margin:0;overflow:hidden;background:#0b1416;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;font-family:system-ui,sans-serif';
+const canvas = document.createElement('canvas'); canvas.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;display:block'; document.body.appendChild(canvas);
+const el = (css, html = '') => { const d = document.createElement('div'); d.style.cssText = css; d.innerHTML = html; document.body.appendChild(d); return d; };
+
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: !LITE, powerPreference: 'high-performance' }); renderer.setPixelRatio(Math.min(devicePixelRatio || 1, LITE ? 1 : 1.5));
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(64, 1, 0.03, 400);
+const K = makeKit(scene, cam, { renderer });
+const size = () => { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }; addEventListener('resize', size); size();
+
+/* ---------- the stage: the films' big city, in daylight ---------- */
+K.sky([[0, '#4f86d8'], [0.5, '#a9cdf0'], [0.62, '#dfe8ee'], [1, '#dfe8ee']]); K.fog(0xcfdde8, 30, 120); K.light({ hemi: 1.6, sunK: 1.1, at: [-8, 14, 6] }); K.ground(0x4a5a3a, 500, 500, -0.5);
+const city = K.town({ cols: COLS, rows: ROWS, seed: 77, rows0: [9, 4, 14], cols0: [14, 7, 21] }); if (city.detail && city.detail.sky) city.detail.sky(false, false);
+const fx = K.fires();
+
+/* what is solid: the town's own obstacle list (buildings, parked cars, bins...), sorted into the street grid so a look-up is a few boxes */
+let grid = new Map(); const gk = (cx, cy) => cx * 1000 + cy;
+const wallCell = new Uint8Array(COLS * ROWS);
+function regrid() { grid = new Map(); for (const o of city.obstacles) { const c = toCell(o.x, o.z, COLS, ROWS), k = gk(c.cx, c.cy); let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(o); } }
+regrid(); for (const o of city.obstacles) if (o.hw > 1.2) { const c = toCell(o.x, o.z, COLS, ROWS); if (c.cx >= 0 && c.cx < COLS && c.cy >= 0 && c.cy < ROWS) wallCell[c.cy * COLS + c.cx] = 1; }
+const isWall = (cx, cy) => cx < 0 || cy < 0 || cx >= COLS || cy >= ROWS || wallCell[cy * COLS + cx] === 1;
+const streets = []; for (let y = 1; y < ROWS - 1; y++) for (let x = 1; x < COLS - 1; x++) if (!isWall(x, y)) streets.push([x, y]);
+/* push a circle out of every solid box near it; returns how hard it hit (the speed lost into the wall) */
+function shove(p, r, vel) { let hit = 0; const c = toCell(p.x, p.z, COLS, ROWS);
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const l = grid.get(gk(c.cx + dx, c.cy + dy)); if (!l) continue;
+    for (const o of l) { const px = clamp(p.x, o.x - o.hw, o.x + o.hw), pz = clamp(p.z, o.z - o.hd, o.z + o.hd); let nx = p.x - px, nz = p.z - pz, d = Math.hypot(nx, nz);
+      if (d >= r) continue;
+      if (d < 1e-5) { /* the middle is inside the box: out by the nearest side */ const ex = o.hw - Math.abs(p.x - o.x), ez = o.hd - Math.abs(p.z - o.z); if (ex < ez) { nx = Math.sign(p.x - o.x) || 1; nz = 0; d = -ex; } else { nx = 0; nz = Math.sign(p.z - o.z) || 1; d = -ez; } } else { nx /= d; nz /= d; }
+      p.x += nx * (r - d); p.z += nz * (r - d);
+      if (vel) { const vn = vel.x * nx + vel.z * nz; if (vn < 0) { vel.x -= nx * vn * 1.25; vel.z -= nz * vn * 1.25; hit = Math.max(hit, -vn); } } } }
+  return hit; }
+const solidAt = (x, z) => { const c = toCell(x, z, COLS, ROWS); return isWall(c.cx, c.cy); };
+
+/* ---------- the car ---------- */
+const start = toWorld(14, 9, COLS, ROWS);
+const car = K.car(0xd8423a, V(start.x - 6, 0, start.z + 0.5)); car.userData.go = 0;
+const C = { h: Math.PI / 2, vel: { x: 0, z: 0 }, sf: 0, steer: 0, lean: 0, bump: 0 };
+const input = { gas: 0, brake: 0, left: 0, right: 0, drift: 0, tx: 0 /* touch steering, -1 to 1 */ };
+
+/* ---------- the zombies: Horde Havoc!'s crowd, wandering the streets ---------- */
+const NZ = LITE ? 140 : 260, horde = K.horde(NZ), zs = horde.all;
+const spot = (far) => { for (let i = 0; i < 40; i++) { const [cx, cy] = pick(streets), w = toWorld(cx, cy, COLS, ROWS), x = w.x + rnd(-1, 1), z = w.z + rnd(-1, 1); if (!far || Math.hypot(x - car.position.x, z - car.position.z) > 18) return { x, z, cx, cy }; } const [cx, cy] = pick(streets), w = toWorld(cx, cy, COLS, ROWS); return { x: w.x, z: w.z, cx, cy }; };
+const nextCell = (u) => { const opts = []; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const x = u.cx + dx, y = u.cy + dy; if (x < 1 || y < 1 || x >= COLS - 1 || y >= ROWS - 1 || isWall(x, y)) continue; opts.push([x, y, x === u.px && y === u.py ? 0.15 : 1]); }
+  if (!opts.length) return; let tot = 0; for (const o of opts) tot += o[2]; let r = Math.random() * tot, c = opts[0]; for (const o of opts) { r -= o[2]; if (r <= 0) { c = o; break; } }
+  u.px = u.cx; u.py = u.cy; u.cx = c[0]; u.cy = c[1]; const w = toWorld(u.cx, u.cy, COLS, ROWS); u.tx = w.x + rnd(-0.95, 0.95); u.tz = w.z + rnd(-0.95, 0.95); };
+function place(o, far) { const s = spot(far), u = o.userData; o.position.set(s.x, 0, s.z); o.rotation.set(0, rnd(0, 6.28), 0); o.scale.setScalar(0.3); u.cx = s.cx; u.cy = s.cy; u.px = u.py = -1; u.st = 'walk'; u.v = rnd(0.3, 0.6); u.sp = 0.9; u.wait = 0; nextCell(u); }
+for (const o of zs) place(o, false);
+/* a few townsfolk on the pavements (the games' own people) */
+const folk = []; for (let i = 0; i < (LITE ? 8 : 16); i++) { const p = K.person(undefined, { sp: 1 }); p.userData.folk = true; place(p, false); p.userData.v = rnd(0.45, 0.7); p.userData.cSp = 1; folk.push(p); }
+
+/* ---------- the screen: slim strips at the edges ---------- */
+const hud = el('position:fixed;left:10px;top:calc(8px + env(safe-area-inset-top,0px));color:#fff;font-weight:900;font-size:15px;text-shadow:0 1px 3px #000;pointer-events:none;line-height:1.25');
+const tip = el('position:fixed;left:50%;bottom:calc(8px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);color:#fff;font-weight:800;font-size:12px;text-shadow:0 1px 3px #000;pointer-events:none;white-space:nowrap;opacity:.85', TOUCH ? 'TEST DRIVE: drag on the left to steer' : 'TEST DRIVE: W A S D or arrows, SPACE to drift, C for the camera');
+const btn = (txt, css) => { const b = document.createElement('button'); b.textContent = txt; b.style.cssText = 'position:fixed;margin:0;padding:0;border-radius:50%;font-weight:900;color:#1a0f2e;border:3px solid #5a2f80;touch-action:none;-webkit-user-select:none;user-select:none;' + css; document.body.appendChild(b); return b; };
+const camB = btn('🎥', 'right:10px;top:calc(8px + env(safe-area-inset-top,0px));width:46px;height:46px;border-radius:12px;background:#7dff3a;font-size:20px');
+let mode = 0; /* 0: behind the car, 1: the driver's seat */
+const flip = () => { mode = 1 - mode; snap = true; }; camB.addEventListener('click', flip);
+const hold = (b, key) => { const on = (e) => { e.preventDefault(); input[key] = 1; b.style.filter = 'brightness(1.3)'; wake(); }, off = () => { input[key] = 0; b.style.filter = ''; }; b.addEventListener('pointerdown', on); for (const n of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(n, off); };
+let stick = null;
+if (TOUCH) { const sb = 'calc(22px + env(safe-area-inset-bottom,0px))';
+  hold(btn('GAS', 'right:14px;bottom:' + sb + ';width:92px;height:92px;background:#7dff3a;font-size:20px'), 'gas');
+  hold(btn('BRAKE', 'right:116px;bottom:' + sb + ';width:70px;height:70px;background:#ff8a6a;font-size:13px'), 'brake');
+  hold(btn('DRIFT', 'right:22px;bottom:calc(124px + env(safe-area-inset-bottom,0px));width:62px;height:62px;background:#ffd24a;font-size:12px'), 'drift');
+  const ring = el('position:fixed;width:150px;height:74px;border-radius:37px;background:#ffffff1a;border:2px solid #ffffff66;transform:translate(-50%,-50%);display:none;pointer-events:none'), knob = el('position:fixed;width:54px;height:54px;border-radius:50%;background:#9affe8cc;transform:translate(-50%,-50%);display:none;pointer-events:none');
+  canvas.addEventListener('pointerdown', (e) => { wake(); if (stick || e.clientX > innerWidth * 0.55) return; stick = { id: e.pointerId, x: e.clientX }; ring.style.display = knob.style.display = 'block'; ring.style.left = knob.style.left = e.clientX + 'px'; ring.style.top = knob.style.top = e.clientY + 'px'; });
+  canvas.addEventListener('pointermove', (e) => { if (!stick || e.pointerId !== stick.id) return; const d = clamp((e.clientX - stick.x) / 55, -1, 1); input.tx = d; knob.style.left = stick.x + d * 55 + 'px'; });
+  const up = (e) => { if (!stick || e.pointerId !== stick.id) return; stick = null; input.tx = 0; ring.style.display = knob.style.display = 'none'; }; canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up); }
+const KEYS = { KeyW: 'gas', ArrowUp: 'gas', KeyS: 'brake', ArrowDown: 'brake', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'drift' };
+addEventListener('keydown', (e) => { wake(); if (e.code === 'KeyC' && !e.repeat) flip(); const k = KEYS[e.code]; if (k) { input[k] = 1; e.preventDefault(); } });
+addEventListener('keyup', (e) => { const k = KEYS[e.code]; if (k) input[k] = 0; });
+addEventListener('blur', () => { for (const k of ['gas', 'brake', 'left', 'right', 'drift']) input[k] = 0; });
+
+/* ---------- sound: the radio, a simple engine note, the games' own splat and thud ---------- */
+let eng = null, woke = false, splatT = 0;
+function wake() { if (woke) return; woke = true; try { unlockAudio(); menuMusic(); const A = cineAudio(); if (A) { const o = A.ctx.createOscillator(), o2 = A.ctx.createOscillator(), f = A.ctx.createBiquadFilter(), g = A.ctx.createGain(); o.type = 'sawtooth'; o2.type = 'square'; f.type = 'lowpass'; f.frequency.value = 320; g.gain.value = 0; o.connect(f); o2.connect(f); f.connect(g); g.connect(A.out); o.start(); o2.start(); eng = { o, o2, f, g, ctx: A.ctx, k: A.sfxK }; } } catch (e) { console.warn('test drive sound', e); } }
+
+/* ---------- once a frame ---------- */
+let score = 0, hits = 0, combo = 0, comboT = 0, snap = true, last = 0, fps = 60, shake = 0;
+const camP = V(), camL = V(), tP = V(), tL = V(), tmp = V();
+const pops = [];
+function pop(txt, at, col = '#ffe27a') { const d = el('position:fixed;left:0;top:0;font-weight:900;font-size:16px;color:' + col + ';text-shadow:0 2px 4px #000;pointer-events:none;white-space:nowrap', txt); pops.push({ d, at: at.clone(), t: 0 }); }
+function launch(o, fwdX, fwdZ, sp) { const u = o.userData; u.st = 'fly'; const side = rnd(-0.5, 0.5); u.vx = C.vel.x * 0.95 + -fwdZ * side * sp * 0.3; u.vz = C.vel.z * 0.95 + fwdX * side * sp * 0.3; u.vy = 2.2 + sp * 0.4 + rnd(0, 1.2); u.rx = rnd(-9, 9); u.rz = rnd(-9, 9); u.sp = 0; if (u.folk) u.cSp = 0; }
+function hitCheck(o, fx0, fz0, sp, dt) { const u = o.userData, dx = o.position.x - car.position.x, dz = o.position.z - car.position.z; if (Math.abs(dx) > 1 || Math.abs(dz) > 1) return;
+  const lz = dx * fx0 + dz * fz0, lx = dx * fz0 - dz * fx0; if (Math.abs(lx) > 0.3 || Math.abs(lz) > 0.52) return;
+  if (sp > 1.3) { launch(o, fx0, fz0, sp); C.sf *= 0.985; shake = Math.max(shake, 0.02 + sp * 0.004); const at = V(o.position.x, 0.5, o.position.z);
+    if (u.folk) { score = Math.max(0, score - 50); combo = 0; pop('OOPS -50', at, '#ff6a5a'); } else { hits++; combo = comboT > 0 ? combo + 1 : 1; comboT = 1.6; const pts = 10 * Math.min(combo, 10); score += pts; pop('+' + pts + (combo > 1 ? '  x' + combo : ''), at); fx.pool(o.position, rnd(0.25, 0.45), 0x4a8a2a, 9, 0.55); }
+    fx.puff('dust', { x: o.position.x, y: 0.2, z: o.position.z }, 0.5); if (K.t - splatT > 0.07) { splatT = K.t; try { sfx.splat(); } catch (e) { console.warn('test drive sound', e); } } }
+  else { /* too slow to send them flying: they are pushed aside */ const s = Math.sign(lx) || 1; o.position.x += fz0 * s * dt * 1.5; o.position.z += -fx0 * s * dt * 1.5; } }
+function walker(o, dt, chase) { const u = o.userData;
+  if (u.st === 'fly') { u.vy -= 13 * dt; o.position.x += u.vx * dt; o.position.y += u.vy * dt; o.position.z += u.vz * dt; o.rotation.x += u.rx * dt; o.rotation.z += u.rz * dt;
+    if (solidAt(o.position.x, o.position.z) && o.position.y < 2.2) { /* off a wall */ o.position.x -= u.vx * dt; o.position.z -= u.vz * dt; u.vx *= -0.35; u.vz *= -0.35; }
+    if (o.position.y <= 0.06 && u.vy < 0) { if (u.vy < -3 && !u.b) { u.b = 1; u.vy *= -0.3; u.vx *= 0.5; u.vz *= 0.5; o.position.y = 0.07; } else { u.st = 'down'; u.b = 0; u.wait = rnd(3.5, 6); o.position.y = 0.06; o.rotation.set(Math.PI / 2 * (Math.random() < 0.5 ? 1 : -1), o.rotation.y, 0); } } return; }
+  if (u.st === 'down') { u.wait -= dt; if (u.wait < 0.6) o.scale.setScalar(Math.max(0.001, 0.3 * u.wait / 0.6)); if (u.wait <= 0) { place(o, true); if (u.folk) u.cSp = 1; u.st = 'rise'; u.wait = 0; o.scale.setScalar(0.001); } return; }
+  if (u.st === 'rise') { u.wait += dt; o.scale.setScalar(0.3 * Math.min(1, u.wait / 0.5)); if (u.wait >= 0.5) u.st = 'walk'; }
+  let gx = u.tx - o.position.x, gz = u.tz - o.position.z, d = Math.hypot(gx, gz), v = u.v;
+  if (chase) { const cx = car.position.x - o.position.x, cz = car.position.z - o.position.z, cd = Math.hypot(cx, cz); if (cd < 4.5 && cd > 0.3) { const nx = o.position.x + cx / cd * 0.4, nz = o.position.z + cz / cd * 0.4; if (!solidAt(nx, nz)) { gx = cx; gz = cz; d = cd; v = u.v * 1.5; } } }
+  else if (d < 0.15) { nextCell(u); return; }
+  if (d < 0.15) { nextCell(u); return; }
+  o.position.x += gx / d * v * dt; o.position.z += gz / d * v * dt; let a = Math.atan2(gx, gz) - o.rotation.y; a = Math.atan2(Math.sin(a), Math.cos(a)); o.rotation.y += a * Math.min(1, dt * 6); u.phase = (u.phase || 0) + dt * (4 + v * 6); }
+
+function frame(now) { requestAnimationFrame(frame); const dt = Math.min(0.05, (now - last) / 1000 || 0.016); last = now; fps += (1 / Math.max(dt, 0.001) - fps) * 0.05;
+  /* the car: a simple arcade model. Speed along the nose, a slide across it that the tyres kill (slowly, with DRIFT held) */
+  const steer = clamp(input.left - input.right + -input.tx, -1, 1); C.steer += (steer - C.steer) * Math.min(1, dt * 9);
+  let fwdX = Math.sin(C.h), fwdZ = Math.cos(C.h); let sf = C.vel.x * fwdX + C.vel.z * fwdZ, sl = C.vel.x * fwdZ - C.vel.z * fwdX;
+  if (input.gas) sf += (sf < 0 ? 12 : 7.5) * dt; if (input.brake) sf -= (sf > 0.2 ? 14 : 4.5) * dt; if (!input.gas && !input.brake) sf *= Math.exp(-0.7 * dt);
+  sf = clamp(sf, -3.2, 9.5) * Math.exp(-0.08 * dt); sl *= Math.exp(-(input.drift ? 1.3 : 7) * dt);
+  C.h += C.steer * (input.drift ? 3.1 : 2.3) * dt * clamp(sf / 2.5, -1, 1); fwdX = Math.sin(C.h); fwdZ = Math.cos(C.h);
+  C.vel.x = fwdX * sf + fwdZ * sl; C.vel.z = fwdZ * sf - fwdX * sl; C.sf = sf;
+  const p = car.position; p.x += C.vel.x * dt; p.z += C.vel.z * dt; const sp = Math.hypot(C.vel.x, C.vel.z);
+  if (sp > 2 && city.knock(p.x + fwdX * 0.4, p.z + fwdZ * 0.4, 0.75, C.vel.x / sp, C.vel.z / sp)) { regrid(); shake = Math.max(shake, 0.05); C.vel.x *= 0.85; C.vel.z *= 0.85; try { sfx.crunch(); } catch (e) { console.warn('test drive sound', e); } } /* bins, lamp posts and parked cars go flying */
+  const hit = Math.max(shove({ get x() { return p.x; }, set x(v) { p.x = v; }, get z() { return p.z; }, set z(v) { p.z = v; } }, 0.36, C.vel), 0);
+  if (hit > 1.5) { shake = Math.max(shake, Math.min(0.12, hit * 0.015)); C.bump = 0.25; try { sfx.crunch(); } catch (e) { console.warn('test drive sound', e); } fx.puff('dust', { x: p.x + fwdX * 0.4, y: 0.25, z: p.z + fwdZ * 0.4 }, 0.6); }
+  const lim = [COLS * CELL / 2 + 5, ROWS * CELL / 2 + 5]; p.x = clamp(p.x, -lim[0], lim[0]); p.z = clamp(p.z, -lim[1], lim[1]);
+  car.rotation.y = C.h; C.lean += ((-C.steer * sf * 0.018 - sl * 0.05) - C.lean) * Math.min(1, dt * 8); car.rotation.z = clamp(C.lean, -0.22, 0.22); C.bump = Math.max(0, C.bump - dt); car.rotation.x = -C.bump * 0.2;
+  rollVehicle(car, sf * dt / 0.42);
+  /* everyone on the streets */
+  comboT -= dt; const near = 5.5;
+  for (let i = 0; i < zs.length; i++) { const o = zs[i], u = o.userData; walker(o, dt, true); if (u.st === 'walk' || u.st === 'rise') hitCheck(o, fwdX, fwdZ, sp, dt); }
+  for (const o of folk) { walker(o, dt, false); if (o.userData.st === 'walk') hitCheck(o, fwdX, fwdZ, sp, dt); }
+  K.tick(dt, K.t + dt); p.y = 0; horde.sync();
+  /* the camera */
+  if (mode === 0) { let d = 2.1; for (; d > 0.9; d -= 0.4) if (!solidAt(p.x - fwdX * d, p.z - fwdZ * d)) break; tP.set(p.x - fwdX * d, 0.42 + d * 0.2, p.z - fwdZ * d); tL.set(p.x + fwdX * 1.6, 0.42, p.z + fwdZ * 1.6); car.visible = true; cam.fov += (58 + sp * 1.6 - cam.fov) * Math.min(1, dt * 3); }
+  else { tP.set(p.x + fwdX * 0.17, 0.36, p.z + fwdZ * 0.17); /* (just ahead of the windscreen, over the bonnet) */ tL.set(p.x + fwdX * 4, 0.32, p.z + fwdZ * 4); car.visible = true; cam.fov += (74 + sp * 1.2 - cam.fov) * Math.min(1, dt * 3); }
+  const k = snap || mode === 1 ? 1 : 1 - Math.exp(-7 * dt); camP.lerp(tP, k); camL.lerp(tL, snap || mode === 1 ? 1 : 1 - Math.exp(-12 * dt)); snap = false;
+  shake = Math.max(0, shake - dt * 0.25); cam.position.copy(camP); if (shake > 0.001) { cam.position.x += rnd(-1, 1) * shake; cam.position.y += rnd(-1, 1) * shake; }
+  cam.up.set(0, 1, 0); cam.lookAt(camL); if (mode === 1) cam.rotateZ(-car.rotation.z * 0.6); cam.updateProjectionMatrix();
+  renderer.render(scene, cam);
+  /* the engine note and the words on screen */
+  if (eng) { const t = eng.ctx.currentTime, hz = 46 + Math.abs(sf) * 11 + (input.gas ? 8 : 0); eng.o.frequency.setTargetAtTime(hz, t, 0.06); eng.o2.frequency.setTargetAtTime(hz * 0.5, t, 0.06); eng.f.frequency.setTargetAtTime(260 + Math.abs(sf) * 60, t, 0.1); eng.g.gain.setTargetAtTime(0.035 * eng.k * (0.5 + Math.min(1, Math.abs(sf) / 6)), t, 0.1); }
+  hud.innerHTML = '🧟 ' + hits + ' &nbsp; ⭐ ' + score + '<br><span style="font-size:12px;opacity:.85">' + Math.round(Math.abs(sf) * 12) + ' mph &nbsp; ' + (mode ? 'DRIVER SEAT' : 'CHASE CAM') + '</span>';
+  for (let i = pops.length - 1; i >= 0; i--) { const q = pops[i]; q.t += dt; if (q.t > 0.9) { q.d.remove(); pops.splice(i, 1); continue; } tmp.copy(q.at); tmp.y += q.t * 0.8; tmp.project(cam); if (tmp.z > 1) { q.d.style.display = 'none'; continue; } q.d.style.display = ''; q.d.style.transform = 'translate(' + ((tmp.x * 0.5 + 0.5) * innerWidth - 20) + 'px,' + ((-tmp.y * 0.5 + 0.5) * innerHeight) + 'px)'; q.d.style.opacity = String(1 - q.t / 0.9); }
+  if (tip && K.t > 12) tip.style.opacity = '0'; }
+requestAnimationFrame(frame);
+/* for the test scripts */
+window.__drive = { input, car, C, K, city, zs, folk, get mode() { return mode; }, set mode(v) { mode = v ? 1 : 0; snap = true; }, get score() { return score; }, get hits() { return hits; }, get fps() { return fps; }, streets: streets.length };
