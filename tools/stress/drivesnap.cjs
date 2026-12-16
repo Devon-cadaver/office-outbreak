@@ -14,7 +14,7 @@ deadline(420000, 'drivesnap');
   await page.goto(BASE + 'deadcity.html?drive', { waitUntil: 'load' });
   await page.waitForFunction(() => window.__drive && window.__drive.K.t > 0.3, null, { timeout: 120000 });
   const shots = [], log = [];
-  const state = () => page.evaluate(() => { const d = window.__drive; return { x: +d.car.position.x.toFixed(2), z: +d.car.position.z.toFixed(2), h: +d.C.h.toFixed(2), sf: +d.C.sf.toFixed(2), hits: d.hits, score: d.score, fps: Math.round(d.fps), mode: d.mode, zs: d.zs.length, streets: d.streets }; });
+  const state = () => page.evaluate(() => { const d = window.__drive; return { x: +d.car.position.x.toFixed(2), z: +d.car.position.z.toFixed(2), h: +d.C.h.toFixed(2), sf: +d.C.sf.toFixed(2), hits: d.hits, score: d.score, fps: Math.round(d.fps), mode: d.mode, riders: d.riders.length, drop: d.drop.on }; });
   const snap = async (label) => { const s = await state(); log.push({ label, ...s }); shots.push({ label: label + ' ' + JSON.stringify(s), b: await page.screenshot({ type: 'jpeg', quality: 75 }) }); };
   const set = (o) => page.evaluate((o) => Object.assign(window.__drive.input, o), o);
   const step = async (label, keys, ms) => { await set({ gas: 0, brake: 0, left: 0, right: 0, drift: 0, ...keys }); await page.waitForTimeout(ms); await snap(label); };
@@ -35,6 +35,12 @@ deadline(420000, 'drivesnap');
   /* the joystick: a drag up and to the left, then straight down */
   await set({ gas: 0, brake: 0, left: 0, right: 0, drift: 0 }); await page.mouse.move(W * 0.3, H * 0.7); await page.mouse.down(); await page.mouse.move(W * 0.3 - 30, H * 0.7 - 55, { steps: 4 }); await page.waitForTimeout(2200); await snap('stick up-left ' + JSON.stringify(await page.evaluate(() => { const i = window.__drive.input; return [+i.tx.toFixed(2), +i.tg.toFixed(2), +i.tb.toFixed(2)]; })));
   await page.mouse.move(W * 0.3, H * 0.7 + 60, { steps: 4 }); await page.waitForTimeout(2500); await snap('stick down ' + JSON.stringify(await page.evaluate(() => { const i = window.__drive.input; return [+i.tx.toFixed(2), +i.tg.toFixed(2), +i.tb.toFixed(2)]; }))); await page.mouse.up(); await page.waitForTimeout(300); await snap('stick let go');
+  /* pick-up and drop-off: four townsfolk put beside the stopped car get in; the car put on the drop-off lets them out */
+  await page.evaluate(() => { const d = window.__drive; d.C.vel.x = d.C.vel.z = 0; let n = 0; for (const o of d.folk) { if (o.userData.st !== 'walk' || n >= 4) continue; const a = n * 1.57 + 0.8; o.position.set(d.car.position.x + Math.cos(a) * 1.6, 0, d.car.position.z + Math.sin(a) * 1.6); n++; } });
+  await page.waitForTimeout(1200); await snap('people walking to the car'); await page.waitForTimeout(2500); await snap('people in the car');
+  await page.evaluate(() => { window.__drive.mode = 1; }); await step('driver seat with the drop-off arrow', { gas: 1, left: 1 }, 1500); await page.evaluate(() => { window.__drive.mode = 0; });
+  await set({ gas: 0, left: 0 }); await page.evaluate(() => { const d = window.__drive; d.C.vel.x = d.C.vel.z = 0; d.car.position.x = d.drop.x - 6; d.car.position.z = d.drop.z; d.C.h = Math.PI / 2; }); await page.waitForTimeout(500); await snap('near the drop-off');
+  await page.evaluate(() => { const d = window.__drive; d.C.vel.x = d.C.vel.z = 0; d.car.position.x = d.drop.x - 0.5; d.car.position.z = d.drop.z; }); await page.waitForTimeout(700); await snap('dropped off');
   const cols = 3, cw = Math.floor(1800 / cols), chh = Math.round(cw * H / W);
   const sheet = await ctx.newPage(); await sheet.setViewportSize({ width: 1800, height: Math.ceil(shots.length / cols) * (chh + 18) + 30 });
   await sheet.setContent('<body style="margin:0;background:#111;color:#fff;font:11px sans-serif"><div style="padding:6px">test drive' + (errs.length ? ' — ' + errs.length + ' errors' : '') + '</div><div style="display:grid;grid-template-columns:repeat(' + cols + ',1fr);gap:2px">' + shots.map((s) => '<div><div style="padding:1px 4px;white-space:nowrap;overflow:hidden">' + s.label.replace(/</g, '&lt;') + '</div><img src="data:image/jpeg;base64,' + s.b.toString('base64') + '" style="width:100%;display:block"></div>').join('') + '</div></body>');
