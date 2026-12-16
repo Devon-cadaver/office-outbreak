@@ -32,6 +32,9 @@ deadline(420000, 'drivesnap');
   await step('chase cam, gas', { gas: 1 }, 3000);
   await step('reverse', { brake: 1 }, 2500);
   await step('rest', {}, 1000);
+  /* the joystick: a drag up and to the left, then straight down */
+  await set({ gas: 0, brake: 0, left: 0, right: 0, drift: 0 }); await page.mouse.move(W * 0.3, H * 0.7); await page.mouse.down(); await page.mouse.move(W * 0.3 - 30, H * 0.7 - 55, { steps: 4 }); await page.waitForTimeout(2200); await snap('stick up-left ' + JSON.stringify(await page.evaluate(() => { const i = window.__drive.input; return [+i.tx.toFixed(2), +i.tg.toFixed(2), +i.tb.toFixed(2)]; })));
+  await page.mouse.move(W * 0.3, H * 0.7 + 60, { steps: 4 }); await page.waitForTimeout(2500); await snap('stick down ' + JSON.stringify(await page.evaluate(() => { const i = window.__drive.input; return [+i.tx.toFixed(2), +i.tg.toFixed(2), +i.tb.toFixed(2)]; }))); await page.mouse.up(); await page.waitForTimeout(300); await snap('stick let go');
   const cols = 3, cw = Math.floor(1800 / cols), chh = Math.round(cw * H / W);
   const sheet = await ctx.newPage(); await sheet.setViewportSize({ width: 1800, height: Math.ceil(shots.length / cols) * (chh + 18) + 30 });
   await sheet.setContent('<body style="margin:0;background:#111;color:#fff;font:11px sans-serif"><div style="padding:6px">test drive' + (errs.length ? ' — ' + errs.length + ' errors' : '') + '</div><div style="display:grid;grid-template-columns:repeat(' + cols + ',1fr);gap:2px">' + shots.map((s) => '<div><div style="padding:1px 4px;white-space:nowrap;overflow:hidden">' + s.label.replace(/</g, '&lt;') + '</div><img src="data:image/jpeg;base64,' + s.b.toString('base64') + '" style="width:100%;display:block"></div>').join('') + '</div></body>');
