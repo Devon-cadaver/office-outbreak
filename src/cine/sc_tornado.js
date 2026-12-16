@@ -39,9 +39,9 @@ export default {
     const man = K.person('suit', { at: V(WX, 0.1, WZ), s: 0.36, skin: { outfit: { shirt: 0x6a7488, pants: 0x4a5266, hair: 0xd8b890, tie: 0xd8281e } } }); let arm = -1.2, nod = 0, armL = 0;
     K.pose(man, (u) => { if (u.head) u.head.rotation.x = nod; if (u.armR) u.armR.rotation.x = arm; if (u.armL) u.armL.rotation.x = armL; });
     const mh = man.userData.head, wigM = K.mat(0x5a3a1a), wigOn = mh ? K.box(0.74, 0.3, 0.74, wigM, 0, 0.74, 0, mh) : null, wig = K.box(0.27, 0.11, 0.27, wigM), wv = V(); wig.visible = false;
-    const brolly = K.group(WX - 0.22, 0.1, WZ), bv = V(); K.cyl(0.035, 1.15, 0.035, 0x222226, 0, 0.58, 0, brolly); K.cone(1.15, 0.3, 1.15, 0x2a6ac8, 0, 1.2, 0, brolly); let bfly = false;
+    const brolly = K.group(WX - 0.22, 0.1, WZ), bv = V(); K.cyl(0.035, 1.15, 0.035, 0x222226, 0, 0.58, 0, brolly); K.cone(1.15, 0.3, 1.15, 0x2a6ac8, 0, 1.2, 0, brolly); let bfly = false; brolly.visible = false; /* (Dec 15 2026, Sean: "you can't see it because the umbrella's in the way... get rid of the umbrella"; and "instead of a sign saying light breeze, have it on the screen like a news thing would have": no umbrella and no board now; the forecast is the TV picture's own caption, see tv below) */
     const board = K.group(WX + 1.25, 0.1, WZ - 0.25), bdv = V(); for (const sx of [-0.4, 0.4]) K.box(0.05, 0.9, 0.05, 0x8a5a2a, sx, 0.45, 0, board); K.box(1.1, 0.75, 0.05, 0xf4f0e0, 0, 1.15, 0, board); let bdfly = false;
-    const sg = K.sign(['TODAY:', 'LIGHT BREEZE'], 1.0, 0.62, { bg: '#f4f0e0', fg: '#2a6ac8', size: 0.2, px: 220 }); sg.position.set(0, 1.15, 0.03); board.add(sg); K.ball(0.3, 0.3, 0.3, 0xf2c430, 0.36, 1.36, 0.04, board);
+    const sg = K.sign(['TODAY:', 'LIGHT BREEZE'], 1.0, 0.62, { bg: '#f4f0e0', fg: '#2a6ac8', size: 0.2, px: 220 }); sg.position.set(0, 1.15, 0.03); board.add(sg); K.ball(0.3, 0.3, 0.3, 0xf2c430, 0.36, 1.36, 0.04, board); board.visible = false;
     /* the crew: the camera on its tripod (red light on), the cameraman behind it */
     const tri = K.group(WX, 0.1, CZ), tv = V(); for (const a of [0, 2.1, 4.2]) { const l = K.box(0.035, 0.72, 0.035, 0x222226, Math.cos(a) * 0.14, 0.35, Math.sin(a) * 0.14, tri); l.rotation.set(Math.sin(a) * 0.3, 0, -Math.cos(a) * 0.3); }
     K.box(0.26, 0.2, 0.36, 0x2a2a30, 0, 0.78, 0, tri); K.cyl(0.13, 0.14, 0.13, 0x111114, 0, 0.78, -0.22, tri).rotation.x = PI / 2; const rec = K.ball(0.06, 0.06, 0.06, K.mat(0xff2020, { basic: true }), 0.09, 0.91, 0.1, tri); let trifly = false;
@@ -51,14 +51,14 @@ export default {
     /* the twister: down the block behind him (the buildings north of the avenue), then over the square */
     const path = (t) => t < 12.3 ? V(-40 + 43.5 * span(t, 3.6, 12.3), 0, -5.5 + 2.5 * span(t, 9, 12.3)) : t < 13.4 ? V(3.5 + 0.6 * span(t, 12.3, 13.4), 0, -3 + 4.6 * span(t, 12.3, 13.4)) : t < 15.3 ? V(4.1 + 0.4 * span(t, 14.3, 15.3), 0, 1.6 + 4.0 * span(t, 14.3, 15.3, ease.in)) : V(4.5 + (t - 15.3) * 3, 0, 5.6 + (t - 15.3) * 3.5);
     const P = V(), L = V(); let up = 0;
-    return { dur: 18.2, logo: { at: 15.6, style: 'spin' },
+    return { dur: 18.2, logo: { at: 15.6, style: 'spin' }, tv: [[2.6, 2.0, 'TODAY: LIGHT BREEZE'], [10.4, 1.9, 'TODAY: LIGHT BREEZE']],
       shots: [
         sh(0, [WX, 0.5, 4.2], [30, 40, 44], [WX, 0.5, 4.2], [24, 34, 13], 27), /* the big city, down to the little square */
-        sh(2.6, [WX + 0.3, 0.6, WZ], [16, 30, 6.2], [WX + 0.3, 0.6, WZ], [11, 32, 5.6], 27), /* him: "a light breeze today" */
+        { at: 2.6, fov0: 38, pos: () => P.set(WX, 0.92, CZ - 0.4), look: () => L.set(WX, 0.72, WZ) }, /* through the TV camera, live: "a light breeze today" */
         { at: 4.6, fov0: 28, pos: (tt, k) => { L.set(storm.position.x + 5, 1.5, -4); return P.set(...K.iso(L.x, L.y, L.z, 62 - 6 * k, 38, 23)); }, look: () => L }, /* the block behind him: here it comes */
         sh(6.6, [WX, 0.6, 4.6], [150, 34, 7.4], [WX, 0.6, 4.6], [156, 36, 6.8], 27), /* the cameraman looks up from the camera */
         sh(8.2, [-3, 1.6, -1.5], [52, 34, 25], [-1, 1.4, -0.5], [48, 35, 22], 28), /* him, still talking; it fills the street behind him */
-        sh(10.4, [WX + 0.2, 0.7, WZ], [14, 31, 6.6], [WX + 0.2, 0.7, WZ], [9, 33, 6.0], 27), /* hair piece, umbrella, board */
+        { at: 10.4, fov0: 50, pos: () => P.set(WX + 0.15, 0.9, CZ - 0.4), look: () => L.set(WX - 0.1, 0.95, WZ) }, /* through the TV camera again: it is right behind him, and there goes the hair piece */
         sh(12.3, [WX, 1.2, 3.0], [24, 46, 15], [WX, 2.4, 3.6], [20, 50, 17], 28), /* he turns round. Up he goes */
         sh(14.0, [WX, 0.8, CZ - 0.6], [205, 36, 9.5], [WX, 0.9, CZ - 0.4], [212, 38, 8.5], 27), /* the camera, alone, still filming */
         sh(15.6, [WX, 1.5, 4], [30, 42, 20], [WX - 2, 0.5, 2], [36, 46, 48], 28, { e: 'out' }),
@@ -68,7 +68,7 @@ export default {
         [6.7, () => { look = 1; }], [7.2, () => K.say(crew, 'man', 3, { shout: true, pitch: 1.4 })], [7.6, () => { crewRun = true; folkRun = true; K.snd.game('scream'); }],
         [8.3, () => K.say(man, 'man', 8, { slow: 1.1 })], [9.2, () => K.snd.fx.rumble(5, 1.3)],
         [10.6, () => { if (wigOn) wigOn.visible = false; wig.visible = true; wig.position.set(WX, 0.95, WZ); wv.set(0.4, 2.6, -0.6); K.snd.game('pop'); }], [10.9, () => K.say(man, 'man', 5, {})],
-        [11.3, () => { bfly = true; bv.set(-0.3, 3.4, -1.2); K.snd.game('whoosh'); }], [11.8, () => { bdfly = true; bdv.set(-0.6, 2.8, -1); K.snd.fx.bonk(); }],
+        [11.3, () => K.snd.game('whoosh')],
         [12.5, () => K.say(man, 'man', 2, { ask: true })], [12.95, () => { up = 1; K.snd.game('scream'); K.say(man, 'man', 4, { shout: true, pitch: 1.6 }); K.shake(0.5); }],
         [14.95, () => { trifly = true; tv.set(0.2, 3.2, 0.4); K.snd.game('whoosh'); }], [15.4, () => K.snd.fx.whistleFall(0.7)],
       ],
@@ -96,7 +96,7 @@ export default {
     const roofB = near(city, 17, 4.5, (b) => b.h > 2.4 && b.h < 5.5 && Math.abs(b.pos.z) > 2.5), keep = new Set([roofB]), RY = topOf(roofB), RX = roofB.pos.x, RZ = roofB.pos.z;
     const truck = makeChaser(); K.fit(truck, 1.25); K.scene.add(truck); truck.rotation.y = -PI / 2; truck.position.set(18, 0, -0.55); K.rebase(truck);
     const lamp = K.ball(0.16, 0.12, 0.16, K.mat(0xffb020, { basic: true }));
-    const flee = []; for (let i = 0; i < 11; i++) { const c = K.car(undefined, V(-30 + i * 6.5 + rnd(-1.5, 1.5), 0, 0.55 + (i % 3 === 0 ? 0.22 : 0))); c.rotation.y = PI / 2; c.userData.v = rnd(7.5, 9.5); flee.push(c); }
+    const flee = []; for (let i = 0; i < 11; i++) { const c = K.car(undefined, V(-30 + i * 6.5 + rnd(-1.5, 1.5), 0, 0.55 + (i % 3 === 0 ? 0.22 : 0))); c.rotation.y = PI / 2; c.userData.v = rnd(7.5, 9.5); c.userData.z0 = c.position.z; flee.push(c); }
     const a = K.person('hivis', { at: V(STOP + 0.2, 0, -1.25), s: 0.32 }), b = K.person('plaid', { at: V(STOP - 0.9, 0, -1.3), s: 0.32 }); a.visible = b.visible = false; a.rotation.y = b.rotation.y = -PI / 2; let cheer = 0;
     K.pose(a, (u) => { if (u.armR) u.armR.rotation.x = -2.9 * cheer; if (u.armL) u.armL.rotation.x = -2.9 * cheer; }); K.pose(b, (u) => { if (u.armR) u.armR.rotation.x = cheer ? -2.9 : -1.4; if (u.armL) u.armL.rotation.x = cheer ? -2.9 : -1.4; });
     /* where the truck is on the avenue (x), and where the twister is */
@@ -128,7 +128,12 @@ export default {
         storm.position.set(sx(t), 0, sz(t)); storm.scale.setScalar(Math.max(0.001, span(t, 0.5, 3, ease.out) * 1.0)); if (t > 2) wreckAlong(K, S, t > 8.8 && t < UP ? 3.3 : 2.6, keep);
         if (t > 2 && Math.random() < dt * 5) fx.puff('dust', V(storm.position.x + rnd(-2, 2), 0.3, storm.position.z + rnd(-2, 2)), 1.6);
         /* everybody else: the other way, as fast as they can */
-        for (const c of flee) if (c.visible) { c.position.x += c.userData.v * dt; if (c.position.x > 44) { if (t < 7.5) c.position.x = -44; else c.visible = false; } }
+        /* (Dec 15 2026, Sean: "the other cars drive through it... Make them drive around the Storm Chaser") a car coming up behind the truck pulls out into the empty lane, passes it and pulls back in; a car behind a slower car holds its speed instead of driving through it */
+        for (const c of flee) if (c.visible) { const u = c.userData, p = c.position, tp = truck.position; let v = u.v, tz = u.z0;
+          for (const o of flee) if (o !== c && o.visible) { const dx = o.position.x - p.x; if (dx > 0 && dx < 1.9 && Math.abs(o.position.z - p.z) < 0.4) v = Math.min(v, o.userData.v); }
+          if (t < UP && tp.y < 0.5 && Math.abs(tp.z - u.z0) < 0.75 && p.x > tp.x - 5.5 && p.x < tp.x + 2.6) { tz = u.z0 - 1.15; v = Math.max(v, 8.5); }
+          const dz = (tz - p.z) * Math.min(1, dt * 5); p.z += dz; p.x += v * dt; c.rotation.y = PI / 2 - Math.max(-0.5, Math.min(0.5, dz / Math.max(0.001, v * dt)));
+          if (p.x > 44) { if (t < 7.5) p.x = -44; else c.visible = false; } }
         /* the truck: up the avenue, a stop, round and away, up round the funnel, down on the roof */
         if (t < UP) { const x = tx(t); truck.position.set(x, 0, t < 8.6 ? -0.55 : -0.55 + 1.1 * span(t, 8.6, 9.4)); truck.rotation.set(0, t < 8.6 ? -PI / 2 : -PI / 2 + PI * span(t, 8.6, 9.3), Math.sin(t * 31) * 0.012); K.squash(truck, t > 3.9 && t < 4.5 ? -Math.sin((t - 3.9) / 0.6 * PI) * 0.12 : 0); }
         else if (t < DOWN - 0.45) whirl(truck, storm, t - UP, 1.9, 7.5, 0);

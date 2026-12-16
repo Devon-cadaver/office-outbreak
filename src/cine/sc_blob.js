@@ -21,6 +21,8 @@ export default {
     /* (Dec 14 2026, Sean: "have the blob eat everything in the lab, then show outside in a mega city, where the blob eats the entire building, growing to full size and eating multiple buildings, then have the logo come in") the big city is built now and kept out of sight until the cut outside */
     const TC = 13.1, hadT = new Set(K.scene.children); K.ground(0x26303a, 500, 500, -0.5); const city = K.town({ cols: 29, rows: 19, seed: 77, rows0: [9, 4, 14], cols0: [14, 7, 21] }); if (city.detail && city.detail.sky) city.detail.sky(false, false);
     const townObjs = K.scene.children.filter((c) => !hadT.has(c) && c.visible); for (const c of townObjs) c.visible = false; const had0 = new Set(K.scene.children);
+    /* (Dec 15 2026, Sean: "have the blob get bigger a little bit slower, and have buildings explode around him, and have airplanes and helicopters come in shooting at him, just to make it more cinematic and epic") four bombers and two helicopters, out of sight until the city */
+    const PL = [0, 1, 2, 3].map(() => { const p = K.plane({ s: 1.1 }); p.visible = false; return p; }), HE = [0, 1].map(() => { const h = K.heli({ s: 1.1 }); h.visible = false; return h; });
     /* the room: a slab of tiled floor, the back wall and the left wall */
     K.box(13.8, 0.6, 9.8, 0x1a2228, 0, -0.31, 0);
     K.paint(1, 1, (x, w, h) => { x.fillStyle = '#44525a'; x.fillRect(0, 0, w, h); x.fillStyle = '#62737a'; x.fillRect(2, 2, w - 4, h - 4); x.fillStyle = '#6a7b82'; x.fillRect(5, 5, w - 10, h * 0.42); }, { rep: [13, 9], lit: true, flat: true, at: [0, 0.004, 0], px: 64 });
@@ -103,12 +105,21 @@ export default {
     const LB = city.blds.slice().sort((a, b) => Math.hypot(a.pos.x - 4.5, a.pos.z - 4.5) - Math.hypot(b.pos.x - 4.5, b.pos.z - 4.5))[0], LBp = LB.obj.position.clone(); let outside = false, eatT = 0, grown = 1.5, goT = 0;
     const eatB = (b, t, d) => { b.done = true; sink(sinks, b.obj, t, d); if (b.obj === b.b) for (const m of (b.b.userData.extras || [])) if (m.parent) sink(sinks, m, t, d); if (b.b.userData.edges) b.b.userData.edges.visible = false; };
     const goOut = () => { outside = true; for (const o of labObjs) o.visible = false; clip.visible = false; for (const q of shards) q.m.visible = false; for (const c of townObjs) c.visible = true; K.fog(0x0a1318, 70, 240); B.snap(1.5); B.place(LB.pos.x, LB.pos.z); B.halt(); eatB(LB, 13.9, 1.0); };
+    /* the air attack: the bombers make passes over it, guns going; the helicopters come in and circle it, firing; what misses, and what they fire wide, breaks and burns the buildings round it (the real buildings, torn open: no box debris) */
+    const AT = 15.3, PASS = [[16.3, 0.3], [17.8, 2.5], [19.5, 4.2], [21.2, 5.7]], A1 = V(), A2 = V(); let shotT = 0, exT = 0.4, gunT = 0;
+    const air = (t, dt) => { if (t < AT) return; shotT -= dt; exT -= dt; gunT -= dt; const guns = [];
+      PASS.forEach(([tc, a], i) => { const p = PL[i], s = (t - tc) * 24, dx = Math.sin(a), dz = Math.cos(a); p.visible = Math.abs(s) < 95; if (!p.visible) return; p.position.set(B.at.x + dx * s, 8.2 + Math.sin(t * 1.3 + i) * 0.15, B.at.z + dz * s); p.rotation.set(0, a, Math.sin(t + i) * 0.07); if (s > -27 && s < -4) guns.push(p); });
+      HE.forEach((h, i) => { const k = span(t, AT, AT + 2.4, ease.out), ang = i * Math.PI + 0.9 + (t - AT) * 0.32, r = B.R + 9 + (1 - k) * 70; h.visible = true; h.position.set(B.at.x + Math.sin(ang) * r, 5.6 + Math.sin(t * 2 + i * 2) * 0.2, B.at.z + Math.cos(ang) * r); h.rotation.set(0.14, ang + Math.PI, 0); if (k >= 1 && Math.sin(t * 2.6 + i * 2.2) > -0.3) guns.push(h); });
+      if (shotT <= 0 && guns.length) { shotT = 0.11; for (const g of guns) { A1.copy(g.position); A1.y -= 0.35; A2.set(B.at.x + rnd(-0.5, 0.5) * B.R, 0.3 + Math.random() * B.R * 0.5, B.at.z + rnd(-0.5, 0.5) * B.R); K.ray(A1.clone(), A2.clone(), 0xffd24a, 0.1, 0.03); if (Math.random() < 0.25) fx.puff('dust', A2, 0.5); } if (gunT <= 0) { gunT = 0.16; K.snd.game('gun'); } }
+      if (exT <= 0 && t < 23.4) { exT = rnd(0.4, 0.75); const c = B.at, near = city.blds.filter((b) => { if (b.done) return false; const d = Math.hypot(b.pos.x - c.x, b.pos.z - c.z); return d > B.R + 2.5 && d < B.R + 14; }); if (near.length) { const b = near[(Math.random() * near.length) | 0], p = b.pos, h = HE[(Math.random() * 2) | 0];
+          K.ray(h.position.clone(), V(p.x, 1, p.z), 0xff8a3a, 0.22, 0.07); K.tear(b, null, { collapse: true, now: true, from: V(p.x + rnd(-2, 2), 1, p.z + rnd(-2, 2)), power: 1.5 }); fx.ignite(V(p.x, 0.3, p.z), 1.8, 9); fx.puff('dust', V(p.x, 1, p.z), 2.2); K.flash(0.22); K.shake(0.6); K.snd.game('boom'); } } };
     const street = (t, dt) => { if (!outside) return; if (t < 13.9) { LB.obj.position.x = LBp.x + Math.sin(t * 60) * 0.05 * span(t, TC, 13.9); return; }
       eatT -= dt; goT -= dt; const c = B.at; let next = null, nd = 1e9; for (const b of city.blds) { if (b.done) continue; const d = Math.hypot(b.pos.x - c.x, b.pos.z - c.z); if (d < nd) { nd = d; next = b; } }
-      if (next && nd < B.R + 1.6 && eatT <= 0 && t < 19.5) { eatT = 0.22; eatB(next, t, 0.7); grown = Math.min(7, grown + 0.45); B.size(grown); B.bite(next.pos.x, next.pos.z, 1.5, 0.9); K.snd.fx.gulp(); K.shake(0.25); }
-      else if (t > 14.2 && t < 15 && grown < 3.4) { grown = 3.4; B.size(grown); }
+      air(t, dt);
+      if (next && nd < B.R + 1.6 && eatT <= 0 && t < 23.6) { eatT = 0.34; eatB(next, t, 0.7); grown = Math.min(6.6, grown + 0.2); B.size(grown); B.bite(next.pos.x, next.pos.z, 1.5, 0.9); K.snd.fx.gulp(); K.shake(0.25); }
+      else if (t > 14.2 && t < 15 && grown < 2.2) { grown = 2.2; B.size(grown); }
       if (next && goT <= 0) { goT = 0.4; B.go(next.pos.x, next.pos.z); } };
-    return { dur: 21.6, logo: { at: 18.8, style: 'goo' },
+    return { dur: 25.4, logo: { at: 22.6, style: 'goo' },
       shots: [
         sh(0, [-0.2, 0.9, -0.2], [30, 40, 30], [-0.2, 0.8, -0.3], [36, 37, 25], 27), /* the whole lab from above */
         sh(2.3, [-0.9, 1.1, -0.4], [42, 31, 12.5], [-0.7, 1.0, -0.4], [38, 33, 10.5], 27), /* the lever, the zapper, the tank */
@@ -118,8 +129,10 @@ export default {
         sh(9.6, [1.6, 0.7, 1.2], [42, 38, 15], [2.2, 0.7, 1.0], [47, 36, 13], 27), /* the lab hand, the bench */
         sh(11.0, [0, 0.8, -0.4], [34, 44, 25], [0, 0.6, -0.4], [28, 48, 29], 27), /* everything in the lab goes in */
         { at: TC, fov0: 28, pos: (tt, k) => { L.set(LB.pos.x, 1.5, LB.pos.z); return P.set(...K.iso(L.x, L.y, L.z, 32 - 6 * k, 38, 30 - 6 * k)); }, look: () => L }, /* outside: the big city at night, one building shaking */
-        { at: 15.0, fov0: 28, pos: (tt, k) => { L.set(B.at.x, 1.5, B.at.z); return P.set(...K.iso(L.x, L.y, L.z, 26 + 14 * k, 42 + 6 * k, 32 + 34 * k)); }, look: () => L }, /* full size, and down the street: building after building */
-        { at: 18.8, fov0: 28, pos: (tt, k) => { L.set(B.at.x, 1.5, B.at.z); return P.set(...K.iso(L.x, L.y, L.z, 40 + 4 * k, 48, 66 + 8 * k)); }, look: () => L },
+        { at: 15.0, fov0: 28, pos: (tt, k) => { L.set(B.at.x, 1.5, B.at.z); return P.set(...K.iso(L.x, L.y, L.z, 26 + 8 * k, 42, 32 + 12 * k)); }, look: () => L }, /* down the street: building after building */
+        { at: 16.6, fov0: 30, pos: (tt, k) => { L.set(B.at.x, 3, B.at.z); return P.set(...K.iso(L.x, L.y, L.z, 70 - 30 * k, 22 + 4 * k, 40 + 6 * k)); }, look: () => L }, /* lower: the bombers and helicopters coming in over the rooftops, guns going */
+        { at: 19.6, fov0: 28, pos: (tt, k) => { L.set(B.at.x, 1.5, B.at.z); return P.set(...K.iso(L.x, L.y, L.z, 34 + 6 * k, 44 + 4 * k, 64 + 16 * k)); }, look: () => L }, /* from above again: fires all round it, and it is still growing */
+        { at: 22.6, fov0: 28, pos: (tt, k) => { L.set(B.at.x, 1.5, B.at.z); return P.set(...K.iso(L.x, L.y, L.z, 40 + 4 * k, 48, 82 + 8 * k)); }, look: () => L },
       ],
       ev: [
         [0.3, () => K.snd.game('bubble')], [0.9, () => K.say(sci, 'old', 4, { vowel: 'e' })], [2.45, () => K.snd.fx.tick()], [2.7, () => { zap(0x7dff3a); B.size(0.44); }], [3.2, () => { B.look(-3.05, -0.4, 0.9, 0.5, 0.7); K.snd.say('blob', 3); }],
@@ -130,7 +143,7 @@ export default {
         [9.75, () => { handGone = true; B.bite(hand.position.x, hand.position.z, 0.5, 0.7); B.eat(hand, 'person'); B.size(1.1); }], [9.92, () => K.snd.fx.bonk()], [10.0, () => B.go(2.5, 0.7)],
         ...beakers.map((b, i) => [10.25 + i * 0.12, () => { if (i % 2 === 0) B.bite(b.position.x, b.position.z, 0.8, 0.6); B.eat(b, 'item'); }]), [10.35, () => K.snd.fx.gulp()], [10.75, () => { sink(sinks, isl, 10.75, 0.7); K.snd.fx.gulp(); B.size(1.45); }], [11.1, () => { K.snd.fx.gulp(); B.go(1.2, 1.2); }],
         [11.0, () => { eatLab(); B.size(2.4); B.go(0, -0.5); K.snd.say('blob', 3, { pitch: 0.8 }); }], [11.6, () => { K.snd.fx.gulp(); B.size(3.0); }], [12.2, () => { K.snd.fx.gulp(); B.size(3.6); }], [12.8, () => K.snd.fx.burp()],
-        [TC, goOut], [13.4, () => { K.snd.fx.rumble(2, 1); K.shake(0.25); }], [14.0, () => { K.snd.game('crunch', true); K.snd.fx.gulp(); K.shake(0.5); }], [15.0, () => K.snd.say('blob', 3, { pitch: 0.6 })], [17.2, () => K.snd.say('blob', 2, { pitch: 0.55 })], [18.6, () => K.snd.fx.burp()],
+        [TC, goOut], [13.4, () => { K.snd.fx.rumble(2, 1); K.shake(0.25); }], [14.0, () => { K.snd.game('crunch', true); K.snd.fx.gulp(); K.shake(0.5); }], [15.0, () => K.snd.say('blob', 3, { pitch: 0.6 })], [15.4, () => K.snd.game('whoosh')], [17.2, () => K.snd.say('blob', 2, { pitch: 0.55 })], [19.4, () => K.snd.game('whoosh')], [20.6, () => K.snd.say('blob', 3, { pitch: 0.5 })], [22.4, () => K.snd.fx.burp()],
       ],
       update(t, dt) {
         street(t, dt);

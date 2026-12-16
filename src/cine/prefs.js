@@ -6,7 +6,7 @@
 /* id, name, game key (as player.js / fun.js: ta kj ar bu bl hh), vehicle, length in seconds, what it is built from, what it sounds like */
 export const CINE = [
   ['lastflight', 'The Last Flight', 'ar', 'plane', 20, 'big town, 1,000 instanced zombies, Air Raid bomber, bomb, the nuke', 'Napalm Requiem from the radio, engine, groans, the blast'],
-  ['science', 'Science Gone Wrong', 'bl', 'blob', 22, 'cut-away lab, tank, scientist, lab hand, clipboard, blob', 'The Whole Damn World from the radio, zaps, cracking glass, alarm, voices'],
+  ['science', 'Science Gone Wrong', 'bl', 'blob', 25, 'cut-away lab, tank, scientist, lab hand, clipboard, blob', 'The Whole Damn World from the radio, zaps, cracking glass, alarm, voices'],
   ['wall', 'The Great Wall of Dead', 'hh', 'zombie', 18, 'big town, a square, hot dog stand, vendor, 700 instanced zombies, townsfolk', 'Napalm Requiem from the radio, groans, rumble, chomps'],
   ['pieces', 'We Come in Pieces', 'bu', 'saucer', 26, 'town park, saucer, podium, ambassador, army, tanks, townsfolk, dove', 'Beam Beam Baby from the saucer, alien chirps, wah-wah voices, ray guns'],
   ['leader', 'Take Me to Your Leader', 'bu', 'saucer', 19, 'big town, a square, hot dog kiosk, tables, diners, waiter, saucer, cars, a dollar', 'Little Green Man at the Rodeo from the radio, beam, alien chirps, crunches'],
