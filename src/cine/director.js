@@ -12,7 +12,9 @@ import * as THREE from 'three';
 import { makeKit, V, ease, clamp } from './kit.js';
 import { cineSound } from './sound.js';
 import { CINE_BY, cineBegin, cineWatched, cineReduced } from './prefs.js';
-import { setMenuQuiet, setMusicDuck, isRadioPaused, toggleRadioPause } from '../audio.js';
+import { setMenuQuiet, setMusicDuck, isRadioPaused, toggleRadioPause, setSfxTrim } from '../audio.js';
+/* (Dec 14 and 15 2026, Sean: "the sounds could be a little lower"; "the songs don't match the sound effects. The sound effects are too loud") every effect in a film, its own and the games', plays at this share of full while the film runs */
+const FILM_SFX = 0.5;
 import { reducedMotion } from '../camfx/settings.js';
 import { isLite } from '../lite.js';
 import { createPost } from '../camfx/post.js';
@@ -79,6 +81,7 @@ export function playCinematic(id, o = {}) {
     draw(0);
     stats.buildMs = performance.now() - b0; phase = 'ready'; if (o.onReady) try { o.onReady(ctl); } catch (e) { console.error(e); } if (started) begin(); }
   function begin() { phase = 'play'; root.style.zIndex = ''; startedAt = performance.now(); last = startedAt; armAt = startedAt + 450; root.classList.add('on'); setMenuQuiet(false);
+    setSfxTrim(FILM_SFX);
     if (!snd.on) { try { snd.stop(); } catch { /* none */ } snd = cineSound(); kit.snd = snd; } /* (the sound could only start at the tap) */
     cineBegin(id, o.mode === 'startup'); if (o.mode === 'startup') try { sessionStorage.setItem('oo_cine_open_game', meta.game); } catch { /* none */ } /* (a first-time introduction for this game isn't needed now) */ songSrc = [].concat(show.song || SONG[id] || [])[0] || null;
     if (songSrc) { try { radioWasPaused = isRadioPaused(); } catch { radioWasPaused = false; } snd.song('music/' + songSrc + '.mp3'); setMusicDuck(1); } /* the radio goes onto the film's song, from its start, at a round's volume */
@@ -131,7 +134,7 @@ export function playCinematic(id, o = {}) {
   function finish(how = 'end') { if (done) return; if (how === 'skip' && logoOn) try { cineWatched(id); } catch (e) { console.error(e); } /* skipped once the logo is up: the film itself was seen to the end */ done = true; phase = 'done'; swallowUntil = performance.now() + 650; if (current === ctl) current = null;
     cancelAnimationFrame(raf); removeEventListener('pointerdown', onDown, true); removeEventListener('keydown', onDown, true); document.removeEventListener('visibilitychange', onVis); canvas.removeEventListener('webglcontextlost', onLost);
     setTimeout(() => { for (const ev of ['click', 'pointerup', 'touchend', 'mousedown', 'touchstart']) removeEventListener(ev, swallow, true); }, 700);
-    try { if (snd) { snd.fade(0.15); setTimeout(() => snd.stop(), 200); } } catch (e) { console.warn(e); }
+    try { if (snd) { snd.fade(0.15); setTimeout(() => { snd.stop(); setSfxTrim(1); }, 200); } else setSfxTrim(1); } catch (e) { console.warn(e); setSfxTrim(1); }
     try { if (o.onHandoff) o.onHandoff({ id, how }); } catch (e) { console.error(e); }
     const takeDown = () => { try { scene.traverse((m) => { if (m.geometry) m.geometry.dispose(); const ms = m.material ? [].concat(m.material) : []; for (const x of ms) { for (const k of Object.keys(x)) if (x[k] && x[k].isTexture) x[k].dispose(); x.dispose(); } }); if (scene.background && scene.background.isTexture) scene.background.dispose(); scene.clear(); } catch (e) { console.warn('cinematic cleanup', e); }
       try { if (post) post.dispose(); } catch { /* gone */ } try { if (renderer) { renderer.dispose(); renderer.forceContextLoss(); } } catch { /* already gone */ } root.remove(); kit = null; show = null; };

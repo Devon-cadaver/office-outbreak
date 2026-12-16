@@ -12,7 +12,7 @@ import { makeCharacter, animateWalk } from '../poster/characters.js';
 import { makeCar } from '../car.js';
 import { createTwisters } from '../tornado.js';
 import { createFires } from '../fire.js';
-import { unlockAudio, setMusicDuck, setSfxPaused, sfx as gs, stopMusic, playSongs, isMuted, firstSong, soundToggle, skipSongBtn, gameMusic, SONGS_ALL, soundsMenu, readySfx, setHorde, crowdHit, keepAwake } from '../audio.js';
+import { unlockAudio, setMusicDuck, setSfxPaused, sfx as gs, setSfxTrim, stopMusic, playSongs, isMuted, firstSong, soundToggle, skipSongBtn, gameMusic, SONGS_ALL, soundsMenu, readySfx, setHorde, crowdHit, keepAwake } from '../audio.js';
 import { skinnedCarArgs, addCoins, getOwned, CAR_SKINS, grantSkin, equipWon, hhAll, hhSet } from '../skins.js';
 import { LOST, goChance } from '../chests.js';
 import { showPrizes } from '../prizes.js';
@@ -63,7 +63,10 @@ let shake = 0, flashT = 0; const jolt = (v) => { shake = max(shake, v); buzz(v);
 const flashEl = document.createElement('div'); flashEl.style.cssText = 'position:fixed;inset:0;opacity:0;pointer-events:none;z-index:5;background:#d8ffd0'; document.body.appendChild(flashEl);
 ACH.devTaps(stampVersion($('taStart'))); ACH.migrate();
 const disposeTree = (root) => { if (root) root.traverse((m) => { if (m.geometry && !m.isSprite) m.geometry.dispose(); }); };
-const say = (name, ...a) => { try { if (gs[name]) gs[name](...a); } catch { /* a missing sound never stops the game */ } };
+/* (Dec 15 2026, Sean: "when there's 500 zombies, I'm hearing a lot of weird noises... if they're all hitting something and it's really loud, it's very distracting") the bigger the horde, the fewer of the repeating fight noises are let through (the same noise no sooner than 0.1 s apart with a few zombies, 0.45 s with 500; 7 noises a second in all, down to 3), and all effects a little quieter (down to 70%). The noises that tell you something (a power, an alarm, a roar, a wave) always play */
+const SAY_ALWAYS = { power: 1, alarm: 1, roar: 1, wave: 1, ping: 1, caught: 1, neenaw: 1, static: 1 }, sayAt = {}; let sayBud = 3, sayBudAt = 0;
+const sayOk = (name) => { if (SAY_ALWAYS[name]) return true; let k = 0; try { k = Math.min(1, horde.length / 500); } catch { k = 0; } const now = performance.now() / 1000; sayBud = Math.min(3, sayBud + (now - sayBudAt) * (7 - 4 * k)); sayBudAt = now; if (now - (sayAt[name] || -9) < 0.1 + 0.35 * k || sayBud < 1) return false; sayBud -= 1; sayAt[name] = now; return true; };
+const say = (name, ...a) => { try { if (gs[name] && sayOk(name)) gs[name](...a); } catch { /* a missing sound never stops the game */ } };
 
 // ---------- tuning ----------
 const LEVELS = [
@@ -617,7 +620,7 @@ let RK = { time: 1, foe: 1, hurt: 1, coins: 1, tag: '' }, armyOn = false, armyT0
 const aim = { pos: V3(0, 0.4, 0), vel: V3(), r: 0.6, get alive() { return state === 'play'; } };
 function hitHorde(p, r, maxKill, dmg = 2) { let k = 0; for (const Z of horde.slice()) { if (k >= maxKill) break; const q = Z.g.position; if (hypot(q.x - p.x, q.z - p.z) < r) { hurtZombie(Z, dmg); k++; } } return k; }
 function blastTown(c, r, spare) { let n = 0; for (const x of blds) if (!x.done && hypot(x.pos.x - c.x, x.pos.z - c.z) < r + 0.9) { crumble(x); n++; } if (!spare) hitHorde(c, r, 99, 9); return n; } /* spare: a tank or missile truck the horde tore open goes up without taking the zombies with it */
-const sfxSafe = new Proxy(gs, { get: (t, k) => t[k] || (() => {}) });
+const sfxSafe = new Proxy(gs, { get: (t, k) => (t[k] ? (...a) => (sayOk(k) ? t[k](...a) : undefined) : () => {}) });
 const army = createArmy({ foeK: () => RK.foe, bossDown: () => {}, gunPow: () => 1, scene, fx, twisters, toScreen, edgeArrow, popup, banner, award, jolt, coach: () => false, coachSeen: () => true, inView: (p, y) => toScreen(p, y).on, flash: (v) => { flashT = max(flashT, v); },
   hurt: (d, k, p) => { hitHorde(p || aim.pos, min(2, 0.45 + d * 0.1), max(1, round(d * RK.hurt / 3))); }, groundHit: (p) => { hitHorde(p, 0.45, 1); }, blast: (c, r, o) => blastTown(c, r, !!(o && o.veh)), collide: (c) => collide(c.position, 0.15), status, after, free: (o) => { if (T) T.free(o); },
   stat: (k) => { stats[k] = (stats[k] || 0) + 1; }, poiCenters: () => poiOrder.filter((k) => !pois[k].done).map((k) => pois[k].center), miniDown: () => {}, shove: () => {}, pullR: 3, get beamOn() { return false; },
@@ -912,7 +915,7 @@ const PF = {}; let pfT = 0, pfSpike = 0, pfWorst = 0, pfFrames = 0; const pf0 = 
 function update(dt) { played += dt; pf0(); runTimers(dt); if (MODE === 'endless') endlessTick(dt); else tLeft -= dt; if (bot) autoTick(dt); else steer(dt); stoneTick(dt); pf('timers');
   mods(dt); if (heads.length) headsTick(dt); updateHorde(dt); pf('horde'); globTick(dt); zoneTick(dt); abilHud(dt); if (!leader) return; pf('bits'); updatePeople(dt); pf('people'); updateCars(dt); updateSiege(dt); police(dt); barrTick(dt); updateFallen(dt); pf('cars+siege'); armyTick(dt); bossTick(dt); pf('army'); for (let i = blasts.length - 1; i >= 0; i--) if (!blasts[i].update(dt)) blasts.splice(i, 1);
   if ((moanT -= dt) <= 0) { moanT = rnd(4, 8) / (1 + horde.length / 30); say('groan'); if (ZLV >= 4 && Math.random() < 0.3) say('roar'); }
-  if (state === 'play' && (hordeSndT -= dt) <= 0) { hordeSndT = 0.25; setHorde(min(1, 0.12 + horde.length / 40), horde.length); } /* the horde moans as it goes, as in Zombie Air Raid: the more zombies, the more voices (3 to 18) and the louder */
+  if (state === 'play' && (hordeSndT -= dt) <= 0) { hordeSndT = 0.25; setHorde(min(1, 0.12 + horde.length / 40), horde.length); setSfxTrim(1 - 0.3 * min(1, horde.length / 500)); } /* the horde moans as it goes, as in Zombie Air Raid: the more zombies, the more voices (3 to 18) and the louder */
   hud(); if ((mapT -= dt) <= 0) { mapT = 0.15; drawMini(); } pf('hud');
   if (state !== 'play' || MODE === 'endless') return; if (tLeft <= 0) finish('time'); else if (poisDone() >= poiGoal() && (level < 6 || stats.boss)) { if (MODE === 'streak') finish('win'); else if (goalBtn.show(() => finish('win'), level < LEVELS.length ? 'NEXT LEVEL ▶' : 'FINISH ▶')) banner('✅ GOALS DONE!\nNEXT LEVEL, or stay for points'); } else if (level === 6 && poisDone() >= poiGoal() && played - needT > 4) { needT = played; status('👹 NOW BRING DOWN THE MACHINE', 3); } else if (tLeft <= 0) finish('time'); }
 // the title screen: Patient Zero shambles round a quiet town by itself

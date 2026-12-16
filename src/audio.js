@@ -1,7 +1,10 @@
 // Sound effects synthesized with WebAudio, and the radio station's songs.
 import { liteNow, onLite } from './lite.js';
 let ctx = null, master = null, musicSw = null, noiseBuf = null, muted = false, musicMuted = false;
-export function setMuted(v) { muted = v; if (FRAME) FRAME.setMuted(v); if (master) master.gain.value = muted ? 0 : 0.9; try { localStorage.setItem("oo_mute", muted ? "1" : "0"); } catch { /* ignore */ } }
+/* (Dec 15 2026, Sean: effects are too loud against the songs in the opening films, and with a big horde) a game or a film can ask for its effects a little quieter for a while; 1 = as set */
+let sfxTrim = 1; const masterVol = () => (muted ? 0 : 0.9 * sfxTrim);
+export function setSfxTrim(k = 1) { k = Math.max(0.2, Math.min(1, k)); if (Math.abs(k - sfxTrim) < 0.01) return; sfxTrim = k; if (master && master.gain.value > 0) master.gain.value = masterVol(); }
+export function setMuted(v) { muted = v; if (FRAME) FRAME.setMuted(v); if (master) master.gain.value = masterVol(); try { localStorage.setItem("oo_mute", muted ? "1" : "0"); } catch { /* ignore */ } }
 export function isMuted() { return muted; }
 export function audioState() { return ctx ? ctx.state : "none"; }
 try { muted = localStorage.getItem("oo_mute") === "1"; musicMuted = localStorage.getItem("oo_music_off") === "1"; } catch { /* ignore */ }
@@ -10,7 +13,7 @@ export function setMusicMuted(v) { musicMuted = v; try { dispatchEvent(new Event
 export function unlockAudio() {
   if (!ctx) {
     try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch { ctx = null; return; }
-    master = ctx.createGain(); master.gain.value = muted ? 0 : 0.9; master.connect(ctx.destination);
+    master = ctx.createGain(); master.gain.value = masterVol(); master.connect(ctx.destination);
     realBus = ctx.createDynamicsCompressor(); realBus.threshold.value = -14; realBus.knee.value = 10; realBus.ratio.value = 6; realBus.attack.value = 0.003; realBus.release.value = 0.2; realOut = ctx.createGain(); realOut.gain.value = SFX_VOLS[sfxVolI][1]; realBus.connect(realOut); realOut.connect(master); decodeReal(); /* the recordings' own path, with a limiter so a pile of blasts cannot distort; the code-made sounds do not pass through it */
     musicSw = ctx.createGain(); musicSw.gain.value = musicMuted ? 0 : 1; musicSw.connect(ctx.destination); /* music has its own path: SOUND off mutes effects only */
     const len = ctx.sampleRate * 0.5; noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
@@ -54,7 +57,7 @@ export function setSfxPaused(on) { on = !!on; if (on === sfxPaused) return; sfxP
    through it and is playing: then the effects are only turned down, so the song plays on */
 function fxGate() { if (!ctx) return; const quiet = sfxPaused || (typeof document !== 'undefined' && document.hidden);
   if (quiet && songGain && songOn()) { ctxKept = true; master.gain.value = 0; if (ctx.state !== 'running') ctx.resume().catch(() => {}); return; }
-  master.gain.value = muted ? 0 : 0.9; if (quiet) { if (ctx.state === 'running') ctx.suspend().catch(() => {}); } else if (ctx.state !== 'running') ctx.resume().catch(() => {}); }
+  master.gain.value = masterVol(); if (quiet) { if (ctx.state === 'running') ctx.suspend().catch(() => {}); } else if (ctx.state !== 'running') ctx.resume().catch(() => {}); }
 export function quietWhilePaused(o) { for (const k of Object.keys(o)) { const f = o[k]; if (typeof f === 'function') o[k] = (...a) => { if (sfxPaused || (menuQuiet && !UI_SFX[k])) return undefined; if (FIXED_SFX[k]) VP = VD = VV = 1; else { VP = rnd(0.94, 1.07); VD = rnd(0.9, 1.12); VV = rnd(0.88, 1.05); } const r = f(...a); VP = VD = VV = 1; return r; }; } }
 // these are tunes and signals, the same every time; everything else is varied a little (see VP, VD, VV)
 const FIXED_SFX = { click: 1, pickup: 1, coin: 1, power: 1, wave: 1, help: 1, over: 1, ping: 1, neenaw: 1, whoop: 1, honk: 1, powerdown: 1 };
@@ -432,7 +435,7 @@ export function crowdHit(n = 1, group = 1) { if (!ctx || menuQuiet) return; cons
 // a horde of zombies (level 0..1 = how near it is and how many). Each voice is one of the recorded groans at its own pitch; the further off, the quieter and duller
 function hordeVoice(file, lv, want = 8) { const t = ctx.currentTime + rnd(0, 0.18), s = ctx.createBufferSource(), lp = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = realBuf[file]; s.playbackRate.value = rnd(0.78, 1.08); lp.type = 'lowpass'; lp.frequency.value = 900 + 700 * lv; g.gain.value = HORDE_VOL * (0.3 + 0.7 * lv) * rnd(0.6, 1) * Math.pow(8 / Math.max(8, want), 0.35); /* (a bigger horde is more voices, each a little quieter: thicker, and only somewhat louder) */ s.connect(lp).connect(g).connect(realBus); s.start(t); hordeLive++; s.onended = () => { hordeLive--; }; }
 // count: how many zombies are near (the number of voices follows it); left out, the number follows the level
-export function setHorde(level, count = -1) { if (!ctx) return; hordeLv = menuQuiet ? 0 : Math.max(0, Math.min(1, level)); hordeWant = count < 0 ? Math.round(3 + 7 * hordeLv) : Math.max(3, Math.min(18, Math.round(3 + count / 5))); hordeAt = ctx.currentTime; farSounds(); }
+export function setHorde(level, count = -1) { if (!ctx) return; hordeLv = menuQuiet ? 0 : Math.max(0, Math.min(1, level)); hordeWant = count < 0 ? Math.round(3 + 7 * hordeLv) : Math.max(3, Math.min(10, Math.round(3 + count / 8))) /* (Dec 15 2026, Sean: too many noises with 500 zombies) 10 voices at most, was 18 */; hordeAt = ctx.currentTime; farSounds(); }
 // ---------- the saucer (Beam 'Em Up!): a wobbling hum while it flies, higher and faster the quicker it goes, and the beam's shimmer on top ----------
 // level 0..1 the hum, speed 0..1 how fast it is going, beam 0..1 the beam. Called every frame of a round; it fades by itself when the calls stop
 let ufoS = null;
@@ -506,7 +509,7 @@ const FRAME = (() => { try { return window.parent !== window && window.parent.__
 export const SONGS_ALL = ['music/tornado-alley.mp3', 'music/twister-vs-army.mp3', 'music/clean-slate.mp3', 'music/feeding-ground.mp3', 'music/stomp-the-block.mp3', 'music/saving-you-the-trouble.mp3', 'music/tatsumaki-justice.mp3', 'music/my-little-disaster.mp3', 'music/my-little-disaster-2.mp3', 'music/napalm-requiem.mp3', 'music/beam-beam-baby.mp3', 'music/little-green-man-at-the-rodeo.mp3', 'music/the-whole-damn-world.mp3', 'music/what-a-beautiful-disaster.mp3', 'music/everybodys-dead.mp3', 'music/what-fun-it-is-to-die.mp3', 'music/look-what-we-made.mp3'];
 export const SONGS_TORNADO = SONGS_ALL, SONGS_KAIJU = SONGS_ALL;
 const VOLS = [['LOW', 0.25], ['MED', 0.55], ['FULL BLAST', 0.95]];
-let SONGS = SONGS_ALL, volV = null, radioPaused = false, order = [], song = null, songGain = null, songI = -1, repeat = false, volI = 0, resumeAt = 0, shuffle = true; const hist = []; /* the songs start at LOW until you change it. shuffle: off = the songs play in list order. hist: the songs before this one (for ⏮) */
+let SONGS = SONGS_ALL, volV = null, radioPaused = false, order = [], song = null, songGain = null, songI = -1, repeat = false, volI = 2, resumeAt = 0, shuffle = true; const hist = []; /* (Dec 15 2026, Sean: "make the music full volume and they can turn it down if they want to") the songs start at FULL BLAST until you change it (they started at LOW before). shuffle: off = the songs play in list order. hist: the songs before this one (for ⏮) */
 try { shuffle = localStorage.getItem('oo_radio_shuffle') !== '0'; } catch { /* ignore */ }
 try { const v = +localStorage.getItem('oo_music_vol'); if (v >= 0 && v < VOLS.length && localStorage.getItem('oo_music_vol') !== null) volI = v; } catch { /* ignore */ }
 try { const v = localStorage.getItem('oo_radio_vol'); if (v !== null && +v >= 0 && +v <= 1) volV = +v; } catch { /* ignore */ }
@@ -517,10 +520,12 @@ function curVol() { return volV !== null ? volV : VOLS[volI][1]; }
 // how loud the music is where you are: 1 in a round, 0.5 on menus, 0 (paused) while a game is paused. The radio lives in the
 // outer frame, so a page inside asks it there
 let duck = 1;
-export function setMusicDuck(k) { if (FRAME) return FRAME.setMusicDuck(k); if (awayHold >= 0) { if (!isAway() && k > 0) awayHold = -1; else k = Math.max(k, awayHold); } if (k === duck) return; const was = duck; duck = k; applyVol(); if (!song) return; if (k === 0) song.pause(); else if (was === 0 && song.paused && !musicMuted && !radioPaused && duck > 0) song.play().catch(() => {}); }
+export function setMusicDuck(k) { if (FRAME) return FRAME.setMusicDuck(k); if (k > 0) k = 1; /* (Dec 15 2026, Sean: "the music volume changing and starting out quieter than later actually sucks") the music is never turned down for a menu or the shop any more: it plays at the volume you set, or stops (0) */ if (awayHold >= 0) { if (!isAway() && k > 0) awayHold = -1; else k = Math.max(k, awayHold); } if (k === duck) return; const was = duck; duck = k; applyVol(); if (!song) return; if (k === 0) song.pause(); else if (was === 0 && song.paused && !musicMuted && !radioPaused && duck > 0) song.play().catch(() => {}); }
 function applyVol() { const v = curVol() * duck; if (songGain) songGain.gain.value = v; else if (song) song.volume = Math.min(1, v); }
 // once the sound engine is running, the song goes through it (iPad/iPhone ignore an element's volume; MUSIC: OFF covers it)
-function routeSong() { if (!song || songGain || !ctx || liteNow()) return; /* (LITE: the song plays straight from the device, see unrouteSong) */ try { songGain = ctx.createGain(); ctx.createMediaElementSource(song).connect(songGain).connect(toneLP || musicSw); song.volume = 1; } catch { songGain = null; } applyVol(); }
+/* (Dec 15 2026, Sean on his iPad: "the music slows down and speeds up quite a lot") iPad and iPhone play a song that goes through the sound mixer in step with the page, so it drags and races whenever the game is busy, lite or not. There the song always plays straight from the device now: steady, at the device's own volume (the radio's volume steps and the quieter music under a pause are not heard there; MUSIC: OFF still works) */
+const IOS = (() => { try { return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); } catch { return false; } })();
+function routeSong() { if (!song || songGain || !ctx || liteNow() || IOS) return; /* (LITE: the song plays straight from the device, see unrouteSong) */ try { songGain = ctx.createGain(); ctx.createMediaElementSource(song).connect(songGain).connect(toneLP || musicSw); song.volume = 1; } catch { songGain = null; } applyVol(); }
 /* an opening film can have the song heard from somewhere else (Dec 14 2026: a saucer arriving with its radio on): muffled and quiet
    (hz low, k low), eased back to open and full (20000, 1), tc seconds to get there. Only where the song goes through the sound engine */
 let toneLP = null, toneG = null;
@@ -596,7 +601,7 @@ export function setMusicVol(v) { if (FRAME) return FRAME.setMusicVol(v); volV = 
 const volName = () => (volV !== null ? Math.round(volV * 100) + '%' : VOLS[volI][0]);
 // the frame page shares its radio with the pages inside it
 // wake the radio after iOS paused it (Control Center, a call, another app): resume the audio engine and the song
-function wake() { unlockAudio(); if (song && song.paused && !musicMuted && !radioPaused && duck > 0) song.play().catch(() => {}); }
+function wake() { unlockAudio(); if (unroutePending) unrouteSong(); /* (a tap inside a game never reaches this page's own tap listeners) */ if (song && song.paused && !musicMuted && !radioPaused && duck > 0) song.play().catch(() => {}); }
 export function frameRadio() { songI = -1; resumeAt = 0; order = []; /* a fresh start of the game: back to the first track */ window.__radio = { songTone, setMusicDuck, holdDuck, wake, menuMusic, playSongs, nextSong, prevSong, isShuffle, toggleShuffle, skipDown, playSong, songState, toggleRepeat, cycleVol, isRadioPaused, toggleRadioPause, musicVol, setMusicVol, setMuted, setMusicMuted, get repeat() { return repeat; }, get volName() { return volName(); } }; }
 // a game page's soundtrack: starts on the first tap and keeps going; SKIP SONG, REPEAT and VOLUME on the given screen
 export function gameMusic(host, list) {

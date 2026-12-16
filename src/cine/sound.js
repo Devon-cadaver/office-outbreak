@@ -13,7 +13,7 @@ const NOTE = (n) => 440 * Math.pow(2, (n - 69) / 12); /* MIDI note number to Hz 
 export function cineSound() {
   const A = cineAudio(), ctx = A && A.ctx; let alive = !!ctx, cue = null, cueAt = 0, sent = 0; const nodes = new Set();
   let bus, fxB, voB, muB;
-  if (alive) { bus = ctx.createGain(); bus.gain.value = 1; bus.connect(A.out); fxB = ctx.createGain(); fxB.gain.value = 0.6 * A.sfxK; voB = ctx.createGain(); voB.gain.value = 0.7 * A.sfxK; /* (Dec 14 2026, Sean: "the sounds could be a little lower") were 0.9 and 1.05 */ muB = ctx.createGain(); muB.gain.value = 0.42 * A.musicK; for (const b of [fxB, voB, muB]) b.connect(bus); }
+  if (alive) { bus = ctx.createGain(); bus.gain.value = 1; bus.connect(A.out); fxB = ctx.createGain(); fxB.gain.value = 0.9 * A.sfxK; voB = ctx.createGain(); voB.gain.value = 1.05 * A.sfxK; /* (how loud a film's effects are against its song is set in one place: director.js, setSfxTrim) */ muB = ctx.createGain(); muB.gain.value = 0.42 * A.musicK; for (const b of [fxB, voB, muB]) b.connect(bus); }
   const now = () => ctx.currentTime;
   const keep = (n, end) => { nodes.add(n); n.onended = () => nodes.delete(n); try { n.start(Math.max(now(), end[0])); n.stop(end[1]); } catch { nodes.delete(n); } return n; };
   function osc(type, f, t0, t1, dest) { const o = ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t0); o.connect(dest); return keep(o, [t0, t1]); }
