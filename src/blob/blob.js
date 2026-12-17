@@ -14,6 +14,8 @@ import * as THREE from 'three';
 import { MarchingCubes } from 'three/examples/jsm/objects/MarchingCubes.js';
 import { BLOB_SKINS } from './skins.js';
 import { createHead } from './head.js';
+import { createOoze } from './ooze.js';
+import { isLite } from '../lite.js';
 
 const { min, max, sin, cos, sqrt, abs, PI, exp, hypot, atan2 } = Math, TAU = PI * 2, rnd = (a, b) => a + Math.random() * (b - a), V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const ease = (k) => k * k * (3 - 2 * k), clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -180,7 +182,8 @@ export function createBlob(scene, renderer, world, on = () => {}) {
     const d = Array.from({ length: n }, () => ({ x: 0, z: 0, s: 0, r: 0, life: 0, max: 1, a: 0 })); for (let i = 0; i < n; i++) im.setMatrixAt(i, new THREE.Matrix4().makeScale(0, 0, 0)); return { im, m, aA, d, n, next: 0 }; }
   const slime = decals(blobTex, 170, false), veins = decals(veinTex, 70, true);
   const put = (K, x, z, s, a, life) => { const d = K.d[K.next]; K.next = (K.next + 1) % K.n; d.x = x; d.z = z; d.s = s; d.r = rnd(0, TAU); d.life = d.max = life; d.a = a; };
-  function splat(x, z, s, a = 0.8, life = 9) { put(slime, x, z, s * 1.7, a, life); }
+  const ooze = createOoze(scene, renderer, isLite()); /* the stain that stays (ooze.js): every bit of slime leaves one */
+  function splat(x, z, s, a = 0.8, life = 9) { put(slime, x, z, s * 1.7, a, life); ooze.stamp(x, z, s * 0.75); }
   const softTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,0.9)'); g.addColorStop(0.4, 'rgba(255,255,255,0.35)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
   const flatG = new THREE.PlaneGeometry(1, 1).rotateX(-PI / 2);
   const glowM = new THREE.MeshBasicMaterial({ map: softTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.2 }), glow = new THREE.Mesh(flatG, glowM); glow.renderOrder = 0; glow.position.y = 0.135; scene.add(glow); /* its heartbeat, as a faint light on the street under it */
@@ -196,7 +199,7 @@ export function createBlob(scene, renderer, world, on = () => {}) {
 
   function setSkin(key) { if (!BLOB_SKINS[key]) key = 'blob'; G.skin = key; const K = (G.S = BLOB_SKINS[key]);
     U.uCol.value.setHex(K.col); U.uCol2.value.setHex(K.col2); U.uRim.value.setHex(K.rim); U.uVein.value.setHex(K.vein); U.uGlow.value = K.glow; U.uIrid.value = K.irid; TUNE.rough = K.rough; TUNE.coat = K.coat;
-    dMat.color.setHex(K.col).lerp(new THREE.Color(K.col2), 0.3); slime.m.color.setHex(K.trail); veins.m.color.setHex(K.vein); glowM.color.setHex(K.vein); xrayMat.color.setHex(K.rim); eyeMat.color.setHex(K.eye); for (const m of MW) if (m.head) m.head.setSkin(K); jiggle(0.6); G.agit = max(G.agit, 0.6); }
+    dMat.color.setHex(K.col).lerp(new THREE.Color(K.col2), 0.3); slime.m.color.setHex(K.trail); ooze.setColor(K.trail); veins.m.color.setHex(K.vein); glowM.color.setHex(K.vein); xrayMat.color.setHex(K.rim); eyeMat.color.setHex(K.eye); for (const m of MW) if (m.head) m.head.setSkin(K); jiggle(0.6); G.agit = max(G.agit, 0.6); }
 
   // ---------- tendrils ----------
   const tA = V3(), tB = V3(), tC = V3(), tD = V3(), camV = V3(0.5, 0.6, 0.5);
@@ -504,6 +507,7 @@ export function createBlob(scene, renderer, world, on = () => {}) {
       if (k >= 1) { holder.remove(o); items.splice(i, 1); on('gone', { o, kind: it.kind }); } }
 
     // --- residue: slime that dries away, veins that pulse with the heartbeat ---
+    ooze.update();
     for (const K of [slime, veins]) { const pulse = K === veins ? 0.35 + 0.65 * G.beat : 1; for (let i = 0; i < K.n; i++) { const d = K.d[i]; if (d.life <= 0) { if (K.aA.array[i] !== 0) { K.aA.array[i] = 0; K.im.setMatrixAt(i, ZERO); } continue; } d.life -= dt; K.aA.array[i] = d.a * min(1, d.life / (d.max * 0.5)) * pulse; m4.compose(sc.set(d.x, 0.108 + i * 0.00005, d.z), q1.setFromAxisAngle(upV, d.r), tD.set(d.s, 1, d.s)); K.im.setMatrixAt(i, m4); } K.aA.needsUpdate = true; K.im.instanceMatrix.needsUpdate = true; }
   }
 
@@ -511,5 +515,5 @@ export function createBlob(scene, renderer, world, on = () => {}) {
   function teleport(x, z) { const dx = x - G.c.x, dz = z - G.c.z; G.c.x = x; G.c.z = z; G.v.set(0, 0, 0); G.pounce = null; G.zip = null; G.air = 0; for (const b of body) { b.p.x += dx; b.p.z += dz; } for (const c of CL) { c.p.x += dx; c.p.z += dz; } for (let i = 0; i < NPU; i++) { pux[i] += dx; puz[i] += dz; }
     for (const td of T) { if (td.kind === 'feel') { for (const v of [td.tip, td.root, td.c1, td.c2, td.pl, td.p2]) { v.x += dx; v.z += dz; } } else { td.on = false; td.st = 'idle'; } } for (const s of S) s.on && (s.snap = 0.9); D.length = 0; lastT.set(x, 0, z); }
   setSkin('blob');
-  return { G, drop, tune: TUNE, update, strike, pounce, maw, MW, EY, swallow, hurt, engulf, setSkin, setRes, teleport, splat, reach, items, T, S, RP, D, mc, get res() { return RES; }, get R() { return G.R; }, setMass(m) { G.m = m; }, get busy() { return !!G.pounce; }, setLight(k) { G.light = clamp(k, 0, 1); }, get masses() { return CL; } };
+  return { G, ooze, drop, tune: TUNE, update, strike, pounce, maw, MW, EY, swallow, hurt, engulf, setSkin, setRes, teleport, splat, reach, items, T, S, RP, D, mc, get res() { return RES; }, get R() { return G.R; }, setMass(m) { G.m = m; }, get busy() { return !!G.pounce; }, setLight(k) { G.light = clamp(k, 0, 1); }, get masses() { return CL; } };
 }

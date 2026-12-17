@@ -89,7 +89,7 @@ function buildWorld() {
   if (T) { scene.remove(T.city.group); twisters.clear(); fx.clear(); poiFx.clear(); for (const p of people) { scene.remove(p); disposeTree(p); } for (const o of cars) { scene.remove(o.g); disposeTree(o.g); } disposeTree(T.city.group); }
   army.clear(); for (const b of blasts) b.remove(); blasts.length = 0;
   forceSeason(seasonChoice() !== 'random' ? seasonChoice() : level >= 5 ? 'none' : ['none', 'halloween', 'christmas', 'july4'][(Math.random() * 4) | 0]);
-  T = buildTown(scene, { size: L().size, pois: L().pois, nuclear: level >= 3, hemi, sun }); twisters.setBounds(T.lim); pois = T.pois;
+  T = buildTown(scene, { size: L().size, pois: L().pois, nuclear: level >= 3, hemi, sun }); twisters.setBounds(T.lim); pois = T.pois; blob.ooze.reset(T.lim); /* a clean street: the ooze trail starts again */
   blds = T.buildings.filter((b) => b.h > 0.2); totalB = blds.length || 1; bDone = 0;
   for (const b of blds) { b.w = b.box.max.x - b.box.min.x; b.d = b.box.max.z - b.box.min.z; b.cx = (b.box.min.x + b.box.max.x) / 2; b.cz = (b.box.min.z + b.box.max.z) / 2; b.burnT = null; }
   solids = blds.slice();
