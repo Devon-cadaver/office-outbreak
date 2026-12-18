@@ -19,6 +19,8 @@ deadline(420000, 'drivesnap');
   const set = (o) => page.evaluate((o) => Object.assign(window.__drive.input, o), o);
   const step = async (label, keys, ms) => { await set({ gas: 0, brake: 0, left: 0, right: 0, drift: 0, ...keys }); await page.waitForTimeout(ms); await snap(label); };
   await snap('start, chase cam');
+  /* the start screen (TAP TO START): it must be there, and one tap must take it away and wake the sound */
+  const tapped = await page.evaluate(() => [...document.querySelectorAll('div')].some((d) => d.textContent === 'TAP TO START')); await page.mouse.click(W / 2, H / 2); await page.waitForTimeout(300); const gone = await page.evaluate(() => ![...document.querySelectorAll('div')].some((d) => d.textContent === 'TAP TO START')); const audio = await page.evaluate(() => import('/src/audio.js').then((m) => m.audioState())); log.push({ label: 'start screen', shown: tapped, gone, audio }); await snap('after the tap');
   await step('gas 2.5 s', { gas: 1 }, 2500);
   await step('gas + left', { gas: 1, left: 1 }, 900);
   await step('gas straight', { gas: 1 }, 2500);
