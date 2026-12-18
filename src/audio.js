@@ -2,10 +2,13 @@
 import { liteNow, onLite } from './lite.js';
 let ctx = null, master = null, musicSw = null, noiseBuf = null, muted = false, musicMuted = false;
 /* (Dec 15 2026, Sean: effects are too loud against the songs in the opening films, and with a big horde) a game or a film can ask for its effects a little quieter for a while; 1 = as set */
-let sfxTrim = 1; const masterVol = () => (muted ? 0 : 0.9 * sfxTrim);
+let sfxTrim = 1, mixK = 1; const masterVol = () => (muted ? 0 : 0.9 * Math.min(sfxTrim, mixK));
+/* (Dec 17 2026, Sean: with the music at full blast "the lasers are too loud, the buildings crashing are too loud, it's just a mess now") while a song is playing every effect sits under it (UNDER); with the music off or paused they are as loud as before. Checked twice a second */
+const UNDER = 0.6; function mixTick() { let on = false; try { const st = songState(); on = !musicMuted && !!st && !st.paused && !st.muted; } catch { on = false; } const k = on ? UNDER : 1; if (k === mixK) return; mixK = k; if (master && master.gain.value > 0) master.gain.value = masterVol(); }
 export function setSfxTrim(k = 1) { k = Math.max(0.2, Math.min(1, k)); if (Math.abs(k - sfxTrim) < 0.01) return; sfxTrim = k; if (master && master.gain.value > 0) master.gain.value = masterVol(); }
 export function setMuted(v) { muted = v; if (FRAME) FRAME.setMuted(v); if (master) master.gain.value = masterVol(); try { localStorage.setItem("oo_mute", muted ? "1" : "0"); } catch { /* ignore */ } }
 export function isMuted() { return muted; }
+export const mixState = () => ({ under: mixK, trim: sfxTrim, master: master ? master.gain.value : null }); /* (for the test pages) */
 export function audioState() { return ctx ? ctx.state : "none"; }
 try { muted = localStorage.getItem("oo_mute") === "1"; musicMuted = localStorage.getItem("oo_music_off") === "1"; } catch { /* ignore */ }
 // music has its own switch, separate from the sound effects
@@ -18,6 +21,7 @@ export function unlockAudio() {
     musicSw = ctx.createGain(); musicSw.gain.value = musicMuted ? 0 : 1; musicSw.connect(ctx.destination); /* music has its own path: SOUND off mutes effects only */
     const len = ctx.sampleRate * 0.5; noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    mixTick(); setInterval(mixTick, 500);
   }
   // iPad/iPhone: play as a game ('playback'), not as page sound that the silent setting mutes; the in-game toggle is the mute
   try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* ignore */ }
@@ -219,9 +223,10 @@ const laserMake = (m = 1) => { const k = Math.random(); /* m: louder (the saucer
   else if (k < 0.85) { for (let i = 0; i < 3; i++) sweep(rnd(2800, 3300), 900, 0.06, 'square', 0.032 * m, i * 0.055); } /* three quick pulses */
   else { tone(1600, 0.2, 'sawtooth', 0.035 * m, -1300); tone(800, 0.16, 'square', 0.02 * m, -600); } }; /* the old pew, now and then */
 const boomMake = () => { const k = Math.random();
-  if (k < 0.45) { noise(0.9, 0.6, 140, 0.4); tone(48, 1.1, 'sawtooth', 0.25, -20); noise(0.5, 0.25, 900, 0.8, 0.06); }
-  else if (k < 0.75) { noise(0.5, 0.42, 118, 0.4, 0, 70); tone(64, 0.9, 'sine', 0.2, -36); tone(42, 1.2, 'sawtooth', 0.14, -12); noise(0.4, 0.16, 700, 0.8, 0.07); } /* a deeper thump */
-  else { noise(0.1, 0.26, 1900, 0.7); noise(0.5, 0.4, 165, 0.4, 0.03); tone(52, 1.0, 'sawtooth', 0.16, -22); noise(0.45, 0.16, 1000, 0.8, 0.09); } /* a crack first, then the roar */
+  /* (Dec 17 2026, Sean: "the buildings crashing are too loud") every boom a quarter quieter */
+  if (k < 0.45) { noise(0.9, 0.45, 140, 0.4); tone(48, 1.1, 'sawtooth', 0.19, -20); noise(0.5, 0.19, 900, 0.8, 0.06); }
+  else if (k < 0.75) { noise(0.5, 0.32, 118, 0.4, 0, 70); tone(64, 0.9, 'sine', 0.15, -36); tone(42, 1.2, 'sawtooth', 0.105, -12); noise(0.4, 0.12, 700, 0.8, 0.07); } /* a deeper thump */
+  else { noise(0.1, 0.2, 1900, 0.7); noise(0.5, 0.3, 165, 0.4, 0.03); tone(52, 1.0, 'sawtooth', 0.12, -22); noise(0.45, 0.12, 1000, 0.8, 0.09); } /* a crack first, then the roar */
   if (Math.random() < 0.5) crackle(2 + ((Math.random() * 3) | 0), 0.25, 0.75, 0.07); };
 // ---- lightning: a crack, then the boom and its thunder rolling away. Four makes, picked afresh for every strike. big: a strike that hits something (full); otherwise a bolt in passing (quiet and short) ----
 const strikeMake = (big) => { const v = big ? 1.35 : 0.45, k = Math.random(); /* (measured: a full strike peaks about where the explosion does) */
@@ -334,13 +339,13 @@ export const sfx = {
   // a giant footstep: a mid-range thud you can hear on a phone speaker (deep bass alone doesn't play on phones), deeper as it grows
   stomp: (size = 1) => { const f = Math.max(70, 150 - size * 8); tone(f, 0.16, 'triangle', 0.16, -f * 0.5); noise(0.12, 0.2, 260, 0.8); tone(f * 2.2, 0.05, 'square', 0.03, -f); },
   // a building coming down: a gravelly crunch; throttled so a row of houses doesn't stack into noise
-  crunch: (big = false) => { if (real(big ? 'collapse' : 'crunch')) return; if (!ctx || ctx.currentTime - crunchT < 0.06) return; crunchT = ctx.currentTime; noise(big ? 0.45 : 0.28, big ? 0.32 : 0.22, 380 + Math.random() * 300, 0.6); tone(big ? 90 : 130, 0.2, 'sawtooth', 0.05, -50);
-    const n = (big ? 4 : 2) + ((Math.random() * 3) | 0); for (let i = 0; i < n; i++) noise(rnd(0.03, 0.08), (big ? 0.12 : 0.09) * rnd(0.5, 1), rnd(350, 1900), 1.4, rnd(0.04, big ? 0.6 : 0.3)); /* rubble settling: a few grains, never the same */
+  crunch: (big = false) => { if (real(big ? 'collapse' : 'crunch')) return; if (!ctx || ctx.currentTime - crunchT < 0.06) return; crunchT = ctx.currentTime; noise(big ? 0.45 : 0.28, big ? 0.24 : 0.165, 380 + Math.random() * 300, 0.6); tone(big ? 90 : 130, 0.2, 'sawtooth', 0.038, -50); /* (Dec 17 2026: a quarter quieter, with the booms) */
+    const n = (big ? 4 : 2) + ((Math.random() * 3) | 0); for (let i = 0; i < n; i++) noise(rnd(0.03, 0.08), (big ? 0.09 : 0.068) * rnd(0.5, 1), rnd(350, 1900), 1.4, rnd(0.04, big ? 0.6 : 0.3)); /* rubble settling: a few grains, never the same */
     if (big) { tone(rnd(55, 70), 0.6, 'sawtooth', 0.07, -18); noise(0.5, 0.14, rnd(120, 180), 0.5, 0.05); if (Math.random() < 0.4) for (let i = 0; i < 3; i++) tone(rnd(2200, 3600), 0.05, 'triangle', 0.014, 0, master, rnd(0.1, 0.5)); } }, /* a big building: a low rumble under it, and sometimes glass */
   flap: () => { noise(0.18, 0.12, 520, 0.7); tone(180, 0.12, 'triangle', 0.05, -60); },
   laser: () => laserMake(),
-  ray: () => laserMake(2.4), /* Beam 'Em Up: a tapped shot of the death ray, clear over the zap and the crunch where it lands */
-  rayLite: () => { if (Math.random() < 0.5) sweep(rnd(2600, 3600), rnd(520, 760), rnd(0.07, 0.1), 'sawtooth', 0.07, 0, 0.012); else sweep(rnd(3000, 4000), rnd(700, 1000), rnd(0.06, 0.08), 'square', 0.055); }, /* the ray's own automatic shots: a short, lighter pew each, varied */
+  ray: () => laserMake(1.6), /* (Dec 17 2026, Sean: "the lasers are too loud") was 2.4 */ /* Beam 'Em Up: a tapped shot of the death ray, clear over the zap and the crunch where it lands */
+  rayLite: () => { if (Math.random() < 0.5) sweep(rnd(2600, 3600), rnd(520, 760), rnd(0.07, 0.1), 'sawtooth', 0.048, 0, 0.012); else sweep(rnd(3000, 4000), rnd(700, 1000), rnd(0.06, 0.08), 'square', 0.038); }, /* the ray's own automatic shots: a short, lighter pew each, varied */
   // the big targets going up, each in its own way: a burst tank, a fire engine's two-tone horn, a police whoop, a firework, a balloon
   splash: () => { noise(1.1, 0.4, 700, 0.5); noise(1.6, 0.22, 2600, 0.6); tone(90, 0.5, 'sine', 0.12, -40); },
   neenaw: () => { if (real('siren')) return; for (let i = 0; i < 6; i++) tone(i % 2 ? 520 : 660, 0.26, 'square', 0.045, 0, master, i * 0.27); },
@@ -354,7 +359,7 @@ export const sfx = {
   ghost: () => { tone(880, 1.4, 'sine', 0.05, -520); tone(660, 1.6, 'sine', 0.04, -380, master, 0.15); noise(1.2, 0.05, 500, 3); },
   ping: (i = 0) => tone(1500 - i * 60, 0.22, 'sine', 0.05, -250),
   splat: () => { noise(0.5, 0.35, 300, 0.6); tone(70, 0.4, 'sawtooth', 0.1, -30); },
-  zap: () => { if (Math.random() < 0.5) { noise(0.14, 0.22, 3200, 3); tone(110, 0.16, 'square', 0.05, 60); } else { noise(0.09, 0.2, rnd(2600, 4200), 3); noise(0.08, 0.16, rnd(2600, 4200), 3, 0.05); tone(140, 0.12, 'square', 0.045, 90); } }, /* the old buzz, or a double crackle */
+  zap: (v = 1) => { if (Math.random() < 0.5) { noise(0.14, 0.22 * v, 3200, 3); tone(110, 0.16, 'square', 0.05 * v, 60); } else { noise(0.09, 0.2 * v, rnd(2600, 4200), 3); noise(0.08, 0.16 * v, rnd(2600, 4200), 3, 0.05); tone(140, 0.12, 'square', 0.045 * v, 90); } }, /* v: how loud (the death ray's crackle is quieter than a zap on its own) */ /* the old buzz, or a double crackle */
   powerdown: () => tone(420, 1.3, 'sawtooth', 0.06, -370),
   static: () => { noise(1.3, 0.28, 3400, 0.4); tone(1900, 0.9, 'sawtooth', 0.03, -1600); },
   over: () => { tone(300, 0.3, 'sawtooth', 0.08, -150); setTimeout(() => tone(200, 0.5, 'sawtooth', 0.08, -150), 250); },

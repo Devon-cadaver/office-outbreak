@@ -76,7 +76,8 @@ const GLOW_MAX = 700, glows = (() => { const c = document.createElement('canvas'
 function syncGlows() { const a = glows.instanceMatrix.array, col = glows.instanceColor.array; let n = 0;
   for (const [list, r, g, b] of [[people, 0.35, 1, 0.18], [army.soldiers, 1, 0.42, 0.12]]) for (const c of list) { if (n >= GLOW_MAX) break; if (c.userData.far && c.userData.frz) continue; a[n * 16 + 12] = c.position.x; a[n * 16 + 14] = c.position.z; col[n * 3] = r; col[n * 3 + 1] = g; col[n * 3 + 2] = b; n++; }
   glows.count = n; glows.instanceMatrix.clearUpdateRanges(); glows.instanceMatrix.addUpdateRange(0, Math.max(1, n) * 16); glows.instanceMatrix.needsUpdate = true; glows.instanceColor.clearUpdateRanges(); glows.instanceColor.addUpdateRange(0, Math.max(1, n) * 3); glows.instanceColor.needsUpdate = true; }
-let shake = 0, punchK = 1; const jolt = (v) => { shake = Math.max(shake, v); buzz(v); }; funInit('bu'); // camera shake (0..1), and the phone's buzz
+/* (Dec 17 2026, Sean: "the screen is like jittering ... and the camera does this like weird zoom in while you walk") only the big moments shake the picture now (a boss, a nuke, a big target down, a heavy hit): a step, a shot or a house coming down only buzzes the phone */
+let shake = 0, punchK = 1; const jolt = (v) => { if (v >= 0.5) shake = Math.max(shake, v); buzz(v); }; funInit('bu'); // camera shake (0..1), and the phone's buzz
 let flashT = 0; const flashEl = document.createElement('div'); flashEl.style.cssText = 'position:fixed;inset:0;background:#dfeaff;opacity:0;pointer-events:none;z-index:5'; document.body.appendChild(flashEl);
 let hurtK = 0; const hurtEl = document.createElement('div'); hurtEl.style.cssText = 'position:fixed;inset:0;box-shadow:inset 0 0 60px 10px #ff2a2a;opacity:0;pointer-events:none;z-index:5'; document.body.appendChild(hurtEl); // the red edge when the ship is hit
 const twisters = createTwisters(scene); twisters.setFx(fx); // only its wreckage is used here: buildings breaking into real pieces of themselves
@@ -416,7 +417,7 @@ function fireAt(tgt, o = {}) { if (tgt.ok && !tgt.ok()) return false; if (!o.aut
   const from = eyePos(), to = tgt.pos.clone(); rays.fire(from, to); (WALK() || sk.hit(to)); shows.shot(spotNear(to), !!o.auto, AIR_K.has(tgt.kind) || to.y > 4.5, to);
   // where every ray lands (taps and automatic shots alike)
   fx.flash(to, o.auto ? 0.6 : 0.9, 0xff9af0); fx.sparks(to, o.auto ? 7 : 12, { c: [0xffffff, 0xff5ae0], speed: 6, up: 4, life: 0.45 }); fx.glow(to, o.auto ? 1.4 : 2, 0xff3ad0, 0.4, 0.7);
-  if (o.auto) sfx.rayLite(); else { sfx.ray(); sfx.zap(); jolt(0.08); /* (every shot has its laser sound: a pew for each automatic one) */ ship.vel.addScaledVector(V3(ship.x - to.x, 0, ship.z - to.z).normalize(), 0.6); } // a little kick back
+  if (o.auto) sfx.rayLite(); else { sfx.ray(); sfx.zap(0.6); jolt(0.08); /* (every shot has its laser sound: a pew for each automatic one) */ ship.vel.addScaledVector(V3(ship.x - to.x, 0, ship.z - to.z).normalize(), 0.6); } // a little kick back
   tgt.hit(); if (!o.auto) swShot(tgt, to); return true; }
 // the ray's own shots: the nearest standing building the saucer is over or right beside, every AUTO_CD (free). Aimed at the
 // nearest point of the building to the saucer's lamp: down onto a roof below, straight across at a wall alongside
@@ -847,7 +848,7 @@ function stepFx(c, u, f, dt) { const P = c.position; f.t -= dt; if (f.t <= 0) { 
 const openAt = (x, z) => !!T && Math.abs(x) < T.lim.x + 0.5 && Math.abs(z) < T.lim.z + 0.5 && !blockerAt(x, z, 0.25);
 // where a show plays for a ray that hit at `to`: there, or the street just in front of the building it hit (toward the ship)
 function spotNear(to) { if (openAt(to.x, to.z)) return to; const dx = ship.x - to.x, dz = ship.z - to.z, d = Math.hypot(dx, dz) || 1; for (let s = 0.5; s < 7; s += 0.5) { const x = to.x + dx / d * s, z = to.z + dz / d * s; if (openAt(x, z)) return V3(x, 0, z); } return to; }
-const shows = createUfoShows({ scene, fx, sfx, popup, jolt, cam, horde: townFx, punch: (k) => { punchK = Math.min(punchK, 1 - Math.min(0.2, k)); }, craft: () => ({ pos: { x: ship.x, z: ship.z }, head: ship.face || 0 }), ground: openAt, walker: WALK, key: () => craftSkinKey(craftKind) });
+const shows = createUfoShows({ scene, fx, sfx, popup, jolt, cam, horde: townFx, punch: () => { /* (Dec 17 2026) the skins' shows no longer pump the camera in on every shot: it read as a jitter and a zoom while walking and firing */ }, craft: () => ({ pos: { x: ship.x, z: ship.z }, head: ship.face || 0 }), ground: openAt, walker: WALK, key: () => craftSkinKey(craftKind) });
 const sk = ufoSkin({ scene, fx, twisters, popup, sfx, jolt, people: () => people, buildings: () => buildings, army, addPerson, collide: collidePerson, played: () => played, beamOn: () => beamOn, lim: () => (T ? T.lim : null) });
 // ---------- update ----------
 function update(dt) {
