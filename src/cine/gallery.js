@@ -45,11 +45,11 @@ export function openCinema() { if (document.getElementById('cineBox')) return;
     box.innerHTML = '<div class="top"><h2>🎬 CINEMA</h2><button class="go" data-a="done">DONE</button></div>'
       + '<div class="prog">FILMS WATCHED ' + w + ' / ' + n + '<div class="bar"><i style="width:' + Math.round(w / n * 100) + '%"></i></div>🎬</div>'
       + '<div class="acts"><button data-a="rnd">🎲 PLAY RANDOM</button><button data-a="sel"' + (sel ? '' : ' disabled') + '>▶ PLAY SELECTED</button><button data-a="all">▶▶ PLAY ALL</button></div>'
-      + '<p style="margin:0 0 10px;color:#9d8cc0;font-weight:600">One of these plays each time the game starts, after TAP TO PLAY, and its song plays on into the menu. Watch any of them again here.</p>'
+      + '<p style="margin:0 0 10px;color:#9d8cc0;font-weight:600">A game\'s film plays the first time you pick that game, and its song plays on into the round. Watch any of them again here.</p>'
       + '<div class="grid">' + CINE.map((c) => { const g = CINE_GAME[c.game]; return '<div class="card' + (sel === c.id ? ' sel' : '') + '" data-id="' + c.id + '"><div class="th" style="--g:' + GRAD[c.game] + '"><span class="n">#' + String(c.n).padStart(2, '0') + '</span>' + g[1] + '<span class="v">' + (VEH[c.vehicle] || '') + '</span></div><button class="play" data-p="' + c.id + '" aria-label="Play ' + c.name + '">▶</button><div class="meta"><b>' + c.name + '</b><small>' + g[2] + ' · ' + c.dur + ' s</small>'
         + (S.watched[c.id] ? '<em>✓ WATCHED</em>' : S.seen[c.id] ? '<small>Seen, not watched to the end</small>' : '<small>Not watched yet</small>') + '</div></div>'; }).join('') + '</div>'
       + '<h3>CINEMATICS</h3>'
-      + row('open', 'Opening cinematics', 'one plays each time the game starts') + row('first', 'First-time game films', 'off for now: the first time you open a game, its film plays first')
+      + row('first', 'First-time game films', 'the first time you pick a game, its film plays first') + row('open', 'Opening cinematics', 'off: the original intro plays. On: a random film each time the game starts')
       + row('rand', 'Randomize introductions', 'off: always play the one you pick below') + (S.rand ? '' : '<div class="row"><span>Your opening<small>played every time</small></span><select data-k="pick">' + CINE.map((c) => '<option value="' + c.id + '"' + (S.pick === c.id ? ' selected' : '') + '>' + c.name + '</option>').join('') + '</select></div>')
       + row('avoid', 'Avoid repeats', 'all of them once before any comes round again')
       + '<div class="row"><span>Reduced cinematic motion<small>no shakes or wobbles; AUTO follows Reduced motion in CAMERA &amp; EFFECTS</small></span><div class="seg">' + [[null, 'AUTO'], [true, 'ON'], [false, 'OFF']].map(([v, l]) => '<button data-rm="' + v + '" class="' + (S.reduced === v ? 'on' : '') + '">' + l + '</button>').join('') + '</div></div>';
@@ -70,7 +70,7 @@ export function openCinema() { if (document.getElementById('cineBox')) return;
 /* FIRST-TIME GAME FILMS: going into a game from the menu for the first time (unless switched off), that game's film plays first, with
    its song from the start; the song is the radio's, so it plays on into the game (the game's own first-round song is marked as
    done, or it would cut in over it). A game with more than one film (Beam 'Em Up has three) shows the next one on each of its next
-   visits, in the list's order; a game with none (Tornado Time!) goes straight in. Done or skipped, a film never plays this way
+   visits, in the list's order (Tornado Time! has three too); a page with no film goes straight in. Done or skipped, a film never plays this way
    again. If this launch's opening was that game's, it counts as one. Returns true when it has taken over the trip (it goes on
    afterwards) */
 const PAGE_GAME = Object.fromEntries(Object.entries(CINE_GAME).map(([g, [p]]) => [p, g]));

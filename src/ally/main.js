@@ -42,6 +42,7 @@ import { createPoiFx } from './poiFx.js';
 import { buildOutskirts } from '../outskirts.js';
 import { createPreviews } from '../livePreview.js';
 import { createTraffic, laneOff, wreck, wreckTick } from '../vehicleHits.js';
+import { skyKnock, blastTop } from '../skyCars.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('game');
@@ -518,7 +519,7 @@ function goNuke(c) {
     for (const x of buildings) if (!x.done && Math.hypot(x.pos.x - at.x, x.pos.z - at.z) < r) wreckBuilding(x, true);
     for (let i = people.length - 1; i >= 0; i--) { const q = people[i]; if (Math.hypot(q.position.x - at.x, q.position.z - at.z) < r) { people.splice(i, 1); scene.remove(q); fx.puff('flame', q.position.clone().setY(0.3), 0.4); peopleN++; award(25, q.position); grow(0.12); } }
     for (let i = drivers.length - 1; i >= 0; i--) { const q = drivers[i].g.position; if (Math.hypot(q.x - at.x, q.z - at.z) < r) { const o = drivers[i]; drivers.splice(i, 1); blowCar(o.g, q.clone()); } }
-    for (let i = cars.length - 1; i >= 0; i--) { const q = cars[i].getWorldPosition(new THREE.Vector3()); if (Math.hypot(q.x - at.x, q.z - at.z) < r) { const o = cars[i]; cars.splice(i, 1); blowCar(o, q); } } } }));
+    for (let i = cars.length - 1; i >= 0; i--) { const q = cars[i].getWorldPosition(new THREE.Vector3()); if (Math.hypot(q.x - at.x, q.z - at.z) < r) { const o = cars[i]; cars.splice(i, 1); blowCar(o, q); } } for (const q of skyKnock(city, twisters, fx, at.x, at.z, r)) { carsN++; award(80, q, 'BOOM'); } } }));
   const rid = roundId; setTimeout(() => { if (state === 'play' && rid === roundId) goNukular(); }, 900);
 }
 function goNukular() {
@@ -1014,6 +1015,8 @@ function update(dt) {
       if (u.goal) { const gx = u.goal.x - c.position.x, gz = u.goal.z - c.position.z, gl = Math.hypot(gx, gz); if (gl < 0.1) { u.goal = null; u.wait = 1 + Math.random() * 3; animateWalk(c, dw, 0); } else { c.position.x += gx / gl * 0.6 * dw; c.position.z += gz / gl * 0.6 * dw; c.rotation.y = Math.atan2(gx, gz); animateWalk(c, dw, 0.5); } } else animateWalk(c, dw, 0); } }
   // cars and street props
   for (let i = cars.length - 1; i >= 0; i--) { const c = cars[i]; const wp = c.getWorldPosition(tmp), d = Math.hypot(wp.x - px, wp.z - pz); if (d < R + 0.7) { cars.splice(i, 1); twisters.suck(c, tw); carsN++; award(60, wp); grow(0.4); sfx.hit(); } else if (d < pullR('car') && canSweep('car') && Math.random() < dt * catchRate(d, 'car')) { cars.splice(i, 1); sweep(c, 'car'); } }
+  /* the Future's flying cars: one the funnel reaches (it has to be tall enough) goes up it like any other car */
+  if (city.sky) for (const g of city.sky.take(px, pz, R + 0.7, tw.H * twObj.scale.y + 0.5)) { const wp = g.getWorldPosition(new THREE.Vector3()); twisters.suck(g, tw, { a: Math.atan2(wp.z - pz, wp.x - px) }); carsN++; award(60, wp, 'FLYING CAR'); grow(0.4); sfx.hit(); }
   if (city.knock(px, pz, R, 0, 0)) { propsN++; award(8, twObj.position); freeKnocked(); }
   sweptTick(dt);
   // traffic: cruise the streets, flee the storm, get thrown

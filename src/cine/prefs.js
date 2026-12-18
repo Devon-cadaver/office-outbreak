@@ -20,7 +20,7 @@ export const CINE_BY = Object.fromEntries(CINE.map((c) => [c.id, c]));
 export const CINE_GAME = { ta: ['tornado.html', '🌪️', 'Tornado Time!'], kj: ['kaiju.html', '🦖', 'Kaiju Madness'], ar: ['airraid.html', '🧟', 'Zombie Air Raid'], bu: ['beamup.html', '🛸', "Beam 'Em Up!"], bl: ['blob.html', '🟣', 'Blob Unleashed!'], hh: ['horde.html', '🧠', 'Horde Havoc!'] };
 
 const KEY = 'oo_cine';
-const DEF = () => ({ open: true, first: false, offV: 0, rand: true, avoid: true, reduced: null, pick: null, bag: [], cycle: [], last: null, lastGame: null, seen: {}, watched: {}, firstDone: {} });
+const DEF = () => ({ open: false, first: true, offV: 0, rand: true, avoid: true, reduced: null, pick: null, bag: [], cycle: [], last: null, lastGame: null, seen: {}, watched: {}, firstDone: {} });
 let S = null;
 function load() { if (S) return S; S = DEF(); try { const v = JSON.parse(localStorage.getItem(KEY) || 'null'); if (v && typeof v === 'object') for (const k of Object.keys(S)) if (v[k] !== undefined && (S[k] === null || typeof v[k] === typeof S[k])) S[k] = v[k]; } catch (e) { console.warn('cinematics: saved settings unreadable, starting fresh', e); }
   for (const k of ['bag', 'cycle']) if (!Array.isArray(S[k])) S[k] = [];
@@ -33,7 +33,12 @@ function load() { if (S) return S; S = DEF(); try { const v = JSON.parse(localSt
   /* Dec 14 2026 (later), Sean: "We need to have them be randomly played as the main menu intro ... only play as the intro, not the intro to a
      game mode for now": the openings are on for everyone and the first-time game films are off, once; both can still be switched in the
      CINEMA settings */
-  if (!(S.offV >= 3)) { S.open = true; S.first = false; S.offV = 3; } for (const k of ['seen', 'watched', 'firstDone']) if (!S[k] || typeof S[k] !== 'object' || Array.isArray(S[k])) S[k] = {}; return S; }
+  if (!(S.offV >= 3)) { S.open = true; S.first = false; S.offV = 3; }
+  /* Dec 18 2026, Sean: "let's move the cinematics to just playing the first time someone picks a certain game ... at the very beginning, it's
+     confusing because you can't tell why it's playing it. So we might have to just fall back to the original intro": the openings are off for
+     everyone (the original intro plays) and a game's own film plays the first time that game is picked, once; the count starts again so
+     everyone sees them that way. Both can still be switched in the CINEMA settings */
+  if (!(S.offV >= 4)) { S.open = false; S.first = true; S.firstDone = {}; S.offV = 4; } for (const k of ['seen', 'watched', 'firstDone']) if (!S[k] || typeof S[k] !== 'object' || Array.isArray(S[k])) S[k] = {}; return S; }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* saving blocked: kept for this visit */ } try { dispatchEvent(new Event('oo-cine')); } catch { /* ignore */ } }
 export function cinePrefs() { return load(); }
 export function setCinePref(k, v) { load(); if (!['open', 'first', 'rand', 'avoid', 'reduced', 'pick'].includes(k)) return; S[k] = v; save(); }

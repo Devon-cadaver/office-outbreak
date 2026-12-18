@@ -12,7 +12,7 @@ export const bestKey = (game, n) => game + '_best_' + (eraTag() && eraTag() + '_
 // QUICK PLAY picks up where you left off: the last town you played in this era (moved on once you clear it), never
 // past the furthest town you've opened. Someone brand new starts in town 1
 export const lastKey = (game) => game + '_last' + (eraTag() && '_' + eraTag());
-const num = (k) => { try { return +localStorage.getItem(k) || 0; } catch { return 0; } };
+const num = (k) => { try { return Math.floor(+localStorage.getItem(k)) || 0; } catch { return 0; } }; /* (whole numbers only: a damaged save such as 2.5 used to come back as a town that does not exist) */
 export function quickLevel(game) { const open = Math.max(1, Math.min(TOWNS.length, num(levelKey(game)))), last = num(lastKey(game)); return last >= 1 && last <= open ? last : open; }
 export function saveLast(game, n) { try { localStorage.setItem(lastKey(game), String(n)); } catch { /* ignore */ } }
 // towns cleared, recorded as 'game:era:town' (the PLAYER card's badges and level, player.js). Older clears are worked out

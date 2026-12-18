@@ -38,6 +38,7 @@ import { createBlob, STAGES, stageOf, rToMass } from './blob.js';
 import { BLOB_SKINS, BLOB_KEYS } from './skins.js';
 import { createFoes } from './foes.js';
 import { createTraffic, laneOff, wreck, wreckTick } from '../vehicleHits.js';
+import { skyKnock, blastTop } from '../skyCars.js';
 import { unlock as bUnlock, sfx as bs, soundOn as bSound, growl, thump } from './sound.js';
 
 const $ = (id) => document.getElementById(id), V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rnd = (a, b) => a + Math.random() * (b - a);
@@ -344,7 +345,10 @@ const heal = (v) => { if (burnT > 0) return; blob.G.hp = min(100, blob.G.hp + v)
 function ate(kind, pos, grow = true) { const F = FOOD[kind]; if (state !== 'play') return; if (pos && kind !== 'person' && kind !== 'car' && kind !== 'building') gulp(kind, pos.x, pos.z, pos.y || 0); heal(F[1]); if (grow && F[0]) blob.setMass(blob.G.m + F[0]); if (kind === 'person' || kind === 'car' || kind === 'soldier' || kind === 'burner' || kind === 'chem') abd++; stats[kind] = (stats[kind] || 0) + 1; if (F[2]) award(F[2], pos || blob.G.c, '', kind === 'person' && chain % 4 !== 3); }
 
 // ---------- eating what it touches, and the town keeping its crowd ----------
-function eatTouching() { const c = blob.G.c, R = blob.R, rP = 0.5 * R + 0.1 + (blob.G.slam > 0 ? 0.5 * R + 0.3 : 0); if (blob.G.air > 0.3) return;
+function eatTouching() { const c = blob.G.c, R = blob.R, rP = 0.5 * R + 0.1 + (blob.G.slam > 0 ? 0.5 * R + 0.3 : 0);
+  /* the Future's flying cars: one the blob is tall enough to reach (or jumps up to) is swallowed like any other car */
+  if (T.city.sky) for (const g of T.city.sky.take(c.x, c.z, 0.5 * R + 0.2, Math.max(2 * R, (c.y || 0) + R))) { const p = g.getWorldPosition(V3()); blob.swallow(g, 'car', FOOD.car[0]); ate('car', p, false); }
+  if (blob.G.air > 0.3) return;
   for (let i = people.length - 1; i >= 0; i--) { const p = people[i]; if (p.userData.caught) continue; if (hypot(p.position.x - c.x, p.position.z - c.z) < rP) { p.userData.caught = true; people.splice(i, 1); gulp('person', p.position.x, p.position.z, 0); blob.swallow(p, 'person', FOOD.person[0]); ate('person', p.position, false); } }
   if (R >= 0.75) for (let i = cars.length - 1; i >= 0; i--) { const o = cars[i]; if (o.caught) continue; if (hypot(o.g.position.x - c.x, o.g.position.z - c.z) < rP + 0.35) { o.caught = true; cars.splice(i, 1); gulp('car', o.g.position.x, o.g.position.z, 0); blob.swallow(o.g, 'car', FOOD.car[0]); ate('car', o.g.position, false); } }
   if (people.length < basePeople && Math.random() < 0.12) { const b = blds[(Math.random() * blds.length) | 0]; if (b && !b.done && hypot(b.cx - c.x, b.cz - c.z) > 9 + 2 * R) addPerson(b.cx + rnd(-1.6, 1.6), b.cz + rnd(-1.6, 1.6)); }
@@ -358,7 +362,8 @@ function crumble(x, from, label = '') { if (x.done) return; T.free(x.obj); gone(
   jolt(min(0.45, 0.1 + x.h * 0.05)); award(x.pts, x.pos, label); gs.crunch(x.h > 5); if (x.h > 5) { gs.boom(); flashT = max(flashT, 0.08); } spill(x.pos, 2 + (x.h > 3 ? 1 : 0) + (Math.random() < 0.4 ? 1 : 0)); }
 function hitBuilding(x, dmg, at) { if (x.done || x.melt) return; x.hp -= dmg; if (x.hp > 0) { fx.puff('smoke', at, 0.8); fx.sparks(at, 8, { speed: 5, up: 3, life: 0.5 }); popup(x.pos.clone().setY(x.h * 0.6), 'CRACKED! ' + Math.ceil(x.hp) + ' MORE', '#ffd24a'); gs.crunch(); jolt(0.12); } else crumble(x, V3(blob.G.c.x, 0, blob.G.c.z)); }
 function blast(c, r, o = {}) { let n = 0; if (!T) return 0; for (const x of blds) { if (x.done) continue; if (hypot(x.pos.x - c.x, x.pos.z - c.z) < r + 0.9) { crumble(x, o.from || c, o.label); n++; } }
-  army.hitArea(c, r); for (const p of people) if (hypot(p.position.x - c.x, p.position.z - c.z) < r + 1.5) p.userData.stun = played + 2; if (T.city.knock(c.x, c.z, r, 0, 0)) T.freeKnocked(); return n; }
+  army.hitArea(c, r); for (const p of people) if (hypot(p.position.x - c.x, p.position.z - c.z) < r + 1.5) p.userData.stun = played + 2; if (T.city.knock(c.x, c.z, r, 0, 0)) T.freeKnocked();
+  for (const q of skyKnock(T.city, twisters, fx, c.x, c.z, r + 0.5, blastTop(c.y, r))) { stats.car = (stats.car || 0) + 1; award(80, q, 'FLYING CAR'); } /* (the Future's flying cars, where the blast is big enough to reach them) */ return n; }
 function groundHit(p, kind) { if (state !== 'play') return; let nb = null, nd = kind === 'bullet' ? 0 : 1.6; for (const x of blds) { if (x.done) continue; const d = hypot(x.pos.x - p.x, x.pos.z - p.z); if (d < nd) { nd = d; nb = x; } }
   if (nb && --nb.hp <= 0) crumble(nb, p, 'FRIENDLY FIRE!'); if (T.city.knock(p.x, p.z, 1, 0, 0)) T.freeKnocked(); }
 function ignite(x) { x.burnT = 6 + Math.random() * 3; fx.ignite(V3(x.pos.x, min(x.h, 2.5), x.pos.z), 0.9 + min(1.2, x.h * 0.15), x.burnT + 2); }

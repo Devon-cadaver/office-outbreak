@@ -32,6 +32,7 @@ import { createCrowd } from '../crowd.js';
 import { buildOutskirts } from '../outskirts.js';
 import { createPreviews } from '../livePreview.js';
 import { createTraffic, laneOff, wreck, wreckTick } from '../vehicleHits.js';
+import { skyKnock, blastTop } from '../skyCars.js';
 import { frameGate, graphicsBtn } from '../lite.js';
 import { autoResolution, mergeStatic, bakeMovable, bakeUnits, setBakedGlow } from '../perf.js';
 import { rides, spinners } from '../landmarks.js';
@@ -318,6 +319,7 @@ function hitArea(c, r, pow, o = {}) {
   for (let i = people.length - 1; i >= 0; i--) { const p = people[i]; if (Math.hypot(p.position.x - c.x, p.position.z - c.z) < r) { people.splice(i, 1); crowdHit(1, 3); peopleN++; award(20, p.position); grow(0.5); if (o.push) twisters.scatter([p], c, 6); else { scene.remove(p); fx.puff(o.freeze ? 'smoke' : 'flame', p.position.clone().setY(0.3), 0.4); } } }
   for (let i = drivers.length - 1; i >= 0; i--) { const q = drivers[i].g.position; if (Math.hypot(q.x - c.x, q.z - c.z) < r + 0.5) { const g = drivers[i].g; drivers.splice(i, 1); blowCar(g, q.clone()); } }
   for (let i = cars.length - 1; i >= 0; i--) { const q = cars[i].getWorldPosition(new THREE.Vector3()); if (Math.hypot(q.x - c.x, q.z - c.z) < r + 0.5) { const g = cars[i]; cars.splice(i, 1); blowCar(g, q); } }
+  for (const q of skyKnock(city, twisters, fx, c.x, c.z, r + 0.5, blastTop(c.y, r))) { carsN++; award(80, q, 'FLYING CAR'); grow(0.5); } /* (the Future's flying cars, where the blast is big enough to reach them) */
   for (let i = soldiers.length - 1; i >= 0; i--) { const s = soldiers[i]; if (Math.hypot(s.position.x - c.x, s.position.z - c.z) < r) { soldiers.splice(i, 1); delete s.updateMatrixWorld; twisters.scatter([s], c, 5); award(40, s.position, 'SOLDIER'); grow(0.6); } }
   for (let i = tanks.length - 1; i >= 0; i--) { const t = tanks[i]; if (Math.hypot(t.g.position.x - c.x, t.g.position.z - c.z) < r + 0.6) { tanks.splice(i, 1); twisters.scatter([t.g], c, 6); tankBoom(t.g.position.clone()); award(250, t.g.position, 'TANK'); grow(1.5); } }
   for (const pl of planes) if (pl.life > 0 && Math.hypot(pl.g.position.x - c.x, pl.g.position.z - c.z) < r + 1.6) downPlane(pl); mbBlast(c, r);
@@ -1584,6 +1586,7 @@ function update(dt) {
   // auto-fight: it swats the nearest car, soldier or tank in reach, and brawls with a rival
   meleeCd -= dt;
   for (let i = cars.length - 1; i >= 0; i--) { const q = cars[i].getWorldPosition(tmp); if (Math.hypot(q.x - px, q.z - pz) < R + 0.6) { const c = cars[i]; cars.splice(i, 1); blowCar(c, q.clone()); me.act('hit'); } }
+  if (city.sky) for (const q of skyKnock(city, twisters, fx, px, pz, R + 0.4, me.mouth.getWorldPosition(new THREE.Vector3()).y + 1)) { carsN++; award(80, q, 'FLYING CAR'); grow(0.5); me.act('hit'); } /* a flying car no higher than its head is swatted out of the sky */
   if (city.knock(px, pz, R, 0, 0)) freeKnocked();
   if (meleeCd <= 0) {
     let target = null, td = 1e9; const consider = (pos, extra, kind, ref) => { const d = Math.hypot(pos.x - px, pos.z - pz); if (d < R + extra && d < td) { td = d; target = { kind, ref, pos }; } };

@@ -40,7 +40,7 @@ module.exports = async function edge({ games = Object.keys(GAMES), cases = [...O
       r.before = await ev(w.page, '__diag.frames(2000)').then((f) => f.n).catch((e) => 'ERR ' + e.message);
       if (C.act) { w.quiet = c === 'hidden' || c === 'stall'; r.act = await C.act(w).catch((e) => 'ACT FAIL ' + e.message); w.quiet = false; }
       const s = await sample(w, 3, g + ' ' + c); r.ticks3s = s.frames.n; r.count = s.count; r.hook = await ev(w.page, 'typeof ' + GAMES[g].hook).catch((e) => 'ERR ' + e.message); r.path = await ev(w.page, 'location.pathname');
-      r.ok = !w.errs.length && !fr.length && s.frames.n > 30 && !(s.count && s.count.err); }
+      r.ok = !w.errs.length && !fr.length && s.frames.n > (process.env.STRESS_SOFT ? 8 : 30) /* (software drawing runs at 6 to 8 frames a second: there the bar is only that the game is still running) */ && !(s.count && s.count.err); }
     catch (e) { r.ok = false; r.fail = String(e.message).slice(0, 300); }
     finally { if (wd) wd.stop(); if (w) { r.errs = w.errs.slice(0, 6); r.freezes = fr; await w.browser.close().catch(() => {}); } }
     res.push(r); console.log(g.padEnd(8), c.padEnd(11), r.ok ? 'OK  ' : 'FAIL', 'ticks/3s', r.ticks3s, r.act !== undefined ? 'act ' + JSON.stringify(r.act) : '', r.fail || '', (r.errs || []).length ? '| ' + r.errs[0].slice(0, 160) : ''); }

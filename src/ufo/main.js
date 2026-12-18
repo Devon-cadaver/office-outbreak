@@ -50,6 +50,7 @@ import { goalBtn } from '../goalBtn.js';
 import { ufoSkin, craftPreview, craftSkinKey, craftSkinName, pauseCraftSkins, craftSkinButton, unlockCraftBonus, craftPrize, walkerPal, dressWalker } from '../craftSkins.js';
 import { makeWalker, walkerTick, aimLight, WALK_Y } from './walker.js';
 import { createTraffic, laneOff, wreck, wreckTick } from '../vehicleHits.js';
+import { skyKnock, blastTop } from '../skyCars.js';
 import { hordeLook, hordeBody, airTownSkin } from '../hordeSkins.js'; // (airTownSkin: townsfolk leave off an outfit the hordes worn borrow)
 
 const $ = (id) => document.getElementById(id);
@@ -365,6 +366,8 @@ function pickAt(cx, cy) {
   const sd = (pos) => { const v = tmp.copy(pos).project(CF.view(cam)); return v.z > 1 ? Infinity : Math.hypot((v.x * 0.5 + 0.5) * innerWidth - cx, (-v.y * 0.5 + 0.5) * innerHeight - cy); };
   // the army first (small, and what the player is usually aiming at; the horn trucks with it), then whatever building or big target the tap goes through
   let tgt = army.pick(sd, foes.targets().map((f) => hornTgt(f, 58)));
+  /* the Future's flying cars: tap one and the death ray shoots it down (Sean, Dec 18 2026: "why are the flying cars not destructible?") */
+  if (!tgt && T.city.sky) { let bd = 40; for (const g of T.city.sky.flying) { const d = sd(g.position); if (d < bd) { bd = d; tgt = { kind: 'skycar', pos: g.position, hit: () => { for (const q of skyKnock(T.city, twisters, fx, g.position.x, g.position.z, 0.2)) { stats.cars = (stats.cars || 0) + 1; award(80, q, 'FLYING CAR'); } }, ok: () => T.city.sky.flying.includes(g) }; } } }
   if (!tgt) { let bt = Infinity;
     for (const k of poiOrder) { const P = pois[k]; if (P.done) continue; const h = zapRay.ray.intersectBox(P.box, hitV), onBadge = P.mark && sd(P.mark.userData.badge.getWorldPosition(tmp2)) < 46; // its floating badge is drawn on top of everything, so a tap on the badge wins
       const t = onBadge ? 0 : h ? h.distanceTo(zapRay.ray.origin) : sd(P.center.clone().setY(1.2)) < 54 ? 1e6 : Infinity; if (t < bt) { bt = t; const at = h && !onBadge ? h.clone() : P.center.clone().setY(1.2); tgt = { kind: 'poi', k, pos: at, go: P.center, hit: () => hitPoi(k, at), ok: () => !P.done }; } }
@@ -453,6 +456,7 @@ function blast(c, r, o = {}) { let n = 0; if (!T) return 0;
   for (const x of buildings) { if (x.done) continue; if (Math.hypot(x.pos.x - c.x, x.pos.z - c.z) < r + 0.9) { crumble(x, o.from || c, o.label); n++; } }
   army.hitArea(c, r); foes.hitAt(c, r); for (const p of people) if (Math.hypot(p.position.x - c.x, p.position.z - c.z) < r + 1.5) p.userData.stun = played + 2;
   for (let i = drivers.length - 1; i >= 0; i--) { const q = drivers[i].g.position; if (Math.hypot(q.x - c.x, q.z - c.z) < r + 0.5) { const d = drivers[i]; drivers.splice(i, 1); blowCar(d.g, q.clone()); } }
+  for (const q of skyKnock(T.city, twisters, fx, c.x, c.z, r + 0.5, blastTop(c.y, r))) { stats.cars = (stats.cars || 0) + 1; award(80, q, 'BOOM'); } /* (the Future's flying cars, where the blast is big enough to reach them) */
   if (T.city.knock(c.x, c.z, r, 0, 0)) T.freeKnocked(); return n; }
 function blowCar(g, q) { twisters.scatter([g], q, 6); fx.explode(q.clone().setY(0.4), 1); fx.ignite(q.clone().setY(0.2), 0.7, 5); award(80, q, 'BOOM'); }
 // the army's own shells and rockets that miss the saucer land in town, and what they hit counts for you
@@ -524,7 +528,7 @@ function goNuke(c, R0 = NUKE_R, look = null) { /* look: the skin's nuke (shows.n
   blasts.push(nukeBlast(scene, at, R0, { kind: 'nuke', secs: 1.8, look, onRadius: (r) => { if (r - done < 1.2) return; done = r;
     for (const x of buildings) if (!x.done && Math.hypot(x.pos.x - at.x, x.pos.z - at.z) < r) crumble(x, at);
     army.hitArea(at, r); foes.hitAt(at, r); for (const p of people) if (Math.hypot(p.position.x - at.x, p.position.z - at.z) < r) p.userData.stun = played + 6;
-    for (let i = drivers.length - 1; i >= 0; i--) { const q = drivers[i].g.position; if (Math.hypot(q.x - at.x, q.z - at.z) < r) { const d = drivers[i]; drivers.splice(i, 1); blowCar(d.g, q.clone()); } } } })); }
+    for (let i = drivers.length - 1; i >= 0; i--) { const q = drivers[i].g.position; if (Math.hypot(q.x - at.x, q.z - at.z) < r) { const d = drivers[i]; drivers.splice(i, 1); blowCar(d.g, q.clone()); } } for (const q of skyKnock(T.city, twisters, fx, at.x, at.z, r)) { stats.cars = (stats.cars || 0) + 1; award(80, q, 'BOOM'); } } })); }
 function lights(v) { for (const x of buildings) for (const m of x.b.userData.fade || []) if (m.emissiveIntensity != null) { if (m.userData.glow0 == null) m.userData.glow0 = m.emissiveIntensity; m.emissiveIntensity = m.userData.glow0 * v; } setBakedGlow(v); }
 function blackout() { hemi.intensity *= 0.55; sun.intensity *= 0.6; for (const x of buildings) for (const m of x.b.userData.fade || []) if (m.emissiveIntensity != null) m.emissiveIntensity = 0.04; setBakedGlow(0.04);
   T.city.group.traverse((m) => { const mt = m.material; if (mt && !Array.isArray(mt) && mt.isMeshBasicMaterial && mt.color && mt.color.getHex() === 0xf6e94a) mt.color.setHex(0x22232a); }); }
@@ -883,6 +887,8 @@ function update(dt) {
     if (u.goal) { const gx = u.goal.x - c.position.x, gz = u.goal.z - c.position.z, gl = Math.hypot(gx, gz); if (gl < 0.1) { u.goal = null; u.wait = 1 + Math.random() * 3; animateWalk(c, dw, 0); } else { c.position.x += gx / gl * 0.6 * dw; c.position.z += gz / gl * 0.6 * dw; c.rotation.y = Math.atan2(gx, gz); animateWalk(c, dw, 0.5); } } else animateWalk(c, dw, 0); }
   // soldiers can be beamed up too (army.js keeps the list)
   if (beamOn) { const S = army.soldiers; for (let i = S.length - 1; i >= 0 && lifted.length < LIFT_MAX; i--) { const s = S[i]; if (Math.hypot(s.position.x - sx, s.position.z - sz) < GRAB_R) { S.splice(i, 1); lift(s, 'soldier'); } } }
+  /* a flying car (the Future) the craft runs into is knocked out of the sky */
+  if (T.city.sky && ship.alive) for (const q of skyKnock(T.city, twisters, fx, sx, sz, 1.0, ship.y + 1.4)) { stats.cars = (stats.cars || 0) + 1; award(80, q, 'RAMMED'); jolt(0.5); }
   // traffic: cruises the streets, races away from the saucer, and can be beamed up (slowly: cars are heavy)
   for (let i = drivers.length - 1; i >= 0; i--) { const o = drivers[i], p = o.g.position, d = Math.hypot(p.x - sx, p.z - sz);
     if (beamOn && d < GRAB_R * 0.8 && lifted.length < LIFT_MAX) { drivers.splice(i, 1); lift(o.g, 'car'); continue; }

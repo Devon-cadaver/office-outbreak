@@ -15,7 +15,7 @@ module.exports = async function devices({ modes = Object.keys(MODES), games = Ob
     try { w = await open(g, '', { gpu: true, w: M.w, h: M.h, mobile: !!M.mobile, cpu: M.cpu || 1, engine: M.engine || 'chromium' }); await w.page.waitForTimeout(M.cpu ? 12000 : 8000);
       const cx = M.w / 2, cy = M.h / 2; if (M.mobile && w.cdp) { await w.page.touchscreen.tap(cx, cy); await w.page.waitForTimeout(300); } await touchDrag(w, cx, cy, cx + M.w * 0.2, cy - M.h * 0.15); await w.page.waitForTimeout(300); await touchDrag(w, cx, cy, cx - M.w * 0.2, cy + M.h * 0.1);
       const s = await sample(w, 5, m + ' ' + g); r.frames = s.frames; r.count = s.count; r.ua = await ev(w.page, 'navigator.userAgent.slice(0, 60)'); r.touch = await ev(w.page, "'ontouchstart' in window");
-      r.ok = !w.errs.length && s.frames && s.frames.n > 50; const f = s.frames || { cost: {}, gap: {} };
+      r.ok = !w.errs.length && s.frames && s.frames.n > (process.env.STRESS_SOFT ? 12 : 50); /* (software drawing runs at 5 to 8 frames a second: there the bar is only that the game is still running) */ const f = s.frames || { cost: {}, gap: {} };
       console.log(m.padEnd(10), g.padEnd(8), r.ok ? 'OK  ' : 'FAIL', 'fps', f.fps, '1% low', f.low1, 'cost med/p99/max', f.cost.med, f.cost.p99, f.cost.max, 'gaps>50', f.gap.o50, 'calls', f.calls, 'touch', r.touch, w.errs.length ? '| ' + w.errs[0].slice(0, 160) : ''); }
     catch (e) { r.ok = false; r.fail = e.message; console.log(m, g, 'FAIL', e.message.slice(0, 200)); } finally { if (w) { r.errs = w.errs.slice(0, 5); await w.browser.close().catch(() => {}); } } res.push(r); }
   return save('devices', res); };

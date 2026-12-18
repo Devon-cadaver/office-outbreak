@@ -2,13 +2,14 @@
    presses on any visible button that keeps you in the game (pause, resume, restart, zoom, skin swaps in the pause menu,
    sound and graphics toggles, play again / next level), with short and long waits between. Every action is logged; on a page
    error, a freeze or leaving the game page, the seed, the action number and the last 40 actions are saved to replay it:
-   node tools/stress/run.cjs monkey '{"games":["horde"],"seed":123,"actions":400}' */
+   node tools/stress/run.cjs monkey '{"games":["horde"],"seed":123,"actions":400}'
+   init: a line of script run before the game, e.g. "localStorage.setItem('dc_era','future')" to play in the Future. */
 const { open, save, ev, watchdog, rng } = require('../lib.cjs');
 const KEYS = ['w', 'a', 's', 'd', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'Shift', 'q', 'e', 'f', 'r', 'Escape', 'p', '1', '2', '3', 'Enter'];
 const BUTTONS = `(() => { const out = []; for (const b of document.querySelectorAll('button, .btn, [role=button]')) { const r = b.getBoundingClientRect(), cs = getComputedStyle(b); if (!r.width || !r.height || cs.visibility === 'hidden' || cs.display === 'none' || b.disabled) continue;
   const t = (b.textContent || '').trim(); if (/menu|quit|home|shop|store|exit|back to|main|download|share|full ?screen/i.test(t) || b.closest('a')) continue; out.push({ id: b.id || '', t: t.slice(0, 24), x: r.x + r.width / 2, y: r.y + r.height / 2 }); } return out; })()`;
-module.exports = async function monkey({ games = ['horde', 'air', 'beam', 'blob', 'tornado', 'kaiju'], seed = 20261213, actions = 1500 } = {}) { const res = {};
-  for (const g of games) { const R = rng(seed + g.length * 7919), log = [], fails = []; let w = await open(g, '', { gpu: true, w: 800, h: 500 }), fr = [], wd = watchdog(w, { onFreeze: (i) => fr.push(i) }); const held = new Set(); let errSeen = 0, reopen = 0;
+module.exports = async function monkey({ games = ['horde', 'air', 'beam', 'blob', 'tornado', 'kaiju'], seed = 20261213, actions = 1500, init = null } = {}) { const res = {};
+  for (const g of games) { const R = rng(seed + g.length * 7919), log = [], fails = []; let w = await open(g, '', { gpu: true, w: 800, h: 500, init }), fr = [], wd = watchdog(w, { onFreeze: (i) => fr.push(i) }); const held = new Set(); let errSeen = 0, reopen = 0;
     const fail = (why) => { fails.push({ why, seed, game: g, at: log.length, last: log.slice(-40) }); console.log('FAIL', g, why, 'seed', seed, 'action', log.length); };
     try { await w.page.waitForTimeout(8000);
       for (let i = 0; i < actions; i++) { const r = R(); let a;
@@ -21,7 +22,7 @@ module.exports = async function monkey({ games = ['horde', 'air', 'beam', 'blob'
         log.push(a); await ev(w.page, `__diag.mark(${JSON.stringify(JSON.stringify(a))})`).catch(() => {}); await w.page.waitForTimeout(30 + R() * 120);
         if (w.errs.length > errSeen) { for (const e of w.errs.slice(errSeen)) fail('page error: ' + e.slice(0, 300)); errSeen = w.errs.length; }
         if (fr.length) { fail('freeze ' + JSON.stringify(fr.splice(0))); }
-        if (!w.page.url().includes(w.G.url.split('?')[0])) { fail('left the game: ' + w.page.url()); reopen++; wd.stop(); await w.browser.close(); w = await open(g, '', { gpu: true, w: 800, h: 500 }); wd = watchdog(w, { onFreeze: (x) => fr.push(x) }); errSeen = 0; await w.page.waitForTimeout(8000); }
+        if (!w.page.url().includes(w.G.url.split('?')[0])) { fail('left the game: ' + w.page.url()); reopen++; wd.stop(); await w.browser.close(); w = await open(g, '', { gpu: true, w: 800, h: 500, init }); wd = watchdog(w, { onFreeze: (x) => fr.push(x) }); errSeen = 0; await w.page.waitForTimeout(8000); }
         if (i % 250 === 249) { const s = await ev(w.page, '({ f: __diag.frames(8000), r: __diag.res() })'); console.log(g, 'action', i + 1, 'cost med', s.f && s.f.cost.med, 'max', s.f && s.f.cost.max, 'heap', s.r.heapMB, 'listeners', s.r.listeners, 'timers', s.r.timers, 'loops', s.r.loopsMax, 'dup', s.r.dupLoop, 'fails', fails.length); } }
       res[g] = { seed, actions: log.length, fails, reopen, diagErr: await ev(w.page, '__diag.errors.slice(0, 10)').catch(() => null), res: await ev(w.page, '__diag.res()').catch(() => null) };
       console.log(g, 'DONE actions', log.length, 'fails', fails.length, 'left game', reopen); }

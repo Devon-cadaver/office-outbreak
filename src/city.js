@@ -216,7 +216,11 @@ function skyTraffic(group, W, D, rng) {
   const tick = (dt) => { for (const k of cars) { k.s += k.v * k.dir * dt; if (k.s > k.span) k.s = -k.span; else if (k.s < -k.span) k.s = k.span; k.t += dt;
     if (k.alongX) k.g.position.set(k.s, k.y + Math.sin(k.t * 2) * 0.1, k.lane); else k.g.position.set(k.lane, k.y + Math.sin(k.t * 2) * 0.1, k.s); } };
   tick(0); /* every car starts out in its lane, so the group is as wide as the town and the games' chunk sorters leave it alone (all at the middle, it was small enough to be sorted into the middle chunk and baked there) */
-  return tick;
+  /* Dec 18 2026, Sean: "why are the flying cars not destructible?" The games were never told about them. take(x, z, r, top) hands over every
+     flying car within r of that spot and no higher than top: it stops flying here and the game wrecks it its own way (skyCars.js);
+     flying: the ones still up, for a game that aims at them */
+  const take = (x, z, r, top = Infinity) => { const out = []; for (let i = cars.length - 1; i >= 0; i--) { const p = cars[i].g.position; if (p.y <= top && Math.hypot(p.x - x, p.z - z) < r + 0.7) { out.push(cars[i].g); cars.splice(i, 1); } } return out; };
+  return { tick, take, cars, get flying() { return cars.map((k) => k.g); } };
 }
 export function buildCity(scene, wall, level) {
   const FUT = isFuture(), PAST = isPast(), LINE = PAST ? '#6a4a2c' : FUT ? '#3af0ff' : '#e3c84f'; // the Future era: glass, neon and glowing roads; the Wild West: dirt, wood and wagon ruts
@@ -719,6 +723,6 @@ const sp = prop(px, pz, 'street', false);
   if (FUT || PAST) { const hsl = {}, done = new Map(); group.traverse((m) => { if (!m.isMesh || !m.material || Array.isArray(m.material) || !m.material.color || (PAST && m.material.color.getHex() === 0x4a7a3a)) return; m.material.color.getHSL(hsl); if (hsl.h < 0.2 || hsl.h > 0.46 || hsl.s < 0.2) return; if (!done.has(m.material)) { const nm = m.material.clone(); if (FUT) nm.color.setHSL(hsl.l > 0.3 ? 0.5 : 0.74, 0.7, Math.max(0.3, hsl.l)); else nm.color.setHSL(0.2, 0.28, Math.min(0.42, hsl.l * 0.95)); done.set(m.material, nm); } m.material = done.get(m.material); }); }
   // Future: hover cars streaming along sky lanes above the streets (one group, so the chunk freezer leaves it moving).
   /* Dec 14 2026, Sean: "two cars spawn right where the player spawns... please remove them". They were these 14: since the town's scenery is baked per chunk (v1.23.7) their parts were baked into the middle chunk, a pile on the ground at the town's centre in every game. skyTraffic now starts each car in its lane so the chunk sorters leave the group alone, and they fly again in every game (Sean, same day: "Yes add flying cars back to all future maps") */
-  const sky = FUT && SKY_CARS ? skyTraffic(group, W, D, rng) : null;
-  return { group, obstacles, cols, rows, updateRain: (dt) => { updateRain(dt); if (sky) sky(dt); updateLandmarks(dt); updateProps(dt); season.update(dt); detail.update(dt); }, season, detail, buildings, cars, hazards, props, knock };
+  const sky = FUT && SKY_CARS ? skyTraffic(group, W, D, rng) : null; if (sky && import.meta.env && import.meta.env.DEV && typeof window !== 'undefined') window.__sky = sky; /* (dev only: a test page parks a flying car where it wants it, tools/stress/skydown.cjs) */
+  return { group, obstacles, cols, rows, sky, updateRain: (dt) => { updateRain(dt); if (sky) sky.tick(dt); updateLandmarks(dt); updateProps(dt); season.update(dt); detail.update(dt); }, season, detail, buildings, cars, hazards, props, knock };
 }

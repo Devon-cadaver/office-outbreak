@@ -21,6 +21,7 @@ import { radioButton } from '../radioBox.js';
 import { addCoins, townSkin } from '../skins.js';
 import { forceSeason, seasonChoice, seasonPicker } from '../season.js';
 import { eraPicker } from '../era.js';
+import { skyKnock } from '../skyCars.js';
 import { levelKey, bestKey, quickLevel, saveLast } from '../progress.js';
 import { showPrizes } from '../prizes.js';
 import { stampVersion } from '../version.js';
@@ -332,7 +333,7 @@ function hitThings(x, z, how) { const rocket = how === 'rocket';
     if (rocket) { if (d < 0.05) { if (b.burnT != null) { collapse(b); if (state === 'play') { bLost++; score += SC.bLost; addColl(COLL.bLost, b.pos, 'DESTROYED!'); } } else igniteB(b); } } // square on: it catches fire (a second rocket brings it down)
     else if (d < AR.wall) igniteB(b); } // napalm sets a building alight only when the canister comes down on it (a splash against the wall from the street does not)
   for (const k of poiOrder) { const P = pois[k]; if (P.done) continue; if (P.hz.some((h) => h.ob ? Math.abs(x - h.ob.x) < h.ob.hw + 0.2 && Math.abs(z - h.ob.z) < h.ob.hd + 0.2 : Math.hypot(h.pos.x - x, h.pos.z - z) < 1.2)) wreckPoi(k); }
-  for (let i = cars.length - 1; i >= 0; i--) { const k = cars[i]; if (k.pr && k.pr.knocked) { cars.splice(i, 1); continue; } if (Math.hypot(k.p.x - x, k.p.z - z) < 1.3) blowCar(i); } // a parked car in the blast goes up
+  for (let i = cars.length - 1; i >= 0; i--) { const k = cars[i]; if (k.pr && k.pr.knocked) { cars.splice(i, 1); continue; } if (Math.hypot(k.p.x - x, k.p.z - z) < 1.3) blowCar(i); } if (skyKnock(city, twisters, fx, x, z, 1.5).length) boom(); // a parked car in the blast goes up; a flying car over it (the Future) comes down burning
   if (city.knock(x, z, 1.4, 0, 0)) freeKnocked(); }
 
 // the craft skin's looks, trail and quirks (craftSkins.js). With no skin worn, every call does nothing
