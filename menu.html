@@ -45,69 +45,66 @@
     #menu { scrollbar-width: none; } #menu::-webkit-scrollbar { display: none; } /* it still scrolls on a short screen, without a bar down the side */
     body:not(.ready) { cursor: pointer; } body:not(.ready) #menu { pointer-events: none; overflow: hidden; } body:not(.ready) .ver { display: none; }
     #menu > :first-child { margin-top: 0; }
-    /* ---- the STORM RADAR menu (Nov 2026). The script at the foot of this page moves the same buttons into a radar scope and adds
-       body.rdr; without it the page is the old stacked menu. PLAY is the middle, the four places are blips, the player's badge sits on the rim ---- */
-    body.rdr #menu { gap: 0 !important; align-items: center; }
-    body.rdr #menu > .pair, body.rdr #menu > .exitRow, body.rdr #menu > .soundRow { display: none !important; }
-    #radar { --S: min(92vw, 380px, calc(100vh - var(--logoSmall) * 0.583 - 268px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px))); position: relative; flex: none; width: var(--S); height: var(--S); margin-top: 4px; }
+    /* ---- ONE GAME AT A TIME (Dec 18 2026). Sean: "the main menu is just too cluttered ... I want the least amount of buttons but with all the options",
+       "Sub menus are confusing", then of the sketch with one game on screen: "I kinda like E the most. Seems very straight forward."
+       The radar shows ONE thing to play, big, in the middle: Tornado Time! (MAIN GAME), then the five bonus games, the daily challenge and SURPRISE ME.
+       The arrows, a swipe or the row of small icons go from one to the next; a tap on the big button plays it where you left off. Three round buttons
+       under it apply to whatever you play: ERA, SEASON and MODE (normal, town streak, endless; each tap steps to the next). The ring round the big button
+       is that game's six towns in this era, lit as they are beaten; once all six are beaten the tap opens the six towns on the radar instead.
+       CHANGE opens that game's own page (its storm, monster or craft, and how hard it is). SKIN SHOP, RADIO and SETTINGS (sound, music, camera, cinema,
+       save code, exit) sit under that. No page stands between this one and a round. ---- */
+    #menu { gap: 0 !important; align-items: center; }
+    #menu > .choice, #menu > .soundRow, #menu > .exitBtn { display: none !important; } /* (made by other scripts: they are moved into SETTINGS) */
+    #radar { --S: min(92vw, 380px, calc(100vh - var(--logoSmall) * 0.583 - 318px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px))); position: relative; flex: none; width: var(--S); height: var(--S); margin-top: 4px; touch-action: pan-y; }
     #radar .scope, .qr .scope { position: absolute; inset: 0; border-radius: 50%; border: 3px solid #c96aff; overflow: hidden; box-shadow: 0 0 26px #c96aff66, inset 0 0 40px #0008; background: repeating-radial-gradient(circle, #160a2aea 0 12.2%, #2a1450ea 12.2% 12.8%); }
     #radar .scope::before, .qr .scope::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(from 0deg, #c96aff00 0deg, #c96aff00 290deg, #c96affaa 360deg); animation: rdrSweep 4.5s linear infinite; }
     #radar .scope::after, .qr .scope::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent calc(50% - .5px), #c96aff55 0 calc(50% + .5px), transparent 0), linear-gradient(0deg, transparent calc(50% - .5px), #c96aff55 0 calc(50% + .5px), transparent 0); }
     @keyframes rdrSweep { to { transform: rotate(360deg); } } @media (prefers-reduced-motion: reduce) { #radar .scope::before { animation: none; } }
-    body.rdr #radar .choice { --k: #7dff3a; position: absolute; left: var(--x); top: var(--y); transform: translate(-50%, -50%); width: 26%; height: 26%; min-width: 0; margin: 0; padding: 0 !important; border-radius: 50%; display: grid !important; grid-template: none; place-content: center; justify-items: center; gap: 0 !important; text-align: center !important; background: #1c0e34f2; border: 3px solid var(--k); box-shadow: 0 0 16px var(--k) !important; animation: rdrBlip 4.5s linear infinite; animation-delay: var(--d, 0s); }
-    @keyframes rdrBlip { 0%, 12%, 100% { filter: none; } 4% { filter: brightness(1.7); } }
-    body.rdr #radar .choice:active { transform: translate(-50%, -50%) scale(.94); }
-    body.rdr #radar .choice i.ic { font-style: normal; font-size: calc(var(--S) * 0.085); line-height: 1.05; }
-    body.rdr #radar .choice b { font-size: clamp(8.5px, calc(var(--S) * 0.031), 12px) !important; letter-spacing: .3px; line-height: 1.05; color: var(--k) !important; white-space: normal !important; max-width: calc(var(--S) * 0.22); }
-    body.rdr #radar .choice span { display: none; } body.rdr #radar .choice span.saved { display: block; font-size: clamp(8px, calc(var(--S) * 0.024), 10px) !important; line-height: 1.05; max-width: calc(var(--S) * 0.2); white-space: normal; }
-    body.rdr #radar #quickBtn { width: 34%; height: 34%; background: #7dff3a; border: 3px solid #d8ffc0; box-shadow: 0 0 26px #7dff3a, 0 6px 0 #3f9a1f !important; animation: rdrPlay 1.2s ease-in-out infinite alternate; }
-    @keyframes rdrPlay { to { box-shadow: 0 0 38px #7dff3a, 0 6px 0 #3f9a1f; } }
-    body.rdr #radar #quickBtn b { font-size: clamp(18px, calc(var(--S) * 0.078), 30px) !important; letter-spacing: 1px; color: #120a1f !important; max-width: none; white-space: nowrap !important; }
-    body.rdr #radar #pbMenu { position: absolute; left: 50%; top: 99%; transform: translate(-50%, -50%); margin: 0; padding: 4px 14px 4px 5px !important; border-radius: 30px !important; border: 3px solid #c96aff !important; background: #160a2a !important; box-shadow: 0 0 16px #c96aff99 !important; font-size: 14px !important; white-space: nowrap; z-index: 2; display: flex; align-items: center; gap: 8px; color: #fff; font-weight: 900; } body.rdr #radar #pbMenu svg { width: 48px; height: 48px; }
-    .rbar { display: flex; gap: 10px; justify-content: center; margin-top: 46px; flex: none; }
-    .rbar .rb { display: grid; justify-items: center; gap: 3px; font-size: 9px; font-weight: 900; letter-spacing: 1px; color: #c9b8e8; text-shadow: 0 1px 3px #000; }
-    .rbar .rb button { order: 0 !important; width: 50px; height: 50px; min-width: 0; margin: 0; padding: 0 !important; border-radius: 50% !important; display: grid !important; place-content: center; background: #1c0e34f2 !important; border: 2px solid #c96aff !important; color: #fff; font-size: 22px !important; box-shadow: 0 4px 0 #3a1f5a !important; }
-    .rbar .rb button .sTx, .rbar .rb button span { display: none !important; } .rbar .rb button .sIc { display: inline-block !important; font-size: 24px !important; } .rbar .rb button b { font-size: 22px !important; }
-    .rbar .rb button.exitBtn { border-color: #ff7466 !important; color: #ff7466; }
-    /* ---- ONE RADAR (Dec 18 2026, Sean: "make it obvious that tornado time is the main game, the bonus games are separate ... I love the radar style menu, but
-       with so many bonus games and buttons, i feel it might be confusing people"). The first screen is the radar itself: Tornado Time! is the big middle
-       button, tagged MAIN GAME, and one tap plays where you left off; the five bonus games are the blips round it, each tagged BONUS, one tap and you are
-       in. Under it two rows of round buttons: other ways to play and places to go (coloured), then the settings (small). ---- */
-    body.rdr #radar .choice.bz { width: 28%; height: 28%; z-index: 1; } body.rdr #radar .choice.bz b { max-width: calc(var(--S) * 0.25); }
-    body.rdr #radar .choice u { position: absolute; left: 50%; top: 0; transform: translate(-50%, -58%); text-decoration: none; font: 900 clamp(7px, calc(var(--S) * 0.024), 9.5px)/1 system-ui, 'Segoe UI', sans-serif; letter-spacing: 1px; padding: 2px 6px 2px 7px; border-radius: 99px; background: #ff5ae0; color: #1a0f2e; white-space: nowrap; box-shadow: 0 1px 4px #000a; }
-    body.rdr #radar #quickBtn { width: 38.5%; height: 38.5%; } body.rdr #radar #quickBtn u { z-index: 2; background: #ffd24a; font-size: clamp(8.5px, calc(var(--S) * 0.031), 12px); padding: 3px 9px 3px 10px; transform: translate(-50%, -50%); }
-    body.rdr #radar #quickBtn i.ic { font-size: calc(var(--S) * 0.095); line-height: 1; } body.rdr #radar #quickBtn b { font-size: clamp(11px, calc(var(--S) * 0.046), 18px) !important; letter-spacing: .5px; line-height: 1; white-space: normal !important; max-width: calc(var(--S) * 0.3); }
-    body.rdr #radar #quickBtn em { font-style: normal; font-weight: 900; font-size: clamp(11px, calc(var(--S) * 0.044), 17px); color: #120a1f; background: #ffffffb0; border-radius: 99px; padding: 1px 9px; margin-top: 3px; letter-spacing: .5px; }
-    body.rdr #radar #quickBtn span.saved { color: #120a1f; font-weight: 800; max-width: calc(var(--S) * 0.34); margin-top: 1px; opacity: .8; white-space: nowrap; order: 3; } body.rdr #radar #quickBtn em { order: 4; }
-    .rbars { display: flex; flex-direction: column; align-items: center; gap: 9px; margin-top: 42px; flex: none; } .rbars .rbar { margin-top: 0; }
-    .rbar.rplay { gap: 13px; } .rbar.rplay .rb { color: #fff; font-size: 9.5px; letter-spacing: .3px; max-width: 62px; text-align: center; line-height: 1.1; } .rbar.rplay .rb button { width: 54px; height: 54px; border: 3px solid var(--k, #c96aff) !important; box-shadow: 0 0 12px var(--k, #c96aff), 0 4px 0 #3a1f5a !important; } .rbar.rplay .rb button b { font-size: 25px !important; }
-    .rbar.rplay .rb small { display: block; font-size: 8.5px; color: #ffd24a; letter-spacing: 0; white-space: nowrap; }
-    .rbar.rset { gap: 9px; } .rbar.rset .rb { font-size: 8px; color: #a898c8; } .rbar.rset .rb button { width: 42px; height: 42px; box-shadow: 0 3px 0 #3a1f5a !important; } .rbar.rset .rb button b, .rbar.rset .rb button .sIc { font-size: 19px !important; }
-    @media (max-height: 700px) and (orientation: portrait) { #radar { --S: min(92vw, 380px, calc(100vh - var(--logoSmall) * 0.583 - 224px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px))); } .rbars { margin-top: 36px; gap: 5px; } .rbar.rplay .rb button { width: 46px; height: 46px; } .rbar.rplay .rb button b { font-size: 21px !important; } .rbar.rset .rb button { width: 36px; height: 36px; } body.rdr #menu .credits { display: none; } }
-    @media (orientation: landscape) and (max-height: 520px) { .rbars { flex-direction: row; margin: 0; gap: 14px; align-items: center; } .rbars .rbar.rplay { gap: 5px; } .rbars .rbar.rplay .rb button { width: 46px; height: 46px; } .rbars .rbar.rset { gap: 4px; } .rbars .rbar.rset .rb button { width: 40px; height: 40px; } .rbar.rplay .rb small { display: none; } }
-    body.rdr #menu .credits { margin-top: auto; padding-top: 10px; }
+    #quickBtn { --tag: #ffd24a; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 62%; height: 62%; min-width: 0; margin: 0; padding: 0 !important; border-radius: 50% !important; display: grid !important; place-content: center; justify-items: center; gap: calc(var(--S) * 0.006); text-align: center; background: #7dff3a !important; border: 3px solid #d8ffc0 !important; color: #120a1f; box-shadow: 0 0 26px #7dff3a, 0 6px 0 #3f9a1f !important; z-index: 1; transition: width .2s, height .2s; }
+    #quickBtn:active { transform: translate(-50%, -50%) scale(.96); }
+    #quickBtn.pop { animation: stopPop .26s cubic-bezier(.2, 1.4, .4, 1); } @keyframes stopPop { from { transform: translate(calc(-50% + var(--from, 40px)), -50%) scale(.84); opacity: .25; } } @media (prefers-reduced-motion: reduce) { #quickBtn.pop { animation: none; } }
+    #quickBtn u { position: absolute; left: 50%; top: 0; transform: translate(-50%, -50%); text-decoration: none; font: 900 clamp(9px, calc(var(--S) * 0.034), 13px)/1 system-ui, 'Segoe UI', sans-serif; letter-spacing: 1px; padding: 3px 10px; border-radius: 99px; background: var(--tag); color: #1a0f2e; white-space: nowrap; box-shadow: 0 1px 4px #000a; z-index: 2; }
+    #quickBtn i.ic { font-style: normal; font-size: calc(var(--S) * 0.17); line-height: 1; } #quickBtn i.ic img { width: 1.05em; height: 1.05em; vertical-align: -0.18em; }
+    #quickBtn b { font-size: clamp(15px, calc(var(--S) * 0.066), 26px); letter-spacing: .5px; line-height: 1; color: #120a1f; max-width: calc(var(--S) * 0.5); }
+    #quickBtn span.saved { display: block; font-size: clamp(9px, calc(var(--S) * 0.033), 13px); font-weight: 800; line-height: 1.1; color: #120a1f; opacity: .85; max-width: calc(var(--S) * 0.52); } #quickBtn span.saved img { width: 1.05em; height: 1.05em; vertical-align: -0.18em; }
+    #quickBtn em { font-style: normal; font-weight: 900; font-size: clamp(13px, calc(var(--S) * 0.058), 22px); color: #120a1f; background: #ffffffb0; border-radius: 99px; padding: 2px 16px; margin-top: calc(var(--S) * 0.012); letter-spacing: .5px; }
+    #quickBtn .seg { position: absolute; inset: calc(var(--S) * -0.04); border-radius: 50%; pointer-events: none; -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - var(--S) * 0.024), #000 calc(100% - var(--S) * 0.022)); mask: radial-gradient(farthest-side, transparent calc(100% - var(--S) * 0.024), #000 calc(100% - var(--S) * 0.022)); }
+    #quickBtn .star { position: absolute; right: 7%; top: 5%; font-size: calc(var(--S) * 0.085); line-height: 1; filter: drop-shadow(0 0 4px #ffd24a); }
+    #quickBtn.done { filter: grayscale(1); opacity: .72; }
+    .rarrow { position: absolute; top: 50%; width: calc(var(--S) * 0.14); height: calc(var(--S) * 0.14); min-width: 0; margin: 0; padding: 0 !important; transform: translate(-50%, -50%); border-radius: 50% !important; background: #1c0e34f2 !important; border: 3px solid #c96aff !important; color: #fff; font-size: calc(var(--S) * 0.055) !important; line-height: 1; display: grid !important; place-content: center; box-shadow: 0 0 12px #c96aff !important; z-index: 2; }
+    .rarrow:active { transform: translate(-50%, -50%) scale(.9); } #stopPrev { left: 4.5%; } #stopNext { left: 95.5%; }
+    .chg { position: absolute; left: 50%; top: 88.5%; transform: translate(-50%, -50%); min-width: 0; margin: 0; padding: 4px 12px !important; border-radius: 99px !important; background: #1c0e34f2 !important; border: 2px solid #c96aff !important; color: #e8d8ff; font: 900 clamp(9px, calc(var(--S) * 0.03), 12px)/1.15 system-ui, 'Segoe UI', sans-serif !important; letter-spacing: .5px; white-space: nowrap; box-shadow: 0 0 8px #c96aff88 !important; z-index: 2; }
+    #radar #pbMenu { position: absolute; left: 50%; top: 102%; transform: translate(-50%, -50%); min-width: 0; margin: 0; padding: 3px 12px 3px 4px !important; border-radius: 30px !important; border: 3px solid #c96aff !important; background: #160a2a !important; box-shadow: 0 0 16px #c96aff99 !important; font-size: clamp(10px, calc(var(--S) * 0.036), 14px) !important; white-space: nowrap; z-index: 2; display: flex; align-items: center; gap: 6px; color: #fff; font-weight: 900; } #radar #pbMenu svg { width: calc(var(--S) * 0.115); height: calc(var(--S) * 0.115); }
+    /* the six towns, once a game's towns are all beaten: a ring of them round the game */
+    body.towns #quickBtn { width: 34%; height: 34%; } body.towns #quickBtn em, body.towns #quickBtn .seg, body.towns #quickBtn .star, body.towns .rarrow, body.towns .chg, body.towns #pbMenu { display: none !important; } body.towns #quickBtn i.ic { font-size: calc(var(--S) * 0.1); } body.towns #quickBtn b { font-size: clamp(9px, calc(var(--S) * 0.034), 13px); max-width: calc(var(--S) * 0.3); }
+    .town { position: absolute; left: var(--x); top: var(--y); transform: translate(-50%, -50%); width: 22%; height: 22%; min-width: 0; margin: 0; padding: 0 !important; border-radius: 50% !important; background: #1c0e34f2 !important; border: 3px solid #ffd24a !important; box-shadow: 0 0 12px #ffd24a !important; color: #ffd24a; display: grid !important; place-content: center; justify-items: center; text-align: center; font: 900 clamp(7px, calc(var(--S) * 0.024), 10px)/1.05 system-ui, 'Segoe UI', sans-serif !important; z-index: 2; animation: townIn .25s cubic-bezier(.2, 1.5, .4, 1) backwards; }
+    @keyframes townIn { from { transform: translate(-50%, -50%) scale(.3); opacity: 0; } } .town b { font-size: calc(var(--S) * 0.058); color: #fff; line-height: 1; } .town.last { background: #7dff3a !important; border-color: #d8ffc0 !important; color: #120a1f; box-shadow: 0 0 16px #7dff3a !important; } .town.last b { color: #120a1f; }
+    /* under the radar: the three round buttons that apply to every game, the row of small icons, one line of words, then the places to go */
+    .under { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-top: calc(var(--S) * 0.1 + 6px); flex: none; width: 100%; }
+    .dials { display: flex; gap: 16px; justify-content: center; }
+    .dial { --k: #3af0ff; width: 70px; height: 70px; min-width: 0; margin: 0; padding: 0 !important; border-radius: 50% !important; background: #1c0e34f2 !important; border: 3px solid var(--k) !important; box-shadow: 0 0 12px var(--k), 0 4px 0 #3a1f5a !important; color: #fff; display: grid !important; place-content: center; justify-items: center; gap: 0; text-align: center; font: 900 9px/1.05 system-ui, 'Segoe UI', sans-serif !important; letter-spacing: .3px; }
+    .dial small { font-size: 8px; letter-spacing: 1.5px; color: var(--k); } .dial i { font-style: normal; font-size: 21px; line-height: 1.1; } .dial b { font-size: 8.5px; max-width: 60px; line-height: 1; } .dial.off { opacity: .32; } .dial:active { transform: scale(.94); }
+    .pager { display: flex; gap: 6px; justify-content: center; } .pager button { width: 32px; height: 32px; min-width: 0; margin: 0; padding: 0 !important; border-radius: 50% !important; border: 2px solid #8a5ad0 !important; background: #1c0e34f2 !important; box-shadow: none !important; font-size: 16px !important; line-height: 1; display: grid !important; place-content: center; opacity: .8; }
+    .pager button.on { border-color: #d8ffc0 !important; background: #7dff3a !important; opacity: 1; box-shadow: 0 0 10px #7dff3a !important; } .pager button img { width: 18px; height: 18px; display: block; }
+    #menu .hint { margin: 0; font: 800 11px/1.25 system-ui, 'Segoe UI', sans-serif; letter-spacing: .4px; color: #ffd24a; text-shadow: 0 1px 3px #000, 0 0 8px #000; text-align: center; max-width: min(92vw, 380px); min-height: 14px; }
+    .rbar { display: flex; gap: 26px; justify-content: center; flex: none; }
+    .rbar .rb { display: grid; justify-items: center; gap: 3px; font-size: 9.5px; font-weight: 900; letter-spacing: .3px; color: #fff; text-shadow: 0 1px 3px #000; text-align: center; line-height: 1.1; }
+    .rbar .rb button { width: 54px; height: 54px; min-width: 0; margin: 0; padding: 0 !important; border-radius: 50% !important; display: grid !important; place-content: center; background: #1c0e34f2 !important; border: 3px solid var(--k, #c96aff) !important; color: #fff; box-shadow: 0 0 12px var(--k, #c96aff), 0 4px 0 #3a1f5a !important; } .rbar .rb button b { font-size: 25px; line-height: 1; }
+    .rbar .rb small { display: block; font-size: 8.5px; color: #ffd24a; letter-spacing: 0; white-space: nowrap; min-height: 10px; }
+    body.rdr #menu .credits { margin-top: auto; padding-top: 8px; }
+    @media (max-height: 700px) and (orientation: portrait) { #radar { --S: min(92vw, 380px, calc(100vh - var(--logoSmall) * 0.583 - 270px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px))); } .under { gap: 5px; } .dial { width: 58px; height: 58px; } .dial i { font-size: 19px; } .dial b { font-size: 7.5px; max-width: 50px; } .pager button { width: 28px; height: 28px; font-size: 14px !important; } .rbar .rb button { width: 46px; height: 46px; } .rbar .rb button b { font-size: 21px; } .rbar .rb small { display: none; } body.rdr #menu .credits { display: none; } }
     @media (orientation: landscape) and (max-height: 520px) {
-      body.rdr.ready #logo { left: calc(12px + env(safe-area-inset-left, 0px)); top: 8px; transform: none; width: min(21vw, 200px); }
-      body.rdr #menu { flex-direction: row !important; justify-content: center !important; align-items: center; gap: 26px !important; padding: 6px 12px 6px 12px !important; }
-      #radar { --S: min(calc(100vh - 84px), 50vw); margin: 0 0 40px; } .rbar { flex-direction: column; margin: 0; gap: 6px; } .rbar .rb button { width: 44px; height: 44px; } body.rdr #menu .credits { display: none; }
+      body.rdr.ready #logo { left: calc(12px + env(safe-area-inset-left, 0px)); top: 8px; transform: none; width: min(19vw, 180px); }
+      body.rdr #menu { flex-direction: row !important; justify-content: center !important; align-items: center; gap: 22px !important; padding: 6px 12px !important; }
+      #radar { --S: min(calc(100vh - 70px), 44vw); margin: 0 0 22px; } .under { width: auto; margin: 0; gap: 5px; } .dial { width: 58px; height: 58px; } .dial i { font-size: 19px; } .dial b { font-size: 7.5px; max-width: 50px; } .pager button { width: 28px; height: 28px; font-size: 14px !important; } #menu .hint { max-width: 260px; } .rbar .rb button { width: 44px; height: 44px; } .rbar .rb button b { font-size: 20px; } .rbar .rb small { display: none; } body.rdr #menu .credits { display: none; }
     }
     #menu { display: flex; background: transparent !important; justify-content: flex-start !important; padding-top: calc(var(--logoSmall) * 0.583 + 12px + env(safe-area-inset-top, 0px)); /* the buttons start below the logo */ padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); gap: 8px !important; z-index: 1; }
     #menu > * { opacity: 0; transform: translateY(24px) scale(.96); transition: opacity .35s, transform .45s cubic-bezier(.2, 1.4, .4, 1); }
     body.ready #menu > * { opacity: 1; transform: none; }
     body.ready #menu > :nth-child(1) { transition-delay: 0.07s; } body.ready #menu > :nth-child(2) { transition-delay: 0.14s; } body.ready #menu > :nth-child(3) { transition-delay: 0.21s; } body.ready #menu > :nth-child(4) { transition-delay: 0.28s; } body.ready #menu > :nth-child(5) { transition-delay: 0.35s; } body.ready #menu > :nth-child(6) { transition-delay: 0.42s; } body.ready #menu > :nth-child(7) { transition-delay: 0.49s; } body.ready #menu > :nth-child(8) { transition-delay: 0.56s; }
-    .choice { padding: 9px 14px !important; gap: 1px !important; box-shadow: 0 4px 0 #3a1f5a !important; }
-    .choice b { font-size: 17px !important; } .choice span { font-size: 11.5px !important; }
-    /* QUICK PLAY is the one big button; under it the rest sit in pairs so a new player sees one obvious thing to press */
-    .choice.quick { text-align: center; padding: 13px 14px !important; gap: 2px !important; border: 0; background-color: #7dff3a; color: #120a1f; box-shadow: 0 6px 0 #3f9a1f, 0 8px 12px #0007 !important; }
-    .choice.quick b { font-size: 26px !important; letter-spacing: 2px; color: #120a1f; } .choice.quick span { font-size: 12px !important; font-weight: 700; opacity: .75; }
-    .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: min(88vw, 360px); }
-    .pair .choice { width: auto; min-width: 0; margin: 0; padding: 9px 10px !important; } .pair .choice b { font-size: 13.5px !important; letter-spacing: .3px; white-space: nowrap; } .pair .choice span { font-size: 10.5px !important; }
-    #menu > .choice:not(.quick) { padding: 8px 14px !important; } #menu > .choice:not(.quick) b { font-size: 14px !important; } #menu > .choice:not(.quick) span { display: none; } /* SAVE CODE: one small line */
-    /* the two big ways in, under QUICK PLAY: Tornado Time! itself, and the bonus games' own screen */
-    /* the paired buttons: a big icon on the left, the words beside it */
-    .pair .choice { display: grid !important; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 8px; align-items: center; text-align: left !important; } .pair .choice i.ic { grid-row: 1 / 3; font-style: normal; font-size: 32px; line-height: 1; }
-    .pair .choice b, .pair .choice span { grid-column: 2; min-width: 0; } .pair .choice b { white-space: normal !important; line-height: 1.1; } .choice.big b { font-size: 13.5px !important; letter-spacing: .3px; }
-    .choice.bonus { border-color: #ff5ae0 !important; box-shadow: 0 4px 0 #5a1a4a !important; } .choice.bonus b { color: #ff9af0; }
+    /* SETTINGS: its own small radar, DONE in the middle (the page's #quickBox styles, below, draw it) */
+    #quickBox .qr .game .sIc { font-style: normal; font-size: calc(var(--S) * 0.085); line-height: 1.05; display: block; } #quickBox .qr .game .sTx { display: block; font-size: clamp(7.5px, calc(var(--S) * 0.026), 10px); font-weight: 900; color: var(--k); } #quickBox .qr .game.off { filter: grayscale(.9); opacity: .7; }
+    #quickBox .qr .game.exitBtn { order: 0; }
     #quickBox .game.kj { border-color: #ff7a3a; } #quickBox .game.ar { border-color: #b8d84a; } #quickBox .game.ar b { color: #d8f06a; } #quickBox .game.bu { border-color: #7dffb0; } #quickBox .game.bu b { color: #9affc8; } #quickBox .game.bl { border-color: #b48aff; } #quickBox .game.bl b { color: #c9a6ff; }
     /* QUICK PLAY's own screen: pick a game and you're in */
     /* PICK A GAME and BONUS GAMES in the radar style: the main one in the middle (Tornado Time!, or the daily challenge), the rest as blips round it */
@@ -131,17 +128,20 @@
   <img id="logo" src="./logo.png" alt="My Little Disaster" width="1200" height="700">
   <div id="tap"><b>▶ TAP TO PLAY</b><small>🔊 Turn your sound on</small></div>
   <div id="menu" class="screen">
-    <button class="choice quick" id="quickBtn" aria-label="Tornado Time! The main game. Play"><i class="ic">🌪️</i><b>TORNADO TIME!</b><em>▶ PLAY</em><span class="saved" id="quickLv">The main game</span></button>
-    <div class="pair">
-      <button class="choice" id="surpriseBtn" data-k="#ffd24a" data-l="SURPRISE ME"><i class="ic">🎲</i><b>SURPRISE ME</b><span>A random game</span></button>
-      <button class="choice" id="townsBtn" data-k="#7dff3a" data-l="PICK A TOWN"><i class="ic">🗺️</i><b>PICK A TOWN</b><span>Any game: choose its town and era</span></button>
+    <div id="radar"><div class="scope"></div>
+      <button id="quickBtn" aria-label="Play"></button>
+      <button class="rarrow" id="stopPrev" aria-label="Previous game">◀</button><button class="rarrow" id="stopNext" aria-label="Next game">▶</button>
+      <button class="chg hidden" id="changeBtn"></button>
     </div>
-    <div class="pair">
-      <button class="choice big bonus" id="bonusBtn" data-k="#ff9a3a" data-l="CHALLENGES"><i class="ic">📅</i><b>CHALLENGES</b><span>Daily, streak, endless</span></button>
-      <button class="choice" onclick="location.href='store.html'" data-k="#ff7ae0" data-l="SKIN SHOP" style="border-color:#ffd24a;box-shadow:0 4px 0 #5a4a1a !important"><i class="ic">🎨</i><b style="color:#ffd24a">SKIN SHOP</b><span class="saved" id="coins">Spend your coins</span></button>
-    </div>
-    <div class="pair">
-      <button class="choice" id="radioBtn" data-k="#3af0ff" data-l="RADIO" style="border-color:#3af0ff;box-shadow:0 4px 0 #1a4a5a !important"><i class="ic">📻</i><b style="color:#3af0ff">RADIO</b><span>Pick your songs</span></button>
+    <div class="under">
+      <div class="dials"><button class="dial" id="eraDial" style="--k:#3af0ff"></button><button class="dial" id="seasonDial" style="--k:#ff9a3a"></button><button class="dial" id="modeDial" style="--k:#ff7ae0"></button></div>
+      <div class="pager" id="pager"></div>
+      <p class="hint" id="stopHint"></p>
+      <div class="rbar">
+        <div class="rb"><button id="shopBtn" style="--k:#ff7ae0" aria-label="Skin shop" onclick="location.href='store.html'"><b>🎨</b></button>SKIN SHOP<small id="coins"></small></div>
+        <div class="rb"><button id="radioBtn" style="--k:#3af0ff" aria-label="Radio"><b>📻</b></button>RADIO</div>
+        <div class="rb"><button id="setBtn" style="--k:#c96aff" aria-label="Settings: sound, music, camera, cinema, save code, exit"><b>⚙️</b></button>SETTINGS</div>
+      </div>
     </div>
     <button class="exitBtn" onclick="exitGame()">✖ EXIT GAME</button>
     <!-- Survival and Extract are hidden for now; the pages still work and can come back by removing hidden -->
@@ -184,81 +184,108 @@
     if (cineId) { let kicks = 0; for (const ev of ['pointerup', 'touchend', 'click']) addEventListener(ev, () => { if (B.contains('ready')) return; if (!cineGo) go(); else if (performance.now() - goAt < 1500 && kicks++ < 4) { try { window.__menuMusic(); } catch { /* ignore */ } } }, true); }
     window.__menu = { get scene() { return scene; }, go, get cine() { return cine; }, cineId };
   </script>
-  <!-- the player's emblem and level (player.js): bottom, left of EXIT GAME; a tap opens the PLAYER card (towns cleared, skins, badges) -->
-  <script type="module">import { player, emblemSVG, openPlayerCard } from './src/player.js'; const b = document.createElement('button'); b.id = 'pbMenu'; b.setAttribute('aria-label', 'Player card'); b.style.cssText = 'padding:4px 10px 4px 4px;margin:0;display:flex;align-items:center;gap:6px;border-radius:14px;background:#1a0f2ee6 !important;border:2px solid #5a2f80;color:#fff;font-weight:900;font-size:12px;box-shadow:0 3px 0 #3a1f5a !important'; const draw = () => { const pl = player(); b.innerHTML = emblemSVG(pl, 38) + '<span style="display:grid;text-align:left;line-height:1.15"><small style="font-size:9px;color:#c9a6ff;letter-spacing:1px">PLAYER</small>LVL ' + pl.level + '<small style="font-size:9px;color:#7dff3a">' + pl.got + ' / ' + pl.B.length + ' 🏅</small></span>'; }; draw(); addEventListener('oo-progress', draw); /* (a new icon picked on the PLAYER card shows here at once) */ b.addEventListener('click', (e) => { e.stopPropagation(); openPlayerCard(); }); const x = document.querySelector('#menu .exitBtn'); if (x) { const row = document.createElement('div'); row.className = 'exitRow'; row.style.cssText = 'display:flex;gap:10px;align-items:center;justify-content:center;order:2'; x.before(row); row.append(b, x); x.style.margin = '0'; } else document.body.appendChild(b);</script>
+  <!-- the player's emblem and level (player.js): on the rim of the radar; a tap opens the PLAYER card (towns cleared, skins, badges) -->
+  <script type="module">import { player, emblemSVG, openPlayerCard } from './src/player.js'; const b = document.createElement('button'); b.id = 'pbMenu'; b.setAttribute('aria-label', 'Player card'); const draw = () => { const pl = player(); b.innerHTML = emblemSVG(pl, 38) + '<span style="display:grid;text-align:left;line-height:1.15"><small style="font-size:.64em;color:#c9a6ff;letter-spacing:1px">PLAYER</small>LVL ' + pl.level + '<small style="font-size:.64em;color:#7dff3a">' + pl.got + ' / ' + pl.B.length + ' 🏅</small></span>'; }; draw(); addEventListener('oo-progress', draw); /* (a new icon picked on the PLAYER card shows here at once) */ b.addEventListener('click', (e) => { e.stopPropagation(); openPlayerCard(); }); document.getElementById('radar').append(b);</script>
   <script type="module">import { openRadio } from './src/radioBox.js'; document.getElementById('radioBtn').addEventListener('click', openRadio);</script>
   <script type="module">
-    // The first screen plays a game in one tap (Dec 18 2026): the middle is Tornado Time! (the main game) and the blips round it are the bonus
-    // games, each straight into a round with the storm or monster you last used, in the town you left off in (someone new starts in town 1).
-    // The game pages read ?quick and skip their own menu. PICK A TOWN lists every game and opens its own start screen instead (town, era,
-    // season, look); CHALLENGES lists the daily challenge, the town streak and endless (below); SURPRISE ME plays a random game
-    import { TOWNS, quickLevel } from './src/progress.js';
-    let box = null;
-    // the bonus games (add new ones here): [page, icon, name, what it is, save prefix, card style]
-    const BONUS = [['kaiju.html', '🦖', 'KAIJU MADNESS', 'Be the monster: 60 to choose from', 'kj', 'kj'], ['airraid.html', '🧟', 'ZOMBIE AIR RAID', 'Burn the horde from the air', 'ar', 'ar'], ['beamup.html', '🛸', 'BEAM &#39;EM UP!', 'Be the UFO, or the walker', 'bu', 'bu'], ['blob.html', '<img src="blob-icon.svg" alt="" class="blobIco" style="width:1.05em;height:1.05em;vertical-align:-0.18em">', 'BLOB UNLEASHED!', 'Be the blob: eat the town', 'bl', 'bl'], ['horde.html', '🧠', 'HORDE HAVOC!', 'One zombie becomes a horde', 'hh', 'hh']];
-    window.__BONUS = BONUS; /* (the radar at the foot of this page draws them round the main game) */
-    const card = (go, icon, name, sub, g, cls) => '<button class="game ' + cls + '" data-go="' + go + '"><i>' + icon + '</i><b>' + name + '</b><span>' + sub + '</span></button>';
-    function open(fun) {
-      if (!box) box = document.getElementById('quickBox'); if (!box) { box = document.createElement('div'); box.id = 'quickBox'; document.body.appendChild(box); }
-      box.innerHTML = fun ? '<h2>📅 CHALLENGES</h2>' + (window.__funCards ? window.__funCards() : '') + '<button class="ghost back">◀ BACK</button>'
-        : '<h2>🗺️ PICK A TOWN</h2><p>Pick a game, then choose its town, era and look.</p>' + card('tornado.html', '🌪️', 'TORNADO TIME!', 'The main game', 'ta', '') + BONUS.map((b) => card(b[0], b[1], b[2], 'Bonus game', b[4], b[5])).join('') + '<button class="ghost back">◀ BACK</button>';
-      { const gs = [...box.querySelectorAll('.game')]; if (gs.length) { const r = document.createElement('div'), mid = fun ? (gs.find((g) => g.dataset.fun === 'daily') || gs[0]) : gs[0], rest = gs.filter((g) => g !== mid); r.className = 'qr'; r.innerHTML = '<div class="scope"></div>'; gs[0].before(r); /* the radar: Tornado Time! (or the daily challenge) in the middle, the others evenly round it */
-        mid.classList.add('mid'); r.append(mid); rest.forEach((g, i) => { const a = -Math.PI / 2 + (i + (rest.length % 2 ? 0 : 0.5)) * 2 * Math.PI / rest.length; g.style.setProperty('--x', (50 + Math.cos(a) * 34) + '%'); g.style.setProperty('--y', (50 + Math.sin(a) * 34) + '%'); r.append(g); }); for (const p of [...box.querySelectorAll('p')].slice(1)) p.remove(); } }
-      for (const b of box.querySelectorAll('.game')) b.addEventListener('click', () => { if (b.dataset.fun) window.__funOpen(b.dataset.fun); else __goGame(b.dataset.go); }); /* (data-fun: the DAILY CHALLENGE, TOWN STREAK and ENDLESS cards, below) */
-      box.querySelector('.back').addEventListener('click', () => box.classList.add('hidden'));
-      box.classList.remove('hidden');
-    }
-    { const n = quickLevel('ta'), t = TOWNS[n - 1]; if (t) document.getElementById('quickLv').textContent = 'LEVEL ' + n + ' · ' + t.toUpperCase(); } /* (no such town: the line stays as written, and the buttons below still get their taps) */
-    document.getElementById('quickBtn').addEventListener('click', () => __goGame('tornado.html?quick=1'));
-    /* SURPRISE ME: a random game, picked at the tap and never the same as last time. The era stays the one the player chose on a start screen (Sean, Dec 18 2026, asked why it was always the Future, then: "We could have it just stay whatever someone chose beforehand") */
-    document.getElementById('surpriseBtn').addEventListener('click', () => { let last = ''; try { last = localStorage.getItem('oo_surprise') || ''; } catch (e) { /* none saved */ }
-      const all = ['tornado.html', ...BONUS.map((b) => b[0])], pool = all.filter((g) => g !== last), game = pool[(Math.random() * pool.length) | 0];
-      try { localStorage.setItem('oo_surprise', game); } catch (e) { /* ignore */ } __goGame(game + '?quick=1'); });
-    document.getElementById('townsBtn').addEventListener('click', () => open(false));
-    document.getElementById('bonusBtn').addEventListener('click', () => open(true));
-  </script>
-  <script type="module">
-    // DAILY CHALLENGE (one game a day, with a twist; winning it pays coins) and TOWN STREAK (town after town, each harder, until
-    // you lose one): fun.js. Both sit on the BONUS GAMES screen as cards (__funCards), and open their own screen (__funOpen)
-    import { FUN, daily, streakBest, endlessBest, clockText, GAMES } from './src/fun.js';
+    /* ONE GAME AT A TIME (Dec 18 2026): the stops of the radar, the three round buttons that apply to every game, the ring of towns and SETTINGS.
+       The game pages read ?quick and go straight into a round where the player left off (progress.js quickLevel); ?streak, ?endless and ?daily start
+       those rounds. A town picked from the ring is saved as the town last played, so ?quick opens it. */
+    import { TOWNS, ERAS, getEra, setEra, quickLevel, saveLast } from './src/progress.js';
+    import { SEASONS, seasonChoice, setSeason } from './src/season.js';
+    import { progress } from './src/player.js';
+    import { FUN, daily, streakBest, endlessBest, clockText } from './src/fun.js';
+    const $ = (id) => document.getElementById(id), BLOB = '<img src="blob-icon.svg" alt="" class="blobIco">', safe = (f, d) => { try { return f(); } catch (e) { console.warn(e); return d; } };
+    /* the stops, in order (a new game or challenge: add it here). k: a game (its save prefix); fun: a challenge */
+    const STOPS = [
+      { k: 'ta', page: 'tornado.html', icon: '🌪️', name: 'TORNADO TIME!', tag: 'MAIN GAME', sub: 'Be the storm: tear the town apart', chg: '🌪️ CHANGE STORM' },
+      { k: 'kj', page: 'kaiju.html', icon: '🦖', name: 'KAIJU MADNESS', tag: 'BONUS', sub: 'Be the monster: 60 to choose from', chg: '👹 CHANGE MONSTER' },
+      { k: 'ar', page: 'airraid.html', icon: '🧟', name: 'ZOMBIE AIR RAID', tag: 'BONUS', sub: 'Burn the horde from the air', chg: '✈️ CHANGE AIRCRAFT' },
+      { k: 'bu', page: 'beamup.html', icon: '🛸', name: 'BEAM &#39;EM UP!', tag: 'BONUS', sub: 'Be the UFO, or the walker', chg: '🛸 CHANGE CRAFT' },
+      { k: 'bl', page: 'blob.html', icon: BLOB, name: 'BLOB UNLEASHED!', tag: 'BONUS', sub: 'Be the blob: eat the town', chg: '🦠 CHANGE BLOB' },
+      { k: 'hh', page: 'horde.html', icon: '🧠', name: 'HORDE HAVOC!', tag: 'BONUS', sub: 'One zombie becomes a horde', chg: '🧟 CHANGE ZOMBIES' },
+      ...(FUN.daily ? [{ fun: 'daily', icon: '📅', name: 'DAILY CHALLENGE', tag: 'CHALLENGE' }] : []),
+      { fun: 'surprise', icon: '🎲', name: 'SURPRISE ME', tag: 'ANY GAME', sub: 'A random game, never the same one twice running' }];
+    /* the ways to play a game (a new one: add it here, with the address it starts with) */
+    const MODES = [{ k: 'normal', icon: '🏁', name: 'NORMAL', q: '?quick=1' },
+      ...(FUN.streak ? [{ k: 'streak', icon: '🔥', name: 'TOWN STREAK', q: '?streak=1', sub: 'TOWN STREAK: beat town after town, each one harder. Lose one and the streak is over.' }] : []),
+      ...(FUN.endless ? [{ k: 'endless', icon: '♾️', name: 'ENDLESS', q: '?endless=1', sub: 'ENDLESS: one round in the biggest town. The waves keep coming until you go down.' }] : [])];
+    const ERA_IC = { past: '🤠', present: '🏙️', future: '🚀' }, SEA_IC = { random: '🎲', none: '☀️', halloween: '🎃', christmas: '🎄', july4: '🎆' }, TAGS = { 'MAIN GAME': '#ffd24a', BONUS: '#ff7ae0', CHALLENGE: '#ff9a3a', 'ANY GAME': '#3af0ff' };
+    const bonusN = STOPS.filter((s) => s.k).length - 1, key = (s) => s.k || s.fun;
+    let stop = 0, mode = 0, ring = false, swipeAt = -1e9; /* the menu opens on what was played last (someone new: the main game); the mode is NORMAL again every time */
+    safe(() => { const i = STOPS.findIndex((s) => key(s) === localStorage.getItem('oo_menu_stop')); if (i >= 0) stop = i; });
     const dailyLeft = () => { const n = new Date(), ms = new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1) - n, h = Math.floor(ms / 3600000), mi = Math.max(1, Math.ceil((ms % 3600000) / 60000)); return h ? h + ' h ' + mi + ' min' : mi + ' min'; }; /* until midnight here, when the next daily challenge starts */
-    const CLS = { ta: '', kj: 'kj', ar: 'ar', bu: 'bu', bl: 'bl', hh: 'hh' }, box = () => document.getElementById('quickBox'), back = (b) => b.querySelector('.back').addEventListener('click', () => document.getElementById('bonusBtn').click());
-    window.__funCards = () => { const d = daily(); return (FUN.daily || FUN.streak || FUN.endless ? '<p style="margin:6px 0 0">Challenges, in any of the games.</p>' : '')
-      + (!FUN.daily ? '' : d.done ? '<button class="game" data-fun="daily" style="border-color:#6a6a78;filter:grayscale(1);opacity:.62"><i>📅</i><b style="color:#d6d6e2">DAILY CHALLENGE ✓ PASSED</b><span>Next one in ' + dailyLeft() + (d.streak ? ' · DAY ' + d.streak : '') + '</span></button>' /* beaten today: greyed out until tomorrow's (it still opens, to play again for fun) */
-        : '<button class="game" data-fun="daily" style="border-color:#ff9a3a"><i>📅</i><b style="color:#ffb05a">DAILY CHALLENGE</b><span>TODAY: ' + d.icon + ' ' + d.twist.name + (d.streak ? ' · DAY ' + d.streak : '') + '</span></button>')
-      + (FUN.streak ? '<button class="game" data-fun="streak" style="border-color:#c9a6ff"><i>🔥</i><b style="color:#c9a6ff">TOWN STREAK</b><span>How many towns in a row can you beat?</span></button>' : '')
-      + (FUN.endless ? '<button class="game" data-fun="endless" style="border-color:#7dff3a"><i>♾️</i><b style="color:#9dff5a">ENDLESS</b><span>One round that never ends. How long can you last?</span></button>' : ''); };
-    window.__funOpen = (k) => { const b = box(); if (!b) return;
-      if (k === 'daily') { const d = daily(); b.innerHTML = '<h2>📅 DAILY CHALLENGE</h2><p>Today: <b style="color:#fff">' + d.icon + ' ' + d.title + '</b><br><b style="color:#ffb05a">' + d.twist.icon + ' ' + d.twist.name + '</b>: ' + d.twist.text + '<br>' + (d.done ? '<b style="color:#7dff3a">✓ PASSED TODAY.</b> The coins are yours. The next challenge starts in ' + dailyLeft() + '.' : 'Win it for coins. Days in a row pay more' + (d.streak ? ' (you are on ' + d.streak + ').' : '.')) + '</p><button class="game ' + CLS[d.game] + '"' + (d.done ? ' style="filter:grayscale(1);opacity:.62"' : '') + '><i>' + d.icon + '</i><b>' + (d.done ? '▶ PLAY IT AGAIN' : '▶ PLAY TODAY&#39;S') + '</b><span>' + (d.done ? 'Just for fun: no more coins today' : d.twist.name) + '</span></button><button class="ghost back">◀ BACK</button>';
-        b.querySelector('.game').addEventListener('click', () => { __goGame(d.page + '?daily=1'); }); back(b); return; }
-      if (k === 'endless') { b.innerHTML = '<h2>♾️ ENDLESS</h2><p>One round in the biggest town. The waves keep coming, each one harder, until you go down. The longer you last, the more coins. Pick a game.</p>' + GAMES.map(([g, page, icon, name]) => { const r = endlessBest(g); return '<button class="game ' + CLS[g] + '" data-go="' + page + '"><i>' + icon + '</i><b>' + name.replace("'", '&#39;') + '</b><span>' + (r ? 'BEST: WAVE ' + r.wave + ' · ' + clockText(r.secs) : 'No record yet') + '</span></button>'; }).join('') + '<button class="ghost back">◀ BACK</button>';
-        for (const g of b.querySelectorAll('.game')) g.addEventListener('click', () => { __goGame(g.dataset.go + '?endless=1'); }); back(b); return; }
-      b.innerHTML = '<h2>🔥 TOWN STREAK</h2><p>Beat town after town. Each one is harder than the last. Lose one and the streak is over. Pick a game.</p>' + GAMES.map(([g, page, icon, name]) => { const r = streakBest(g); return '<button class="game ' + CLS[g] + '" data-go="' + page + '"><i>' + icon + '</i><b>' + name.replace("'", '&#39;') + '</b><span>' + (r ? 'BEST: ' + r.towns + ' TOWN' + (r.towns === 1 ? '' : 'S') + ' IN A ROW' : 'No streak yet') + '</span></button>'; }).join('') + '<button class="ghost back">◀ BACK</button>';
-      for (const g of b.querySelectorAll('.game')) g.addEventListener('click', () => { __goGame(g.dataset.go + '?streak=1'); }); back(b); };
-  </script>
-  <script>
-    try { if (localStorage.getItem('oo_save_dc')) document.getElementById('dcSaved').textContent = 'Saved game: night ' + (JSON.parse(localStorage.getItem('oo_save_dc')).night + 1); } catch (e) {}
-    try { const c = Math.round(+JSON.parse(localStorage.getItem('oo_coins') || '0') * 100) / 100; if (c) document.getElementById('coins').textContent = '🪙 ' + c + (c === 1 ? ' coin' : ' coins'); } catch (e) {}
-    try { if (localStorage.getItem('oo_save_zv')) document.getElementById('zvSaved').textContent = 'Saved game: district ' + JSON.parse(localStorage.getItem('oo_save_zv')).level; } catch (e) {}
+    const wonIn = (k) => safe(() => progress()[k][getEra()], null) || TOWNS.map(() => false), allWon = (k) => wonIn(k).every(Boolean);
+    const seg = (won, col) => { const s = [], n = won.length, w = 360 / n; for (let i = 0; i < n; i++) { const a = i * w + 4, b = (i + 1) * w - 4; s.push('transparent ' + (i * w) + 'deg ' + a + 'deg', (won[i] ? col : '#ffffff38') + ' ' + a + 'deg ' + b + 'deg', 'transparent ' + b + 'deg ' + ((i + 1) * w) + 'deg'); } return '<span class="seg" style="background:conic-gradient(' + s.join(',') + ')"></span>'; };
+
+    function draw(dir = 0) { const s = STOPS[stop], m = MODES[mode], q = $('quickBtn'), era = getEra(), sea = seasonChoice(); let line = '', hint = s.sub || '', extra = '', done = false, say = '';
+      if (s.k) { const won = wonIn(s.k), all = won.every(Boolean), beaten = won.filter(Boolean).length;
+        if (m.k === 'normal') { const n = safe(() => quickLevel(s.k), 1); line = 'TOWN ' + n + ' · ' + (TOWNS[n - 1] || '').toUpperCase(); extra = seg(won, all ? '#ffd24a' : '#ffffff') + (all ? '<span class="star">⭐</span>' : ''); say = beaten + ' of ' + won.length + ' towns beaten. '; if (stop === 0) hint = 'SWIPE FOR ' + bonusN + ' BONUS GAMES ▶'; }
+        else if (m.k === 'streak') { const r = safe(() => streakBest(s.k), null); line = r ? 'BEST: ' + r.towns + ' TOWN' + (r.towns === 1 ? '' : 'S') + ' IN A ROW' : 'NO STREAK YET'; }
+        else if (m.k === 'endless') { const r = safe(() => endlessBest(s.k), null); line = r ? 'BEST: WAVE ' + r.wave + ' · ' + clockText(r.secs) : 'NO RECORD YET'; }
+        if (m.sub) hint = m.sub; }
+      else if (s.fun === 'daily') { const d = safe(daily, null); if (d) { done = !!d.done; line = d.done ? '✓ PASSED · NEXT IN ' + dailyLeft().toUpperCase() : 'TODAY: ' + d.icon + ' ' + String(d.twist.name).toUpperCase() + (d.streak ? ' · DAY ' + d.streak : ''); hint = d.twist.icon + ' ' + d.twist.name + ': ' + d.twist.text + (d.done ? ' Passed today: play it again just for fun.' : ' Win it for coins.'); } }
+      else { line = m.k === 'normal' ? 'A RANDOM GAME' : 'A RANDOM GAME · ' + m.name; if (m.sub) hint = m.sub; }
+      q.innerHTML = ring ? '<i class="ic">' + s.icon + '</i><b>' + s.name + '</b><span class="saved">PICK A TOWN</span>' : extra + '<u>' + s.tag + '</u><i class="ic">' + s.icon + '</i><b>' + s.name + '</b><span class="saved">' + line + '</span><em>▶ PLAY</em>';
+      q.style.setProperty('--tag', TAGS[s.tag] || '#ffd24a'); q.classList.toggle('done', done); q.setAttribute('aria-label', s.name.replace('&#39;', "'") + '. ' + s.tag.toLowerCase() + '. ' + say + (ring ? 'Close the towns' : 'Play'));
+      if (dir) { q.classList.remove('pop'); void q.offsetWidth; q.style.setProperty('--from', (dir * 46) + 'px'); q.classList.add('pop'); }
+      const c = $('changeBtn'); c.classList.toggle('hidden', !s.k || ring); if (s.k) c.textContent = s.chg;
+      const eraName = (ERAS.find(([k]) => k === era) || ['', era])[1], seaName = (SEASONS.find(([k]) => k === sea) || ['', sea])[1];
+      $('eraDial').innerHTML = '<small>ERA</small><i>' + (ERA_IC[era] || '🕰️') + '</i><b>' + eraName.toUpperCase() + '</b>'; $('eraDial').setAttribute('aria-label', 'Era: ' + eraName + '. Tap to change');
+      $('seasonDial').innerHTML = '<small>SEASON</small><i>' + (SEA_IC[sea] || '🎲') + '</i><b>' + seaName.toUpperCase() + '</b>'; $('seasonDial').setAttribute('aria-label', 'Season: ' + seaName + '. Tap to change');
+      $('modeDial').innerHTML = '<small>MODE</small><i>' + m.icon + '</i><b>' + m.name + '</b>'; $('modeDial').setAttribute('aria-label', 'Mode: ' + m.name + '. Tap to change'); $('modeDial').classList.toggle('off', s.fun === 'daily'); /* (the daily challenge is its own kind of round) */
+      [...$('pager').children].forEach((b, i) => b.classList.toggle('on', i === stop));
+      $('stopHint').innerHTML = ring ? 'ALL SIX TOWNS BEATEN: PICK THE ONE TO PLAY' : hint; }
+
+    function closeRing() { if (!ring) return; ring = false; document.body.classList.remove('towns'); for (const t of document.querySelectorAll('#radar .town')) t.remove(); }
+    function openRing() { const s = STOPS[stop], r = $('radar'), last = safe(() => quickLevel(s.k), 1); ring = true; document.body.classList.add('towns');
+      TOWNS.forEach((name, i) => { const a = -Math.PI / 2 + i * 2 * Math.PI / TOWNS.length, b = document.createElement('button'); b.className = 'town' + (i + 1 === last ? ' last' : ''); b.innerHTML = '<b>' + (i + 1) + '</b>' + name.toUpperCase(); b.setAttribute('aria-label', 'Town ' + (i + 1) + ', ' + name + (i + 1 === last ? ', played last' : '') + '. Play');
+        b.style.setProperty('--x', (50 + Math.cos(a) * 37) + '%'); b.style.setProperty('--y', (50 + Math.sin(a) * 37) + '%'); b.style.animationDelay = (i * 0.03) + 's';
+        b.addEventListener('click', (e) => { e.stopPropagation(); safe(() => saveLast(s.k, i + 1)); remember(s); __goGame(s.page + '?quick=1'); }); r.append(b); }); draw(); }
+    const remember = (s) => safe(() => localStorage.setItem('oo_menu_stop', key(s)));
+    function go(i, dir = 0) { closeRing(); stop = ((i % STOPS.length) + STOPS.length) % STOPS.length; draw(dir); }
+    function play() { const s = STOPS[stop], m = MODES[mode]; if (ring) { closeRing(); draw(); return; }
+      if (s.fun === 'daily') { const d = safe(daily, null); if (!d) return; remember(s); __goGame(d.page + '?daily=1'); return; }
+      let page = s.page;
+      if (s.fun === 'surprise') { /* a random game, picked at the tap and never the same as last time; the era and season stay as set */ const all = STOPS.filter((x) => x.k).map((x) => x.page), last = safe(() => localStorage.getItem('oo_surprise'), '') || '', pool = all.filter((g) => g !== last); page = pool[(Math.random() * pool.length) | 0]; safe(() => localStorage.setItem('oo_surprise', page)); }
+      else if (m.k === 'normal' && allWon(s.k)) { openRing(); return; } /* every town beaten: which one? */
+      remember(s); __goGame(page + m.q); }
+
+    { const p = $('pager'); STOPS.forEach((s, i) => { const b = document.createElement('button'); b.innerHTML = s.icon; b.setAttribute('aria-label', s.name.replace('&#39;', "'")); b.addEventListener('click', () => { if (i !== stop) go(i, i > stop ? 1 : -1); }); p.append(b); }); }
+    $('quickBtn').addEventListener('click', play);
+    $('stopPrev').addEventListener('click', () => go(stop - 1, -1)); $('stopNext').addEventListener('click', () => go(stop + 1, 1));
+    $('changeBtn').addEventListener('click', () => { const s = STOPS[stop]; if (s.k) { remember(s); location.href = s.page; } }); /* the game's own page: its storm, monster or craft, and how hard it is */
+    $('eraDial').addEventListener('click', () => { const i = ERAS.findIndex(([k]) => k === getEra()); setEra(ERAS[(i + 1) % ERAS.length][0]); closeRing(); draw(); });
+    $('seasonDial').addEventListener('click', () => { const i = SEASONS.findIndex(([k]) => k === seasonChoice()); setSeason(SEASONS[(i + 1) % SEASONS.length][0]); draw(); });
+    $('modeDial').addEventListener('click', () => { if (STOPS[stop].fun === 'daily') return; mode = (mode + 1) % MODES.length; closeRing(); draw(); });
+    /* a swipe across the radar goes to the next or the last stop (and is not also a tap on the button under the finger) */
+    { const r = $('radar'); let x0 = 0, y0 = 0, on = false;
+      r.addEventListener('pointerdown', (e) => { on = true; x0 = e.clientX; y0 = e.clientY; });
+      addEventListener('pointerup', (e) => { if (!on) return; on = false; const dx = e.clientX - x0, dy = e.clientY - y0; if (Math.abs(dx) > 44 && Math.abs(dx) > Math.abs(dy) * 1.4 && document.body.classList.contains('ready')) { swipeAt = performance.now(); go(stop + (dx < 0 ? 1 : -1), dx < 0 ? 1 : -1); } });
+      addEventListener('pointercancel', () => { on = false; });
+      r.addEventListener('click', (e) => { if (performance.now() - swipeAt < 450) { e.stopPropagation(); e.preventDefault(); } else if (ring && (e.target === r || e.target.classList.contains('scope'))) { closeRing(); draw(); } }, true); }
+    addEventListener('keydown', (e) => { if (!document.body.classList.contains('ready') || !$('quickBox').classList.contains('hidden') || /INPUT|TEXTAREA|SELECT/.test((e.target && e.target.tagName) || '')) return; if (e.key === 'ArrowLeft') go(stop - 1, -1); else if (e.key === 'ArrowRight') go(stop + 1, 1); });
+
+    /* SETTINGS: the six things that used to be six buttons on the menu, on a small radar of their own with DONE in the middle. The sound, music, save code
+       and exit buttons are the ones the page already made (with everything wired to them), moved here */
+    { const box = document.createElement('div'); box.id = 'quickBox'; box.className = 'hidden'; box.innerHTML = '<h2>⚙️ SETTINGS</h2><div class="qr"><div class="scope"></div><button class="game mid back" style="--k:#7dff3a"><i>✔</i><b>DONE</b></button></div>'; document.body.appendChild(box);
+      const qr = box.querySelector('.qr'), menu = $('menu'), snd = [...menu.querySelectorAll('.soundRow .soundBtn')], save = menu.querySelector(':scope > .choice:not(.hidden)'), ex = menu.querySelector(':scope > .exitBtn'), list = [];
+      const mk = (icon, name, kol, f) => { const b = document.createElement('button'); b.innerHTML = '<i>' + icon + '</i><b>' + name + '</b>'; b.addEventListener('click', (e) => { e.stopPropagation(); f(); }); list.push([b, kol]); };
+      if (snd[0]) list.push([snd[0], '#7dff3a']); if (snd[1]) list.push([snd[1], '#3af0ff']);
+      mk('🎥', 'CAMERA', '#ffd24a', () => import('./src/camfx/panel.js').then((m) => m.openCamPanel()).catch(() => {}));
+      mk('🎬', 'CINEMA', '#ff7ae0', () => window.__cineOpen());
+      if (save) { save.removeAttribute('style'); save.innerHTML = '<i>💾</i><b>SAVE CODE</b>'; list.push([save, '#c9a6ff']); }
+      if (ex) { ex.innerHTML = '<i>✖</i><b>EXIT</b>'; list.push([ex, '#ff7466']); }
+      list.forEach(([b, kol], i) => { const a = -Math.PI / 2 + i * 2 * Math.PI / list.length; b.classList.remove('choice', 'ghost'); b.classList.add('game'); b.style.setProperty('--k', kol); b.style.setProperty('--x', (50 + Math.cos(a) * 34) + '%'); b.style.setProperty('--y', (50 + Math.sin(a) * 34) + '%'); qr.append(b); });
+      box.querySelector('.back').addEventListener('click', () => box.classList.add('hidden')); box.addEventListener('click', (e) => { if (e.target === box) box.classList.add('hidden'); });
+      $('setBtn').addEventListener('click', () => box.classList.remove('hidden')); }
+    safe(() => { const c = Math.round(+JSON.parse(localStorage.getItem('oo_coins') || '0') * 100) / 100; if (c) $('coins').textContent = '🪙 ' + c + (c === 1 ? ' coin' : ' coins'); });
+    safe(() => { if (localStorage.getItem('oo_save_dc')) $('dcSaved').textContent = 'Saved game: night ' + (JSON.parse(localStorage.getItem('oo_save_dc')).night + 1); });
+    safe(() => { if (localStorage.getItem('oo_save_zv')) $('zvSaved').textContent = 'Saved game: district ' + JSON.parse(localStorage.getItem('oo_save_zv')).level; });
+    draw(); document.body.classList.add('rdr'); addEventListener('oo-progress', () => draw());
+    window.__menuE = { stops: STOPS.map(key), modes: MODES.map((m) => m.k), get stop() { return key(STOPS[stop]); }, set stop(k) { const i = STOPS.findIndex((s) => key(s) === k); if (i >= 0) go(i); }, get mode() { return MODES[mode].k; }, get ring() { return ring; }, play, next: () => go(stop + 1, 1), prev: () => go(stop - 1, -1) }; /* (for the test scripts) */
   </script>
 <script>/* EXIT: leave full screen and go back to the title screen (a web page cannot close its own tab) */ window.exitGame = function () { var w = window; try { if (parent !== window && parent.document) w = parent; } catch (e) {} try { var d = w.document, x = d.exitFullscreen || d.webkitExitFullscreen; if ((d.fullscreenElement || d.webkitFullscreenElement) && x) x.call(d); if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {} w.location.href = "index.html"; };</script>
-  <script type="module">
-    /* the STORM RADAR menu: the buttons this page already has (with everything wired to them) are moved into a radar scope. ONE RADAR (Dec 18 2026):
-       the main game in the middle, the bonus games as the blips round it, then two rows of round buttons under it */
-    try { const menu = document.getElementById('menu'), q = document.getElementById('quickBtn'), tools = [...menu.querySelectorAll(':scope > .pair > .choice')], pb = document.getElementById('pbMenu'), ex = menu.querySelector('.exitBtn'), snd = [...menu.querySelectorAll('.soundRow .soundBtn')], save = [...menu.querySelectorAll(':scope > .choice:not(.hidden):not(.quick)')][0];
-      if (q && tools.length) { const r = document.createElement('div'); r.id = 'radar'; r.innerHTML = '<div class="scope"></div>'; q.before(r);
-        const KOL = { kj: '#ff8a3a', ar: '#d8f06a', bu: '#7dffb0', bl: '#b48aff', hh: '#7dff3a' }, B = window.__BONUS || [];
-        B.forEach((b, i) => { const a = -Math.PI / 2 + i * 2 * Math.PI / B.length, g = document.createElement('button'); g.className = 'choice bz'; g.dataset.go = b[0]; g.innerHTML = '<u>BONUS</u><i class="ic">' + b[1] + '</i><b>' + b[2] + '</b>'; g.setAttribute('aria-label', g.querySelector('b').textContent + '. Bonus game. Play');
-          g.style.setProperty('--x', (50 + Math.cos(a) * 35.5) + '%'); g.style.setProperty('--y', (50 + Math.sin(a) * 35.5) + '%'); g.style.setProperty('--k', KOL[b[4]] || '#ff7ae0'); g.addEventListener('click', () => __goGame(b[0] + '?quick=1')); r.append(g); });
-        q.style.setProperty('--x', '50%'); q.style.setProperty('--y', '50%'); q.insertAdjacentHTML('afterbegin', '<u>MAIN GAME</u>'); r.append(q); if (pb) { pb.removeAttribute('style'); r.append(pb); }
-        const bars = document.createElement('div'), play = document.createElement('div'), bar = document.createElement('div'); bars.className = 'rbars'; play.className = 'rbar rplay'; bar.className = 'rbar rset'; bars.append(play, bar);
-        const add = (b, label, to = bar, extra) => { if (!b) return; const w = document.createElement('div'); w.className = 'rb'; w.append(b, label); if (extra) { const sm = document.createElement('small'); sm.textContent = extra; w.append(sm); } b.setAttribute('aria-label', label); to.append(w); };
-        /* other ways to play and places to go: SURPRISE ME, PICK A TOWN, CHALLENGES, SKIN SHOP, RADIO */
-        for (const b of tools) { const coins = b.querySelector('#coins'), ct = coins && /\d/.test(coins.textContent) ? coins.textContent : '', ic = b.querySelector('i.ic'); b.removeAttribute('style'); b.className = ''; b.style.setProperty('--k', b.dataset.k || '#c96aff'); b.innerHTML = '<b>' + (ic ? ic.textContent : '') + '</b>'; add(b, b.dataset.l || '', play, ct); }
-        add(snd[0], 'SOUND'); add(snd[1], 'MUSIC'); { /* 🎥 CAMERA: the camera and effects settings (camfx/panel.js) */ const cb = document.createElement('button'); cb.className = 'camBtn'; cb.innerHTML = '<b>\uD83C\uDFA5</b>'; cb.addEventListener('click', (e) => { e.stopPropagation(); import('./src/camfx/panel.js').then((m) => m.openCamPanel()).catch(() => {}); }); add(cb, 'CAMERA'); } { /* 🎬 CINEMA: the opening cinematics, watched again (src/cine/gallery.js) */ const cn = document.createElement('button'); cn.className = 'cineBtn'; cn.innerHTML = '<b>\uD83C\uDFAC</b>'; cn.addEventListener('click', (e) => { e.stopPropagation(); window.__cineOpen(); }); add(cn, 'CINEMA'); } if (save) { save.className = ''; save.innerHTML = '<b>\uD83D\uDCBE</b>'; add(save, 'SAVE'); } if (ex) { ex.textContent = '\u2716'; ex.removeAttribute('style'); add(ex, 'EXIT'); }
-        r.after(bars); document.body.classList.add('rdr'); }
-    } catch (e) { console.warn(e); }
-  </script>
   <script type="module">import { openCinema, firstIntro } from './src/cine/gallery.js'; window.__cineOpen = openCinema; window.__firstIntro = firstIntro;</script>
   <script type="module" src="./src/radarSweep.js"></script>
   <script type="module" src="./src/radarBlips.js"></script>

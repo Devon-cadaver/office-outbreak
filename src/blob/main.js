@@ -645,10 +645,10 @@ const HOWTO = [
   ['🪖', 'The army', 'Soldiers, tanks, helicopters, jets and missile trucks hunt you. Roll over the ones on the ground. From S3 your tendrils pull aircraft out of the sky.'],
   ['🏆', 'Clear the town', 'Eat enough people, wreck enough of the town and take out enough big targets before the time runs out. Beating towns opens new skins.'],
 ];
-$('taHow').addEventListener('click', () => showHowTo(HOWTO));
+$('taHow').addEventListener('click', () => showHowTo(HOWTO)); { /* HOW TO PLAY on the pause menu too (Dec 18 2026): the main menu goes straight into a round now, so this page's own button is no longer on the way in */ const hb = document.createElement('button'); hb.className = 'ghost howBtn'; hb.textContent = '\u2754 HOW TO PLAY'; hb.addEventListener('click', (e) => { e.stopPropagation(); showHowTo(HOWTO); }); const P = $('taPaused'); P.insertBefore(hb, P.querySelector('.menuBtn')); }
 function loadThen(fn) { if (window.__bootTip) window.__bootTip(); document.body.classList.add('booting'); requestAnimationFrame(() => requestAnimationFrame(() => { try { fn(); } finally { document.body.classList.remove('booting'); } })); }
 const playNow = () => { fsMode.play(); unlockAudio(); bUnlock(); loadThen(start); };
-$('taPlay').addEventListener('click', playNow); $('taAgain').addEventListener('click', playNow);
+$('taPlay').addEventListener('click', () => { if (MODE === 'normal') { level = quickLevel('bl'); drawLevels(); } /* Dec 18 2026: this page no longer lists the towns (the main menu plays where you left off, and offers the towns once all six are beaten), so PLAY here starts the same town the main menu would */ playNow(); }); $('taAgain').addEventListener('click', playNow);
 function drawLevels() { const box = $('taLevels'); box.innerHTML = ''; const un = unlocked(); LEVELS.forEach((lv, i) => { const b = document.createElement('button'), n = i + 1; let best = 0; try { best = +localStorage.getItem(bestKey('bl', n)) || 0; } catch { /* ignore */ }
   b.className = 'lvl' + (n === level ? ' on' : ''); b.disabled = n > un; b.innerHTML = '<b>' + (n > un ? '🔒' : n) + '</b><span>' + lv.name.replace('Small Town', 'Town').replace('The Sprawl', 'Sprawl') + '</span>' + (best ? '<i>' + best + '</i>' : '') + starTag('bl', n); b.addEventListener('click', () => { level = n; drawLevels(); }); box.appendChild(b); }); }
 const params = new URLSearchParams(location.search); let testing = false;

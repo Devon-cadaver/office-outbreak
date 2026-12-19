@@ -175,7 +175,7 @@
     <p class="small" id="taGoalLine"></p>
     <table id="taStats"></table>
     <button id="taAgain">GO AGAIN</button>
-    <div class="howRow"><button class="ghost" onclick="location.href='horde.html'">MENU</button><button class="ghost menuBtn" onclick="location.href='menu.html'">MAIN MENU</button></div>
+    <div class="howRow"><button class="ghost menuBtn" onclick="location.href='menu.html'">MAIN MENU</button></div>
   </div>
   <script type="module" src="./src/horde/main.js"></script>
 <script>/* EXIT: leave full screen and go back to the title screen (a web page cannot close its own tab) */ window.exitGame = function () { var w = window; try { if (parent !== window && parent.document) w = parent; } catch (e) {} try { var d = w.document, x = d.exitFullscreen || d.webkitExitFullscreen; if ((d.fullscreenElement || d.webkitFullscreenElement) && x) x.call(d); if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {} w.location.href = "index.html"; };</script>

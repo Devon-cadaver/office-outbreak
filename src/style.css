@@ -339,3 +339,7 @@ body.endPage .fsBtn { display: none; } /* (it sat on top of SEE YOUR SCORE) */
 #taEnd.f5 > h1 { display: none; }
 /* the row of buttons under the score never runs off the sides: it wraps onto a second line (Kaiju has four buttons there, wider than a small phone) */
 #taEnd .howRow { max-width: 100%; flex-wrap: wrap; justify-content: center; }
+/* ONE GAME AT A TIME (Dec 18 2026, Sean: "Don't all games use the same era and season options? Therefore can't that just be built into the main menu?", "when you pick a town it should just give
+   the option for the town if you beat all towns. Otherwise it should just choose where you left off", "Sub menus are confusing"). The games' own start pages no longer list the towns, the eras or the
+   seasons: those are on the main menu, for every game. What is left here is what belongs to this one game: its storm, monster or craft, how hard it is, HOW TO PLAY, and PLAY. */
+#taStart #taLevels, #taStart #eraRow, #taStart #seasonRow { display: none !important; }
