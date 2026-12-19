@@ -317,6 +317,7 @@ export const sfx = {
   hurt: () => tone(120, 0.25, 'sawtooth', 0.1, -60),
   help: (vol = 0.05) => { tone(660, 0.12, 'square', vol); setTimeout(() => tone(880, 0.2, 'square', vol, -20), 130); },
   // caught by a zombie: thud + scream-ish slide
+  bonecrack: () => { const n = 1 + ((Math.random() * 3) | 0); let w = 0; for (let i = 0; i < n; i++) { noise(0.012 + Math.random() * 0.012, 0.17, 2300 + Math.random() * 2200, 2.5, w); tone(130 + Math.random() * 90, 0.035, 'triangle', 0.055, -60, master, w); w += 0.03 + Math.random() * 0.035; } }, /* (Dec 19 2026, Horde Havoc!: a joint going the wrong way, one to three dry clicks with a dull knock under each; never the same twice) */
   caught: () => { noise(0.25, 0.25, 300, 0.7); tone(220, 0.5, 'sawtooth', 0.12, 300); setTimeout(() => tone(90, 0.4, 'square', 0.1, -50), 120); },
   step: () => { stepFlip = !stepFlip; noise(0.06, 0.07, stepFlip ? 900 : 700, 2); },
   // a zombie. big: a giant or a boss: one loud, deep voice. A recording where the game has asked for them (Zombie Air Raid; the cemetery in Tornado Time!), otherwise the code-made groan

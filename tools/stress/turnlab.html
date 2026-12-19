@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Horde Havoc: the turn, frame by frame (dev only)</title>
+<style>body{margin:0;background:#4a5a4a;font:12px sans-serif;color:#fff;overflow:hidden}#l{position:absolute;inset:0;pointer-events:none}#l div{position:absolute;transform:translateX(-50%);text-align:center;text-shadow:0 1px 2px #000;white-space:nowrap}</style></head>
+<body><div id="l"></div>
+<script type="module">
+/* Dev-only picture of Horde Havoc!'s turning animation (src/horde/turnFx.js) as a film strip: a bitten person at each moment of the
+   1.3 s turn, then the zombie cracking back into its shamble. Two rows: the two mirror images (which arm goes first).
+   ?view=front (default) | game (from above, like the game camera) | back   &run=1 (the person was running, arms in the air)
+   Not part of the game build (vite builds only the game pages). Sets window.__ready when drawn. */
+import * as THREE from 'three';
+import { makeCharacter, animateWalk } from '/src/poster/characters.js';
+import { turnPerson, turnZombie, turnHand, TURN_LEN } from '/src/horde/turnFx.js';
+const q = new URLSearchParams(location.search), view = q.get('view') || 'front';
+const W = innerWidth, H = innerHeight, r = new THREE.WebGLRenderer({ antialias: true }); r.setSize(W, H); r.setPixelRatio(1); document.body.prepend(r.domElement);
+const sc = new THREE.Scene(); sc.background = new THREE.Color(0x56664f); sc.add(new THREE.HemisphereLight(0xeef4ff, 0x4a4a3a, 1.6)); const sun = new THREE.DirectionalLight(0xffffff, 1.7); sun.position.set(3, 8, 6); sc.add(sun);
+const TP = [0, 0.1, 0.3, 0.5, 0.7, 0.92, 1.1, 1.29], TZ = [0, 0.2, 0.4, 0.55, 0.72, 0.9, 1], cols = TP.length + TZ.length, gx = 1.75, gy = 3.3, wide = (cols - 1) * gx;
+const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100), asp = W / H, need = Math.max((wide + 2.4) / asp, gy + 3.4) / 2; cam.left = -need * asp; cam.right = need * asp; cam.top = need; cam.bottom = -need;
+const mid = new THREE.Vector3(wide / 2, 1.1, gy / 2); if (view === 'game') { cam.position.set(mid.x, 14, mid.z + 12); } else cam.position.set(mid.x, mid.y + (view === 'back' ? 0 : 0.6), view === 'back' ? -20 : 20); if (view !== 'game') mid.z = 0; cam.lookAt(mid); cam.updateProjectionMatrix();
+const lab = document.getElementById('l'), tag = (g, text) => { const p = g.position.clone(); p.y = -0.25; p.project(cam); const d = document.createElement('div'); d.style.left = ((p.x + 1) / 2 * W) + 'px'; d.style.top = ((1 - p.y) / 2 * H) + 'px'; d.textContent = text; lab.appendChild(d); };
+[1, -1].forEach((m, row) => { const z = view === 'game' ? row * gy : 0, y = view === 'game' ? 0 : -row * gy + gy / 2 - 0.2; let last = null;
+  TP.forEach((t, i) => { const g = makeCharacter(['pink', 'plaid', 'hivis', 'suit', 'hoodie', 'punk', 'vest', 'worker'][i % 8], { look: 0.31 + row * 0.2 }); if (q.get('run')) g.userData.panic = true; for (let k = 0; k < 6; k++) animateWalk(g, 0.016, q.get('run') ? 1.3 : 0.6);
+    g.userData.turn = { m, a: [1, 1, 1, 1, 1], base: null, by: 0, stage: 0, skin: null }; turnPerson(g, t); g.position.set(i * gx, y, z); sc.add(g); tag(g, (row ? '' : 'bitten ') + t.toFixed(2) + ' s'); last = g; });
+  TZ.forEach((k, i) => { const g = makeCharacter('worker', { zombie: true }); turnHand(last, g); for (let n = 0; n < 3; n++) animateWalk(g, 0.016, 0); turnZombie(g, k); g.position.set((TP.length + i) * gx, y, z); sc.add(g); tag(g, (row ? '' : 'zombie ') + Math.round(k * 100) + '%'); }); });
+r.render(sc, cam); window.__ready = true; window.__len = TURN_LEN;
+</script></body></html>
