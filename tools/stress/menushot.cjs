@@ -6,7 +6,7 @@ const args = process.argv.slice(2), name = args.find((a) => !a.startsWith('--'))
 const SIZES = [['phone', 390, 844], ['wide', 844, 390], ['small', 360, 640], ['tablet', 820, 1180]];
 (async () => { const out = [];
   for (const [label, w, h] of SIZES) { const { browser, ctx } = await launch({ fps: 30, w, h, diag: false, mobile: label !== 'tablet' });
-    await ctx.addInitScript(() => { try { localStorage.setItem('oo_cine', JSON.stringify({ open: false, first: false, offV: 4 })); } catch (e) { /* none */ } });
+    await ctx.addInitScript(() => { try { localStorage.setItem('oo_cine', JSON.stringify({ open: false, first: false, offV: 5 })); } catch (e) { /* none */ } });
     const page = await ctx.newPage(), errs = []; page.on('pageerror', (e) => errs.push(e.message.slice(0, 160)));
     await page.goto(BASE + 'menu.html'); await page.waitForFunction(() => document.body.classList.contains('ready'), null, { timeout: 90000 }); await page.waitForTimeout(1500);
     if (openArg) { await page.evaluate((k) => { const b = document.querySelector(k === 'quick' ? '#quickBtn' : k === 'bonus' ? '#bonusBtn' : k); if (b) b.click(); }, openArg); await page.waitForTimeout(600); }

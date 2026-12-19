@@ -84,7 +84,7 @@ export function camFx(renderer) {
     const s0 = S(); /* nothing to add to the game's own camera (CLASSIC): leave it exactly as the game placed it */
     if (s0.smooth <= 0.01 && !s0.height && s0.zoomK === 1 && !s0.orbit && !s0.dynZoom && !s0.director && !s0.dutch && s0.proj !== 'persp' && !s0.wave && !s0.chroma && !s0.flare && !s0.heat && !s0.slowmo && !waves.length && !flares.length) { BUS.ev.length = 0; rigCam = cam0; rigView = cam0; persp = false; rigged = cam0; smOk = false; return cam0; }
     rigCam = rig(cam0, dt); persp = S().proj === 'persp' && rigCam.isOrthographicCamera; rigView = persp ? perspOf(rigCam) : rigCam; rigged = cam0; return rigView; }
-  function render(scene, cam0) { const view = camOf(cam0), cam = rigCam, dt = fdt; rigged = null; const s = S();
+  function render(scene, cam0) { if (typeof window !== 'undefined' && window.__cineHold) return; /* an ending film is playing on top (cine/ending.js): the game is not drawn under it */ const view = camOf(cam0), cam = rigCam, dt = fdt; rigged = null; const s = S();
     const on = wants(s, view), info = renderer.info, keepReset = info.autoReset;
     const hv = []; for (const o of hud) { hv.push(o.visible); o.visible = false; } /* (the world's own markers are drawn after the effects, sharp) */
     const fog = persp && scene.fog && scene.fog.isFog ? scene.fog : null; if (fog) { fog.near += pDelta; fog.far += pDelta; } /* (the fog is set by distance from the flat camera: the 3D one stands elsewhere) */

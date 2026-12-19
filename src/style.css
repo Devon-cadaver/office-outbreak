@@ -308,3 +308,34 @@ body.paused .foeTag, body.paused .planeArrow, body.paused .poiArrow, body.paused
 .psBox { max-height: 88vh; max-height: 88dvh; } .psTop { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 10px; padding: 0 0 12px; background: #0a0612; box-shadow: 0 10px 10px -8px #0a0612; }
 .psTop h2 { margin: 0 !important; } .psGo { margin: 0; flex: 1 1 100%; font-size: 16px; padding: 10px 14px; }
 @media (max-height: 520px) { .psTop h2 { font-size: 19px !important; } .psGo { flex: 0 1 auto; font-size: 14px; padding: 7px 16px; } }
+/* ---------- the prize page and the score page on one screen, no scrolling (Dec 18 2026, Sean: "resize and reformat the See your score, score page, so it all fits on one small page, i do not like scrolling"). fitScreen.js adds f1 to f5 to the page, one step at a time, until nothing is left to scroll; each step here is a tighter layout. pe: a score page that is a plain list (not Tornado Time!'s radar) ---------- */
+#taPrize, #taEnd { padding: 12px; gap: 10px; }
+#taPrize > h1 { font-size: clamp(26px, min(9vw, 7vh), 56px); }
+#taEnd > h1 { font-size: clamp(30px, min(10vw, 8vh), 72px); }
+body.endPage .fsBtn { display: none; } /* (it sat on top of SEE YOUR SCORE) */
+#taPrize .chests { margin: 0; }
+.prizes { flex-flow: row wrap; justify-content: center; }
+.prizes > * { flex: 0 0 100%; min-width: 0; box-sizing: border-box; }
+.prizes > .doneBtn, .prizes > .shopBtn, .prizes > .skipBtn { flex: 0 1 auto; width: auto; margin: 0; display: block; } /* SEE YOUR SCORE and the shop side by side */
+.prizes > .doneBtn { font-size: 17px; padding: 10px 22px; } .prizes > .shopBtn { font-size: 13px; padding: 8px 12px; }
+#taPrize.f1 { gap: 6px; padding: 8px 10px; } #taPrize.f1 > h1 { font-size: clamp(20px, min(7vw, 5.5vh), 34px); } #taPrize.f1 .chestWhy { display: none; } #taPrize.f1 .prizeWin { font-size: 11.5px; padding: 2px 8px; } #taPrize.f1 .prizeLog { gap: 4px; } #taPrize.f1 .chestHead { margin-bottom: 0; font-size: 13px; }
+#taPrize.f2 > h1 { font-size: 17px; letter-spacing: 1px; text-shadow: 0 2px 0 #5a2f80; } #taPrize.f2 .prizeBox { height: 184px; } #taPrize.f2 .prizes > .doneBtn { font-size: 15px; padding: 8px 16px; } #taPrize.f2 .prizes > .shopBtn, #taPrize.f2 .prizes > .skipBtn, #taPrize.f2 .tryBtn { font-size: 11.5px; padding: 5px 10px; }
+#taPrize.f3 > h1 { display: none; } #taPrize.f3 .prizeWin { font-size: 10.5px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; animation: none; box-sizing: border-box; } #taPrize.f3 .prizeBox { height: 164px; }
+#taPrize.f4 .prizeBox { height: 146px; } #taPrize.f4 .chestHead { font-size: 11.5px; } #taPrize.f4 .prizeLog { max-height: 62px; overflow: hidden; }
+#taPrize.f5 .prizeBox { height: 128px; } #taPrize.f5 .prizeLog { max-height: 40px; }
+@media (orientation: landscape) and (max-height: 560px) { /* a phone held sideways: the prize game on the left, the words and buttons beside it */
+  #taPrize { padding: 8px 12px; gap: 4px; } #taPrize > h1 { font-size: clamp(18px, 7vh, 30px); }
+  #taPrize .prizes { display: grid; grid-template-columns: min(380px, 52vw) minmax(0, 1fr); column-gap: 12px; row-gap: 5px; width: min(100%, 760px); align-items: center; align-content: center; } /* (#taPrize: some pages set #taChests to 420px wide) */
+  .prizes > .prizeBox { grid-column: 1; grid-row: 1 / span 6; align-self: center; } .prizes > :not(.prizeBox) { grid-column: 2; } .prizes > .doneBtn, .prizes > .shopBtn, .prizes > .skipBtn { justify-self: center; } #taPrize .prizes > .skipBtn { font-size: 12px; line-height: 1.2; padding: 6px 10px; letter-spacing: 0; } /* (its words wrap in the narrow column: kept small so it is not a tall block) */
+}
+#taEnd.f1 { gap: 7px; padding: 8px 10px; } #taEnd.f1 > h1 { font-size: clamp(22px, min(8vw, 6.5vh), 40px); } #taEnd.f1 > p { margin: 0; font-size: 13px; max-width: min(94vw, 620px); }
+#taEnd.pe.f1 { flex-flow: row wrap; align-content: center; justify-content: center; column-gap: 8px; } #taEnd.pe.f1::before, #taEnd.pe.f1::after { display: none; } #taEnd.pe.f1 > * { flex: 0 0 100%; box-sizing: border-box; }
+#taEnd.pe.f1 > #taAgain, #taEnd.pe.f1 > .howRow { flex: 0 0 auto; margin: 0; } #taEnd.pe.f1 > #taAgain { font-size: 17px; padding: 10px 22px; } #taEnd.pe.f1 .howRow { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; } #taEnd.pe.f1 .howRow button { font-size: 13px; padding: 6px 12px; margin: 0; }
+#taEnd.pe.f1 > #taStats { display: block; flex: 0 1 auto; width: min(96vw, 900px); font-size: 13px; line-height: 1.25; column-width: 150px; column-gap: 18px; } /* the list in two or more columns, read down each one */
+#taEnd.pe.f1 #taStats tbody { display: contents; } #taEnd.pe.f1 #taStats tr { display: flex; justify-content: space-between; gap: 6px; break-inside: avoid; } #taEnd.pe.f1 #taStats td { padding: 0; } #taEnd.pe.f1 #taStats td:first-child { text-align: left; min-width: 0; } #taEnd.pe.f1 #taStats td:last-child { text-align: right; flex: 0 0 auto; }
+#taEnd.f2 > h1 { font-size: clamp(18px, min(6.5vw, 5.5vh), 30px); text-shadow: 0 2px 0 #5a2f80; } #taEnd.f2 > p { font-size: 12px; } #taEnd.pe.f2 > #taStats { font-size: 12px; line-height: 1.2; column-width: 136px; column-gap: 14px; } #taEnd.pe.f2 > #taAgain { font-size: 15px; padding: 8px 16px; } #taEnd.pe.f2 .howRow button { font-size: 12px; padding: 5px 10px; }
+#taEnd.f3 { gap: 5px; padding: 6px 8px; } #taEnd.f3 > h1 { font-size: 17px; letter-spacing: 1px; } #taEnd.f3 > p { font-size: 11px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } #taEnd.pe.f3 > #taStats { font-size: 11px; column-width: 122px; }
+#taEnd.f4 > p { display: none; } #taEnd.f4 > h1 { font-size: 15px; } #taEnd.pe.f4 > #taStats { font-size: 10px; line-height: 1.12; column-width: 110px; column-gap: 10px; }
+#taEnd.f5 > h1 { display: none; }
+/* the row of buttons under the score never runs off the sides: it wraps onto a second line (Kaiju has four buttons there, wider than a small phone) */
+#taEnd .howRow { max-width: 100%; flex-wrap: wrap; justify-content: center; }

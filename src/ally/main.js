@@ -25,6 +25,7 @@ import { initFullscreen } from '../fullscreen.js';
 import { showHowTo, tip, clearTips } from '../howto.js';
 import { coach, coachSeen, coachIdle, coachBusy, coachFrame, coachClear, tipsSetup } from '../coach.js';
 import { endCard, endClear } from '../endFx.js';
+import { endingArm } from '../cine/ending.js';
 import { sweeper } from '../sweep.js';
 import { goalBtn } from '../goalBtn.js';
 import { LOST } from '../chests.js';
@@ -718,7 +719,7 @@ let outroT = 0;
 let goalT = 0;
 function finish() { if (state !== 'play') return; goalBtn.hide(); restMark(false); state = 'outro'; outroT = 0; boss = null; mb = null; bossBar(null); comboHud(1, 0); foes.clear(); stopMusic(); setPlaneEngine(0); setWind(0); sUp(stick.id); clearTips(); moveTo = null;
   banner('THE DESTRUCTION HAS ENDED!'); sfx.whoosh(); setTimeout(() => sfx.boom(), 350); setTimeout(() => sfx.whoosh(), 1200);
-  { const won = !absorbed && Math.round((bDone / totalB) * 100) >= L().goal && poiOrder.filter((k) => pois[k].done).length >= Math.min(L().need, poiOrder.length); endCard(MODE === 'endless' ? null : won, won || absorbed ? null : 'NOT ENOUGH DESTROYED'); } /* LEVEL BEATEN! or LEVEL LOST! (the same test as the score screen's) */
+  { const won = !absorbed && Math.round((bDone / totalB) * 100) >= L().goal && poiOrder.filter((k) => pois[k].done).length >= Math.min(L().need, poiOrder.length); endCard(MODE === 'endless' ? null : won, won || absorbed ? null : 'NOT ENOUGH DESTROYED'); endingArm('ta', (won) && MODE === 'normal' && level === LEVELS.length); /* the last level beaten: the game's film plays before the prize game */ } /* LEVEL BEATEN! or LEVEL LOST! (the same test as the score screen's) */
   if (tw) tw.layers.forEach((Lr) => { Lr.userData.opOut = Lr.material.opacity; }); }
 function outroTick(dt) { outroT += dt; sweptTick(dt); /* (the storm's gone: whatever it had hold of drops) */ const k = Math.min(1, outroT / 2.6), e = Math.pow(1 - k, 1.6);
   if (twObj) { twObj.scale.setScalar(S0 * sizeShown * (0.15 + 0.85 * e)); twObj.position.y = k * 2; for (const Lr of tw.layers) Lr.material.opacity = (Lr.userData.opOut ?? Lr.material.opacity) * e;
@@ -1016,7 +1017,8 @@ function update(dt) {
   // cars and street props
   for (let i = cars.length - 1; i >= 0; i--) { const c = cars[i]; const wp = c.getWorldPosition(tmp), d = Math.hypot(wp.x - px, wp.z - pz); if (d < R + 0.7) { cars.splice(i, 1); twisters.suck(c, tw); carsN++; award(60, wp); grow(0.4); sfx.hit(); } else if (d < pullR('car') && canSweep('car') && Math.random() < dt * catchRate(d, 'car')) { cars.splice(i, 1); sweep(c, 'car'); } }
   /* the Future's flying cars: one the funnel reaches (it has to be tall enough) goes up it like any other car */
-  if (city.sky) for (const g of city.sky.take(px, pz, R + 0.7, tw.H * twObj.scale.y + 0.5)) { const wp = g.getWorldPosition(new THREE.Vector3()); twisters.suck(g, tw, { a: Math.atan2(wp.z - pz, wp.x - px) }); carsN++; award(60, wp, 'FLYING CAR'); grow(0.4); sfx.hit(); }
+  /* Dec 18 2026, Sean: "they seem to take damage in the UFO games but not twister": a storm shorter than the cars fly went under them and nothing happened. Now any storm gets them: one above the funnel's top is torn out of the sky by the wind and comes down beside the storm */
+  if (city.sky) { const top = tw.H * twObj.scale.y + 0.5; for (const g of city.sky.take(px, pz, R + 1.2)) { const wp = g.getWorldPosition(new THREE.Vector3()); if (wp.y <= top) twisters.suck(g, tw, { a: Math.atan2(wp.z - pz, wp.x - px) }); else twisters.scatter([g], new THREE.Vector3(px, 0, pz), 3); carsN++; award(60, wp, 'FLYING CAR'); grow(0.4); sfx.hit(); } }
   if (city.knock(px, pz, R, 0, 0)) { propsN++; award(8, twObj.position); freeKnocked(); }
   sweptTick(dt);
   // traffic: cruise the streets, flee the storm, get thrown

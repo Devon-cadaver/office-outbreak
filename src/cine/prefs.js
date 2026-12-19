@@ -20,7 +20,7 @@ export const CINE_BY = Object.fromEntries(CINE.map((c) => [c.id, c]));
 export const CINE_GAME = { ta: ['tornado.html', '🌪️', 'Tornado Time!'], kj: ['kaiju.html', '🦖', 'Kaiju Madness'], ar: ['airraid.html', '🧟', 'Zombie Air Raid'], bu: ['beamup.html', '🛸', "Beam 'Em Up!"], bl: ['blob.html', '🟣', 'Blob Unleashed!'], hh: ['horde.html', '🧠', 'Horde Havoc!'] };
 
 const KEY = 'oo_cine';
-const DEF = () => ({ open: false, first: true, offV: 0, rand: true, avoid: true, reduced: null, pick: null, bag: [], cycle: [], last: null, lastGame: null, seen: {}, watched: {}, firstDone: {} });
+const DEF = () => ({ open: false, first: false, end: true, endDone: {}, offV: 0, rand: true, avoid: true, reduced: null, pick: null, bag: [], cycle: [], last: null, lastGame: null, seen: {}, watched: {}, firstDone: {} });
 let S = null;
 function load() { if (S) return S; S = DEF(); try { const v = JSON.parse(localStorage.getItem(KEY) || 'null'); if (v && typeof v === 'object') for (const k of Object.keys(S)) if (v[k] !== undefined && (S[k] === null || typeof v[k] === typeof S[k])) S[k] = v[k]; } catch (e) { console.warn('cinematics: saved settings unreadable, starting fresh', e); }
   for (const k of ['bag', 'cycle']) if (!Array.isArray(S[k])) S[k] = [];
@@ -38,10 +38,15 @@ function load() { if (S) return S; S = DEF(); try { const v = JSON.parse(localSt
      confusing because you can't tell why it's playing it. So we might have to just fall back to the original intro": the openings are off for
      everyone (the original intro plays) and a game's own film plays the first time that game is picked, once; the count starts again so
      everyone sees them that way. Both can still be switched in the CINEMA settings */
-  if (!(S.offV >= 4)) { S.open = false; S.first = true; S.firstDone = {}; S.offV = 4; } for (const k of ['seen', 'watched', 'firstDone']) if (!S[k] || typeof S[k] !== 'object' || Array.isArray(S[k])) S[k] = {}; return S; }
+  if (!(S.offV >= 4)) { S.open = false; S.first = true; S.firstDone = {}; S.offV = 4; }
+  /* Dec 18 2026 (later), Sean: "i am seeing issues with how the cinematics start. lets just put them at the end of the last round of the last level for
+     their games. they dont seem to work right at the main menu or played as the first thing in a new game": the openings and the first-time game
+     films are off for everyone, and their switches are gone from the CINEMA settings; a game's film plays when its last level is beaten
+     (end, on unless switched off there; endDone: how many each game has shown that way). cine/ending.js */
+  if (!(S.offV >= 5)) { S.open = false; S.first = false; S.offV = 5; } for (const k of ['seen', 'watched', 'firstDone', 'endDone']) if (!S[k] || typeof S[k] !== 'object' || Array.isArray(S[k])) S[k] = {}; return S; }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* saving blocked: kept for this visit */ } try { dispatchEvent(new Event('oo-cine')); } catch { /* ignore */ } }
 export function cinePrefs() { return load(); }
-export function setCinePref(k, v) { load(); if (!['open', 'first', 'rand', 'avoid', 'reduced', 'pick'].includes(k)) return; S[k] = v; save(); }
+export function setCinePref(k, v) { load(); if (!['open', 'first', 'end', 'rand', 'avoid', 'reduced', 'pick'].includes(k)) return; S[k] = v; save(); }
 /* reload from storage (a test, or another tab) */
 export function cineReload() { S = null; return load(); }
 
@@ -73,6 +78,7 @@ export const cineDiscovered = () => CINE.filter((c) => load().seen[c.id]).length
 export const cineAllWatched = () => CINE.every((c) => load().watched[c.id]);
 /* a game's first-time film has played (or been skipped): how many of that game's films have, so a game with three shows one on each
    of its first three visits. v: a number to set the count */
+export function cineEndDone(game) { load(); S.endDone[game] = (+S.endDone[game] || 0) + 1; save(); } /* an ending film was shown for this game (cine/ending.js) */
 export function cineFirstDone(game, v = true) { load(); S.firstDone[game] = v === true ? (+S.firstDone[game] || 0) + 1 : +v || 0; save(); }
 /* REDUCED CINEMATIC MOTION: its own switch, or (never set) whatever the camera's Reduced motion and the device say */
 export function cineReduced(camReduced = false) { const r = load().reduced; return r === null ? !!camReduced || (typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches) : !!r; }

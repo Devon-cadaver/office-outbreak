@@ -24,6 +24,7 @@ const GAMES = ['claw', 'wheel', 'egg'], WORLD_ODDS = 1 / 3;
 // which go of a prize game drops the world skin: one of them 1 time in 3, none (-1) otherwise
 export const worldGoFor = (goes, p = WORLD_ODDS) => (Math.random() < p ? (Math.random() * goes) | 0 : -1);
 import { ICON, SETS, NAMES, MINI } from './prizeGames.js';
+import { endingPlay } from './cine/ending.js';
 /* which game's page this is: each has its own set of prize games (prizeGames.js) and its own turn counter, so they alternate */
 const SET = /kaiju/.test(location.pathname) ? 'kaiju' : /airraid/.test(location.pathname) ? 'air' : /beamup/.test(location.pathname) ? 'ufo' : /tornado/.test(location.pathname) ? 'tornado' : '';
 
@@ -39,6 +40,7 @@ export function prizeTaker(goes, extra = null, only = null, lost = false) {
 // tryIt(res): a game whose won skins don't go straight on (Kaiju Madness: the skin is for one monster, you may be playing
 // another) returns { label, go } for a TRY IT button under that win, or null; go() switches it on and returns the button's new text
 export function showPrizes(el, goes, why = '', onShop = null, extra = null, onDone = null, special = 'kaiju', only = null, lost = false, tryIt = null) {
+  if (endingPlay(() => showPrizes(el, goes, why, onShop, extra, onDone, special, only, lost, tryIt))) { el.innerHTML = ''; return; } /* the last level was beaten: the game's film first (cine/ending.js), the prize game when it is over */
   const list = SETS[SET] || GAMES, key = 'prize_game' + (SET ? '_' + SET : ''), force = new URLSearchParams(location.search).get('mini'); let n = 0; try { n = +localStorage.getItem(key) || 0; localStorage.setItem(key, String(n + 1)); } catch { /* ignore */ }
   const game = force && (MINI[force] || GAMES.includes(force)) ? force : list[n % list.length]; /* ?mini=NAME: play that one (testing) */
   el.innerHTML = ''; el.classList.remove('hidden'); el.classList.add('prizes');
@@ -55,7 +57,7 @@ export function showPrizes(el, goes, why = '', onShop = null, extra = null, onDo
   const skipFor = () => Math.round(SKIP_COINS * left / Math.max(1, goes) * 100) / 100;
   const finish = () => { const k = el.querySelector('.skipBtn'); if (k) k.remove();
     if (left <= 0 && onDone && !el.querySelector('.doneBtn')) { const d = document.createElement('button'); d.className = 'doneBtn'; d.textContent = 'SEE YOUR SCORE ▶'; d.addEventListener('click', (ev) => { ev.stopPropagation(); onDone(); }); el.appendChild(d); }
-    if (left <= 0 && onShop && !el.querySelector('.shopBtn')) { const s = document.createElement('button'); s.className = 'ghost shopBtn'; s.textContent = '🪙 SPEND COINS IN THE SKIN SHOP'; s.addEventListener('click', (ev) => { ev.stopPropagation(); onShop(); }); el.appendChild(s); } };
+    if (left <= 0 && onShop && !el.querySelector('.shopBtn')) { const s = document.createElement('button'); s.className = 'ghost shopBtn'; s.textContent = '🪙 SKIN SHOP'; /* (short, so it sits beside SEE YOUR SCORE) */ s.addEventListener('click', (ev) => { ev.stopPropagation(); onShop(); }); el.appendChild(s); } };
   const won = (res) => { line(res); const b = take.bonus(); if (b) line(b); offer(res); draw(); if (left <= 0) finish(); else { const k = el.querySelector('.skipBtn'); if (k) k.textContent = skipLabel(); } };
   const skipLabel = () => '⏭ SKIP' + (left < goes ? ' THE REST' : ' THE PRIZE GAME') + ': TAKE +' + skipFor() + ' 🪙';
   if (goes > 0) { const k = document.createElement('button'); k.className = 'ghost skipBtn'; k.textContent = skipLabel(); k.addEventListener('click', (ev) => { ev.stopPropagation(); if (left <= 0) return; const c = skipFor(); left = 0; addCoins(c); box.classList.add('skipped'); line({ kind: 'coin', text: '+' + c + (c === 1 ? ' coin' : ' coins') + ': prize game skipped' }); draw(); finish(); }); el.appendChild(k); }

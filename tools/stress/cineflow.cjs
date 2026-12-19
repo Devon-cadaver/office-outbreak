@@ -1,4 +1,7 @@
-/* Opening cinematics: the flows around them (dev only). One software-drawn page at a time.
+/* Cinematics: the flows around them (dev only). One software-drawn page at a time.
+   Since Dec 18 2026 (v1.91.1) a game's film plays when its last level is beaten (tools/stress/endfilm.cjs checks that); the opening and the
+   first-time films are off for everyone and their switches are gone from the CINEMA settings. Their code is still there, so launch and first
+   switch them on by hand (in the save) and check it still works; a new player gets no film at either place.
    node tools/stress/cineflow.cjs [launch|fail|robust|gallery|leak|first|games|all]
    launch:  the real start (index.html). A new player (nothing saved) gets the original intro, no film (Dec 18 2026). With OPENING CINEMATICS
             switched on in the CINEMA -> TAP TO PLAY over a film's first frame, the tap starts film and song together, the
@@ -33,7 +36,7 @@ const cineGone = (page) => page.waitForFunction(() => !document.getElementById('
       await page.waitForTimeout(600); await page.mouse.click(400, 300); const menu0 = await page.waitForFunction(() => document.getElementById('app').contentWindow.document.body.classList.contains('ready'), null, { timeout: 60000 }).then(() => true, () => false);
       const p = await page.evaluate(() => JSON.parse(document.getElementById('app').contentWindow.localStorage.getItem('oo_cine') || 'null'));
       ok('launch, new player: the original intro plays (no film), then TAP TO PLAY, then the menu', tapUp && !a.film && !a.cineEl && menu0, { tapUp, ...a, menu0, saved: p, errs: errs.length, errList: errs.slice(0, 3) });
-      await page.evaluate(() => localStorage.setItem('oo_cine', JSON.stringify({ open: true, first: false, offV: 4 }))); await page.goto('about:blank'); /* from here: OPENING CINEMATICS switched on, as the CINEMA settings would */ }
+      await page.evaluate(() => localStorage.setItem('oo_cine', JSON.stringify({ open: true, first: false, offV: 5 }))); await page.goto('about:blank'); /* from here: openings switched on in the save by hand (the switch left the CINEMA settings on Dec 18 2026) */ }
     const state = () => page.evaluate(() => { const w = document.getElementById('app').contentWindow, b = w.document.body.classList, c = w.__menu.cine, st = window.__radio.songState(); return { id: w.__menu.cineId, tap: b.contains('tap'), ready: b.contains('ready'), phase: c && c.phase, t: c ? +(+c.t).toFixed(2) : -1, song: st && !st.paused ? st.src : null, songT: st ? +st.t.toFixed(2) : -1, cineEl: !!w.document.getElementById('cine'), tapSeen: +getComputedStyle(w.document.getElementById('tap')).opacity > 0.5 }; });
     const open = async () => { await page.goto(BASE + 'index.html'); return page.waitForFunction(() => { const w = document.getElementById('app').contentWindow; return w && w.__menu && w.__menu.cine && w.__menu.cine.phase === 'ready'; }, null, { timeout: 120000 }).then(() => true, () => false); };
     const up1 = await open(); await page.waitForTimeout(2500); const wait1 = await state(); /* nothing moves and nothing plays until the tap */
@@ -98,11 +101,11 @@ const cineGone = (page) => page.waitForFunction(() => !document.getElementById('
       const r = opened ? await replay('cow') : {}; const st = await page.evaluate(() => JSON.parse(localStorage.getItem('oo_cine')));
       const bagSame = JSON.stringify(st.bag) === bag0;
       ok('gallery: open, replay, come back; bag untouched', opened && r.started && r.back && bagSame && n0 === ALL.length, { cards: n0, ...r, bagSame, seenCow: st.seen.cow, errs: errs.length });
-      /* settings: randomize off shows the pick list; avoid repeats; reduced motion buttons */
-      await page.click('#cineBox input[data-k=rand]'); const pickShown = await page.$('#cineBox select[data-k=pick]') !== null;
-      await page.selectOption('#cineBox select[data-k=pick]', 'fight').catch(() => {}); await page.click('#cineBox [data-rm="true"]');
-      const p = await page.evaluate(() => JSON.parse(localStorage.getItem('oo_cine'))); await page.click('#cineBox input[data-k=rand]'); await page.click('#cineBox [data-rm="null"]');
-      ok('gallery: settings switch and save', pickShown && p.rand === false && p.pick === 'fight' && p.reduced === true, { pickShown, rand: p.rand, pick: p.pick, reduced: p.reduced });
+      /* settings (Dec 18 2026): one switch, ENDING FILMS, and the reduced motion buttons; the opening, first-time and shuffle switches are gone */
+      const gone = await page.evaluate(() => ['open', 'first', 'rand', 'avoid'].every((k) => !document.querySelector('#cineBox input[data-k=' + k + ']')) && !document.querySelector('#cineBox select[data-k=pick]'));
+      const end0 = await page.evaluate(() => JSON.parse(localStorage.getItem('oo_cine')).end); await page.click('#cineBox input[data-k=end]'); await page.click('#cineBox [data-rm="true"]');
+      const p = await page.evaluate(() => JSON.parse(localStorage.getItem('oo_cine'))); await page.click('#cineBox input[data-k=end]'); await page.click('#cineBox [data-rm="null"]'); const p2 = await page.evaluate(() => JSON.parse(localStorage.getItem('oo_cine')));
+      ok('gallery: settings switch and save', gone && end0 === true && p.end === false && p.reduced === true && p2.end === true, { oldSwitchesGone: gone, end0, end: p.end, reduced: p.reduced, endBack: p2.end });
       await page.click('#cineBox [data-a=done]'); const closed = await page.evaluate(() => !document.getElementById('cineBox'));
       ok('gallery: DONE closes it', closed, {});
     }
@@ -125,8 +128,10 @@ const cineGone = (page) => page.waitForFunction(() => !document.getElementById('
   if (want('first')) {
     const page = await ctx.newPage(), errs = watch(page);
     await page.goto(BASE + 'menu.html'); await page.waitForTimeout(1200);
-    await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('oo_cine') || '{}'); void s; localStorage.removeItem('oo_cine'); localStorage.removeItem('oo_first_song_bu'); }); /* (a new player, nothing saved: first-time films are on) */
+    await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('oo_cine') || '{}'); void s; localStorage.removeItem('oo_cine'); localStorage.removeItem('oo_first_song_bu'); }); /* (a new player, nothing saved) */
     await page.reload(); await page.waitForTimeout(1500);
+    const newNone = await page.evaluate(() => window.__firstIntro('beamup.html?quick=1')); /* Dec 18 2026: no film the first time a game is picked */
+    await page.evaluate(() => localStorage.setItem('oo_cine', JSON.stringify({ first: true, offV: 5 }))); await page.reload(); await page.waitForTimeout(1500); /* (from here: first-time films switched on in the save by hand) */
     const took = await page.evaluate(() => window.__goGame('beamup.html?quick=1')); /* (as QUICK PLAY and SURPRISE ME send it) */
     const played = await page.waitForFunction(() => !!document.getElementById('cine'), null, { timeout: 30000 }).then(() => true, () => false);
     await page.waitForFunction(() => !!document.querySelector('#cine canvas'), null, { timeout: 30000 }).catch(() => {}); await page.waitForTimeout(1500);
@@ -138,7 +143,7 @@ const cineGone = (page) => page.waitForFunction(() => !document.getElementById('
     const song = await page.evaluate(() => localStorage.getItem('oo_first_song_bu')), none = await page.evaluate(() => window.__firstIntro('store.html')); /* (not a game: no film) */
     await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('oo_cine')); s.firstDone.bu = 3; localStorage.setItem('oo_cine', JSON.stringify(s)); }); await page.reload(); await page.waitForTimeout(1200);
     const again = await page.evaluate(() => window.__firstIntro('beamup.html'));
-    ok('first-time film: a new player picks a game, its first film plays, then the game opens at the address asked for; none left -> none; a page that is not a game has none', played && went && /WE COME IN PIECES/.test(which) && s.first === true && s.firstDone.bu === 1 && song === '1' && none === false && again === false, { played, seenNow: which, went, first: s.first, firstDone: s.firstDone, ownSongMarked: song, notAGame: none, again, errs: errs.filter((e) => !/beamup|three|WebGL/i.test(e)).length });
+    ok('first-time film: a new player gets none; switched on by hand, a game picked plays its first film, then the game opens at the address asked for; none left -> none; a page that is not a game has none', newNone === false && played && went && /WE COME IN PIECES/.test(which) && s.first === true && s.firstDone.bu === 1 && song === '1' && none === false && again === false, { played, seenNow: which, went, first: s.first, firstDone: s.firstDone, ownSongMarked: song, notAGame: none, again, errs: errs.filter((e) => !/beamup|three|WebGL/i.test(e)).length });
     void took; await page.close();
   }
 

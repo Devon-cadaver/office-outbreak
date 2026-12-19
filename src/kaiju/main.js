@@ -44,6 +44,7 @@ import { createSpells } from './spells.js';
 import { anatomyOf, massOf, lungeR, bodyR, bodyH, collide, GRAB, VERB, pickGrab, grabThen, makeBrain, think, readStroke, strokeIcon } from './brawl.js';
 import { createFoes } from '../ally/foes.js';
 import { endCard, endClear } from '../endFx.js';
+import { endingArm } from '../cine/ending.js';
 import { sweeper } from '../sweep.js';
 import { goalBtn } from '../goalBtn.js';
 import { createPoiFx } from '../ally/poiFx.js';
@@ -1403,7 +1404,7 @@ let outroT = 0, camHold = false, bike = null;
 let goalT = 0;
 function finish() { if (state !== 'play') return; goalBtn.hide(); boss = null; mbClear(); bossBar(null); comboHud(1, 0); foes.clear(); state = 'outro'; outroT = 0; camHold = false; bike = null; bout = null; meToss = null; finishing = false; rangedBtn.classList.add('hidden'); finishBtn.classList.add('hidden'); megaBtn.classList.add('hidden'); mini = null; miniEl.className = 'hidden'; stopMusic(); setPlaneEngine(0); sUp(stick.id); clearTips(); moveTo = null; megaT = 0; megaEl.className = 'hidden';
   banner(totalD ? 'THE TOWN WAS DESTROYED' : 'THE MADNESS HAS ENDED!'); me.act('cast'); sfx.boom(); setTimeout(() => sfx.whoosh(), 500); setTimeout(() => sfx.blast(), 1300);
-  { const won = !died && Math.round((bDone / totalB) * 100) >= L().goal && poiOrder.filter((k) => pois[k].done).length >= Math.min(L().need, poiOrder.length); endCard(MODE === 'endless' ? null : won, won ? null : 'NOT ENOUGH DESTROYED'); } } /* LEVEL BEATEN! or LEVEL LOST! (the score screen's test) */
+  { const won = !died && Math.round((bDone / totalB) * 100) >= L().goal && poiOrder.filter((k) => pois[k].done).length >= Math.min(L().need, poiOrder.length); endCard(MODE === 'endless' ? null : won, won ? null : 'NOT ENOUGH DESTROYED'); endingArm('kj', (won) && MODE === 'normal' && level === LEVELS.length); /* the last level beaten: the game's film plays before the prize game */ } } /* LEVEL BEATEN! or LEVEL LOST! (the score screen's test) */
 // Mike leaves town on his chopper: it bursts up out of the street (0-0.9 s), he hops on (0.9-1.5), revs, and guns it
 function rideOff(dt) { const g = me.g, T = outroT, s = g.scale.x;
   if (!bike) { bike = buildChopper(me.hammer ? undefined : me.def.pal[0]); bike.g.position.set(1.2, -1.6, 0.22); g.add(bike.g); bike.v = 0; sfx.boom(); }
@@ -1586,7 +1587,7 @@ function update(dt) {
   // auto-fight: it swats the nearest car, soldier or tank in reach, and brawls with a rival
   meleeCd -= dt;
   for (let i = cars.length - 1; i >= 0; i--) { const q = cars[i].getWorldPosition(tmp); if (Math.hypot(q.x - px, q.z - pz) < R + 0.6) { const c = cars[i]; cars.splice(i, 1); blowCar(c, q.clone()); me.act('hit'); } }
-  if (city.sky) for (const q of skyKnock(city, twisters, fx, px, pz, R + 0.4, me.mouth.getWorldPosition(new THREE.Vector3()).y + 1)) { carsN++; award(80, q, 'FLYING CAR'); grow(0.5); me.act('hit'); } /* a flying car no higher than its head is swatted out of the sky */
+  if (city.sky) for (const q of skyKnock(city, twisters, fx, px, pz, R + 0.4, me.mouth.getWorldPosition(new THREE.Vector3()).y + 4.5)) { carsN++; award(80, q, 'FLYING CAR'); grow(0.5); me.act('hit'); } /* a flying car it can reach up to is swatted out of the sky (Dec 18 2026: the reach was only just over its head, so a monster at its starting size walked under every one of them) */
   if (city.knock(px, pz, R, 0, 0)) freeKnocked();
   if (meleeCd <= 0) {
     let target = null, td = 1e9; const consider = (pos, extra, kind, ref) => { const d = Math.hypot(pos.x - px, pos.z - pz); if (d < R + extra && d < td) { td = d; target = { kind, ref, pos }; } };

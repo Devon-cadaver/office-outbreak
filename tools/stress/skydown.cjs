@@ -13,7 +13,7 @@ const URLS = { tornado: 'tornado.html?quick&nocoach', kaiju: 'kaiju.html?quick&n
 const HOOK = { tornado: '__ta', kaiju: '__kj', air: '__ar', beam: '__bu', blob: '__bl', horde: '__hh' };
 (async () => {
   const { browser, ctx } = await launch({ fps: 30, w: 800, h: 450, gpu: GPU, diag: false });
-  await ctx.addInitScript(() => { try { localStorage.setItem('dc_era', 'future'); localStorage.setItem('oo_cine', JSON.stringify({ open: false, first: false, offV: 4 })); } catch (e) { /* none */ }
+  await ctx.addInitScript(() => { try { localStorage.setItem('dc_era', 'future'); localStorage.setItem('oo_cine', JSON.stringify({ open: false, first: false, offV: 5 })); } catch (e) { /* none */ }
     /* park the first flying car at a spot (it stays there until a game takes it); n(): how many are still flying */
     window.__park = (x, y, z) => { const k = window.__sky.cars[0]; if (!k) return null; k.alongX = true; k.lane = z; k.s = x; k.y = y; k.v = 0; k.span = 1e9; window.__parked = k; return k.g; };
     window.__repark = (x, y, z) => { const k = window.__parked; if (k && window.__sky.cars.includes(k)) { k.lane = z; k.s = x; k.y = y; } };
@@ -33,20 +33,18 @@ const HOOK = { tornado: '__ta', kaiju: '__kj', air: '__ar', beam: '__bu', blob: 
         const sc0 = await page.evaluate(() => document.body.innerText.length); void sc0;
         let n0 = await page.evaluate(() => window.__n()); await page.evaluate(() => { const p = __ta.stormPos; window.__park(p.x, 1.2, p.z); });
         await step('a car parked low in the funnel goes up it', n0, await drops(n0, 40, () => { const p = __ta.stormPos; window.__repark(p.x, 1.2, p.z); }), { car: await thrown() });
-        n0 = await page.evaluate(() => window.__n()); await page.evaluate(() => { const p = __ta.stormPos; window.__park(p.x, 5.6, p.z); });
-        const small = await drops(n0, 6, () => { const p = __ta.stormPos; window.__repark(p.x, 5.6, p.z); }); r.reachSmall = { height: 5.6, taken: small >= 0, scale: await page.evaluate(() => +__ta.twObj.scale.y.toFixed(2)) };
-        if (small < 0) { await page.evaluate(() => { __ta.mass = __ta.massTarget; }); await page.waitForTimeout(3000);
-          await step('at full size the funnel reaches a car at its real height (5.6)', n0, await drops(n0, 40, () => { const p = __ta.stormPos; window.__repark(p.x, 5.6, p.z); }), { scale: await page.evaluate(() => +__ta.twObj.scale.y.toFixed(2)), car: await thrown() }); }
+        n0 = await page.evaluate(() => window.__n()); await page.evaluate(() => { const p = __ta.stormPos; window.__park(p.x, 8.0, p.z); });
+        await step('a storm at its starting size brings down a car flying at 8.0, above its funnel', n0, await drops(n0, 20, () => { const p = __ta.stormPos; window.__repark(p.x, 8.0, p.z); }), { scale: await page.evaluate(() => +__ta.twObj.scale.y.toFixed(2)), car: await thrown() });
       } else if (game === 'kaiju') {
         let n0 = await page.evaluate(() => window.__n()); await page.evaluate(() => { const p = __kj.me.g.position; window.__park(p.x, 1.0, p.z); });
         await step('a car parked at the monster is swatted', n0, await drops(n0, 40, () => { const p = __kj.me.g.position; window.__repark(p.x, 1.0, p.z); }), { car: await thrown() });
-        n0 = await page.evaluate(() => window.__n()); await page.evaluate(() => { const p = __kj.me.g.position; window.__park(p.x, 5.6, p.z); });
-        const small = await drops(n0, 6, () => { const p = __kj.me.g.position; window.__repark(p.x, 5.6, p.z); }); r.reachSmall = { height: 5.6, taken: small >= 0, meScale: await page.evaluate(() => +(+__kj.meScale).toFixed(2)) };
-        if (small < 0) { await page.evaluate(() => { __kj.mass = 1e6; }); await page.waitForTimeout(6000);
-          const big = await drops(n0, 30, () => { const p = __kj.me.g.position; window.__repark(p.x, 5.6, p.z); }); r.reachBig = { height: 5.6, taken: big >= 0, meScale: await page.evaluate(() => +(+__kj.meScale).toFixed(2)) }; }
+        n0 = await page.evaluate(() => window.__n()); await page.evaluate(() => { const p = __kj.me.g.position; window.__park(p.x, 8.4, p.z); });
+        await step('a monster at its starting size swats a car flying at 8.4', n0, await drops(n0, 20, () => { const p = __kj.me.g.position; window.__repark(p.x, 8.4, p.z); }), { meScale: await page.evaluate(() => +(+__kj.meScale).toFixed(2)), car: await thrown() });
       } else if (game === 'air') {
         const n0 = await page.evaluate(() => window.__n()); await page.evaluate(() => { const k = window.__sky.cars[0]; window.__parked = k; const p = k.g.position; __ar.hitThings(p.x, p.z, 'rocket'); });
         await step('a bomb or rocket bursting under a flying car brings it down', n0, await drops(n0, 10), { car: await thrown() });
+        /* (the gun does not fire inside the base ring, where the round starts: move the craft out of it first) */ await page.evaluate(() => { const c = __ar.craft; c.pos.x += 16; }); await page.waitForTimeout(1500); const n1 = await page.evaluate(() => window.__n()); const tap = await page.evaluate(() => { const c = __ar.craft, g = window.__park(c.pos.x + Math.sin(c.head) * 6, 6, c.pos.z + Math.cos(c.head) * 6); return new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(() => { const p = __ar.toScreen(g.position, g.position.y); __ar.tapAt(p.x, p.y); res({ x: Math.round(p.x), y: Math.round(p.y), on: p.on, locked: !!(__ar.lock && __ar.lock.sky), baseD: +c.baseD.toFixed(1) }); }))); });
+        await step('a tap on a flying car locks on and the nose gun shoots it down', n1, tap.locked ? await drops(n1, 40) : -1, { tap, car: await thrown() });
       } else if (game === 'beam') {
         let n0 = await page.evaluate(() => window.__n()); await page.evaluate(() => { const s = __bu.shipObj; window.__park(s.x, s.y + 0.6, s.z); });
         await step('a flying car the craft runs into is rammed', n0, await drops(n0, 40, () => { const s = __bu.shipObj; window.__repark(s.x, s.y + 0.6, s.z); }), { car: await thrown() });
@@ -54,6 +52,12 @@ const HOOK = { tornado: '__ta', kaiju: '__kj', air: '__ar', beam: '__bu', blob: 
         await step('a big blast under a flying car brings it down', n0, await drops(n0, 10), { car: await thrown() });
         n0 = await page.evaluate(() => window.__n()); const tap = await page.evaluate(() => { const s = __bu.shipObj; const g = window.__park(s.x + 2.5, 6, s.z + 1.5); return new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(() => { const p = __bu.toScreen(g.position); __bu.tapAt(p.x, p.y); res({ x: Math.round(p.x), y: Math.round(p.y), on: p.on }); }))); });
         await step('a tap on a flying car shoots it down with the death ray', n0, await drops(n0, 40), { tap, car: await thrown() });
+        /* the cars on the ground (Dec 18 2026: "all cars should take damage"): a tap on a driving car, then on a parked one */
+        const until = async (fn, secs) => { const t0 = Date.now(); while (Date.now() - t0 < secs * 1000) { if (await page.evaluate(fn)) return +((Date.now() - t0) / 1000).toFixed(1); await page.waitForTimeout(250); } return -1; };
+        const d0 = await page.evaluate(() => { const s = __bu.shipObj, L = __bu.drivers.slice().sort((a, b) => Math.hypot(a.g.position.x - s.x, a.g.position.z - s.z) - Math.hypot(b.g.position.x - s.x, b.g.position.z - s.z)), d = L[0]; if (!d) return null; window.__drv = d; const p = __bu.toScreen(d.g.position); __bu.tapAt(p.x, p.y); return { n: __bu.drivers.length, x: Math.round(p.x), y: Math.round(p.y) }; });
+        { const took = d0 ? await until(() => !__bu.drivers.includes(window.__drv), 60) : -1; r.steps.push({ name: 'a tap on a driving car wrecks it with the death ray', ok: took >= 0, secs: took, tap: d0, drivers: await page.evaluate(() => __bu.drivers.length) }); }
+        const p0 = await page.evaluate(() => { const s = __bu.shipObj, L = __bu.town.city.props.filter((p) => p.kind === 'car' && !p.knocked).sort((a, b) => Math.hypot(a.x - s.x, a.z - s.z) - Math.hypot(b.x - s.x, b.z - s.z)), pr = L[0]; if (!pr) return null; window.__prk = pr; const p = __bu.toScreen(new __bu.THREE.Vector3(pr.x, 0.4, pr.z)); __bu.tapAt(p.x, p.y); return { parked: L.length, x: Math.round(p.x), y: Math.round(p.y) }; });
+        { const took = p0 ? await until(() => !!window.__prk.knocked, 60) : -1; r.steps.push({ name: 'a tap on a parked car wrecks it with the death ray', ok: took >= 0, secs: took, tap: p0 }); }
       } else if (game === 'blob') {
         let n0 = await page.evaluate(() => window.__n()); await page.evaluate(() => { const c = __bl.blob.G.c; window.__park(c.x, 0.9, c.z); });
         await step('a car parked at the blob is swallowed', n0, await drops(n0, 40, () => { const c = __bl.blob.G.c; window.__repark(c.x, 0.9, c.z); }), { cars: await page.evaluate(() => __bl.stats.car || 0), R: await page.evaluate(() => +__bl.blob.R.toFixed(2)) });

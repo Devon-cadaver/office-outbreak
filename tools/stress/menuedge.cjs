@@ -12,7 +12,7 @@ const CASES = {
   futureFraction: seed({ dc_era: 'future', ta_level_future: '7.9', ta_last_future: '6.01' }),
   huge: seed({ ta_level: '1e308', ta_last: '-4', oo_coins: '1e308', oo_surprise: 'nowhere.html' }),
   infinite: seed({ ta_level: 'Infinity', ta_last: 'Infinity', dc_era: 'someday' }),
-  veteran: seed({ dc_era: 'future', ta_level_future: '12', ta_last_future: '12', oo_coins: '5731', oo_cine: JSON.stringify({ open: false, first: false, offV: 4 }) }),
+  veteran: seed({ dc_era: 'future', ta_level_future: '12', ta_last_future: '12', oo_coins: '5731', oo_cine: JSON.stringify({ open: false, first: false, offV: 5 }) }),
   nostorage: `(() => { Object.defineProperty(window, 'localStorage', { configurable: true, get() { throw new DOMException('blocked', 'SecurityError'); } }); })();`,
 };
 (async () => { const only = process.argv[2] ? process.argv[2].split(',') : Object.keys(CASES), res = [];

@@ -32,6 +32,7 @@ import { createPoiFx } from '../ally/poiFx.js';
 import { buildTown, POI } from '../ufo/town.js';
 import { createArmy } from '../ufo/army.js';
 import { endCard, endClear } from '../endFx.js';
+import { endingArm } from '../cine/ending.js';
 import { sweeper } from '../sweep.js';
 import { goalBtn } from '../goalBtn.js';
 import { createBlob, STAGES, stageOf, rToMass } from './blob.js';
@@ -607,7 +608,7 @@ let timeBonus = 0;
 function finish(kind) { if (state !== 'play') return; if (goalBtn.on) kind = 'win'; /* the goals were met before it stayed on */ goalBtn.hide(); state = 'outro'; outro = { kind, t: 0 }; bossBar(null); comboHud(1, 0); clearTips(); moveTo = null; press = null; blob.G.move = null; stick.style.display = 'none'; for (const k of poiOrder) if (pois[k].arrow) pois[k].arrow.style.display = 'none';
   if (kind === 'win') { timeBonus = round(tLeft) * 60; score += timeBonus; banner('🏆 THE TOWN IS YOURS!'); if (timeBonus) popup(V3(blob.G.c.x, blob.R, blob.G.c.z), '+' + timeBonus + ' TIME BONUS', '#ffd24a'); gs.power(); after(0.4, () => gs.wave()); }
   else if (kind === 'dead') { banner('💀 SPLATTERED!'); bs('hurt', { big: blob.R }); jolt(0.8); flashT = 0.25; fx.shock(V3(blob.G.c.x, 0.1, blob.G.c.z), 2 + blob.R * 2, 0x2a2440, 0.5); }
-  else banner("⏰ TIME'S UP!"); if (MODE !== 'endless') endCard(kind === 'win'); }
+  else banner("⏰ TIME'S UP!"); if (MODE !== 'endless') endCard(kind === 'win'); endingArm('bl', (kind === 'win') && MODE === 'normal' && level === LEVELS.length); /* the last level beaten: the game's film plays before the prize game */ }
 function outroTick(dt) { const o = outro; o.t += dt; runTimers(dt); played += dt; if (o.kind === 'dead') blob.setMass(max(2.2, blob.G.m * (1 - dt * 1.6))); blob.update(dt, cam); army.update(dt); for (let i = blasts.length - 1; i >= 0; i--) if (!blasts[i].update(dt)) blasts.splice(i, 1); setT('taScore', score); if (o.t >= 2.8) finishNow(); }
 function finishNow() { state = 'over'; stopMusic(); clearTips(); army.clear(); foes.clear(); $('buEnergy').classList.add('off'); for (const o of pops) { o.t = 0; o.el.style.display = 'none'; }
   const done = poiOrder.filter((k) => pois[k].done), kind = outro ? outro.kind : 'time', cleared = kind === 'win', p = pct(), lv = level, n = (k) => stats[k] || 0, was = unlocked();

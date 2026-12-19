@@ -6,7 +6,7 @@ const GAMES = ['tornado', 'kaiju', 'airraid', 'beamup', 'blob', 'horde'];
 const URLS = ['index.html', 'menu.html', 'store.html', 'store.html?from=horde', 'store.html?from=tornado', 'editor.html', 'zombieville.html', 'deadcity.html', 'deadcity.html?drive',
   ...GAMES.map((g) => g + '.html'), /* each game's own start screen */
   ...GAMES.flatMap((g) => [g + '.html?endless=1', g + '.html?streak=1', g + '.html?daily=1'])];
-const INIT = "try { localStorage.setItem('dc_era', 'future'); localStorage.setItem('oo_cine', JSON.stringify({ open: false, first: false, offV: 4 })); } catch (e) {}";
+const INIT = "try { localStorage.setItem('dc_era', 'future'); localStorage.setItem('oo_cine', JSON.stringify({ open: false, first: false, offV: 5 })); } catch (e) {}";
 (async () => { const only = process.argv[2], res = [];
   for (const u of URLS) { if (only && !u.includes(only)) continue; const { browser, ctx } = await launch({ fps: 30, w: 800, h: 500, diag: false, init: INIT });
     const page = await ctx.newPage(), errs = [], lost = []; page.on('pageerror', (e) => errs.push(e.message.slice(0, 220)));

@@ -45,6 +45,7 @@ import { buildTown, POI } from './town.js';
 import { createArmy, ARMY_FIRST } from './army.js';
 import { makeShip, makeBeam, makeRay } from './models.js';
 import { endCard, endClear } from '../endFx.js';
+import { endingArm } from '../cine/ending.js';
 import { sweeper } from '../sweep.js';
 import { goalBtn } from '../goalBtn.js';
 import { ufoSkin, craftPreview, craftSkinKey, craftSkinName, pauseCraftSkins, craftSkinButton, unlockCraftBonus, craftPrize, walkerPal, dressWalker } from '../craftSkins.js';
@@ -368,6 +369,10 @@ function pickAt(cx, cy) {
   let tgt = army.pick(sd, foes.targets().map((f) => hornTgt(f, 58)));
   /* the Future's flying cars: tap one and the death ray shoots it down (Sean, Dec 18 2026: "why are the flying cars not destructible?") */
   if (!tgt && T.city.sky) { let bd = 40; for (const g of T.city.sky.flying) { const d = sd(g.position); if (d < bd) { bd = d; tgt = { kind: 'skycar', pos: g.position, hit: () => { for (const q of skyKnock(T.city, twisters, fx, g.position.x, g.position.z, 0.2)) { stats.cars = (stats.cars || 0) + 1; award(80, q, 'FLYING CAR'); } }, ok: () => T.city.sky.flying.includes(g) }; } } }
+  /* the cars on the ground, driving or parked: tap one and the death ray wrecks it (Sean, Dec 18 2026: "the cars on the ground are not attackable in future in ufo. all cars should take damage": only a blast near one ever touched them) */
+  if (!tgt) { let bd = 30;
+    for (const d of drivers) { const s = sd(V3(d.g.position.x, 0.4, d.g.position.z)); if (s < bd) { bd = s; tgt = { kind: 'car', pos: d.g.position, hit: () => { const i = drivers.indexOf(d); if (i < 0) return; drivers.splice(i, 1); blowCar(d.g, d.g.position.clone()); }, ok: () => drivers.includes(d) }; } }
+    for (const pr of T.city.props) { if (pr.kind !== 'car' || pr.knocked) continue; const at = V3(pr.x, 0.4, pr.z), s = sd(at); if (s < bd) { bd = s; tgt = { kind: 'car', pos: at, hit: () => { if (pr.knocked) return; if (T.city.knock(pr.x, pr.z, 0.3, 0, 0)) T.freeKnocked(); fx.puff('flame', at, 1.1); fx.puff('smoke', at, 1); fx.ignite(V3(pr.x, 0.2, pr.z), 0.6, 4); award(60, at, 'BOOM'); }, ok: () => !pr.knocked }; } } }
   if (!tgt) { let bt = Infinity;
     for (const k of poiOrder) { const P = pois[k]; if (P.done) continue; const h = zapRay.ray.intersectBox(P.box, hitV), onBadge = P.mark && sd(P.mark.userData.badge.getWorldPosition(tmp2)) < 46; // its floating badge is drawn on top of everything, so a tap on the badge wins
       const t = onBadge ? 0 : h ? h.distanceTo(zapRay.ray.origin) : sd(P.center.clone().setY(1.2)) < 54 ? 1e6 : Infinity; if (t < bt) { bt = t; const at = h && !onBadge ? h.clone() : P.center.clone().setY(1.2); tgt = { kind: 'poi', k, pos: at, go: P.center, hit: () => hitPoi(k, at), ok: () => !P.done }; } }
@@ -740,7 +745,7 @@ function finish(kind, why) { if (state !== 'play') return; if (goalBtn.on && kin
   else if (kind === 'crash') { ship.alive = false; WALK() || sk.crash(ship.center.clone()); banner(why === 'fuel' ? '⚡ OUT OF POWER!' : why === 'building' ? '💥 CRASHED!' : '💥 SHIP DOWN!'); const d = Math.hypot(ship.vel.x, ship.vel.z) > 0.5 ? Math.atan2(ship.vel.x, ship.vel.z) : Math.random() * 6.28; ship.fall = { t: 0, vy: 0, head: d, sp: Math.max(3, Math.hypot(ship.vel.x, ship.vel.z)), sm: 0 };
     fx.sparks(ship.center, 30, { c: [0xffffff, 0x7dff3a], speed: 9, up: 3, life: 0.6 }); fx.explode(ship.center.clone(), 0.9); jolt(0.7); flashT = 0.25; ship.body.userData.shield.visible = false; } // the shield bursts, and down it goes
   else banner("⏰ TIME'S UP!");
-  if (MODE === 'endless') { if (kind !== 'win') sfx.over(); } else endCard(kind === 'win'); } /* LEVEL BEATEN! or LEVEL LOST! (with their own sounds) */
+  if (MODE === 'endless') { if (kind !== 'win') sfx.over(); } else endCard(kind === 'win'); endingArm('bu', (kind === 'win') && MODE === 'normal' && level === LEVELS.length); /* the last level beaten: the game's film plays before the prize game */ } /* LEVEL BEATEN! or LEVEL LOST! (with their own sounds) */
 function outroTick(dt) { const o = outro; o.t += dt; runTimers(dt); shows.tick(dt); army.update(dt); updateLifted(dt); const g = ship.g; reticle.visible = false; setT('taScore', score); beam.update(dt, Math.max(0.5, ship.y - 0.34), GRAB_R, false); for (let i = blasts.length - 1; i >= 0; i--) if (!blasts[i].update(dt)) blasts.splice(i, 1);
   if (o.kind === 'crash') { (WALK() || sk.tick(dt, ship)); const f = ship.fall; if (f && !f.down) { f.t += dt; f.vy += 9 * dt; ship.x += Math.sin(f.head) * f.sp * dt; ship.z += Math.cos(f.head) * f.sp * dt; ship.y -= f.vy * dt; g.position.set(ship.x, ship.y, ship.z); g.rotation.set(Math.sin(f.t * 9) * 0.6, g.rotation.y + dt * 9, Math.cos(f.t * 7) * 0.6);
       f.sm -= dt; if (f.sm <= 0) { f.sm = 0.03; fx.puff('flame', g.position, 0.9); fx.puff('smoke', g.position, 1.1); if (Math.random() < 0.4) fx.sparks(g.position, 3, { speed: 3, up: 1, life: 0.5 }); }
@@ -967,7 +972,7 @@ window.__bu = { shows, nukeTest(big) { const to = V3(ship.x + 6, 0, ship.z + 1);
   get card() { return curCard; }, get beamPress() { return beamPress; }, get warnB() { return warnB; }, get bumpT() { return bumpT; }, get pend() { return pend; }, get bAt() { return bAt; }, drag(d) { botDrag = d ? { x: d.x, z: d.z } : null; },
   get state() { return state; }, get level() { return level; }, set level(v) { level = v; }, get ship() { return ship; }, get energy() { return energy; }, set energy(v) { energy = v; }, get abd() { return abd; }, set abd(v) { abd = v; },
   get beamOn() { return beamOn; }, set beam(v) { beamHeld = !!v; }, get moveTo() { return moveTo; }, set moveTo(v) { moveTo = v; }, get tLeft() { return tLeft; }, set tLeft(v) { tLeft = v; }, get score() { return score; }, get stats() { return stats; },
-  get people() { return people; }, get drivers() { return drivers; }, get lifted() { return lifted; }, get buildings() { return buildings; }, get pois() { return pois; }, get poiOrder() { return poiOrder; }, get bDone() { return bDone; }, set bDone(v) { bDone = v; }, get totalB() { return totalB; }, get pct() { return pct(); },
+  get people() { return people; }, get drivers() { return drivers; }, get town() { return T; }, get lifted() { return lifted; }, get buildings() { return buildings; }, get pois() { return pois; }, get poiOrder() { return poiOrder; }, get bDone() { return bDone; }, set bDone(v) { bDone = v; }, get totalB() { return totalB; }, get pct() { return pct(); },
   get soldiers() { return army.soldiers; }, get tanks() { return army.tanks; }, get town() { return T; }, get chunks() { return T && T.chunks; }, get coachUp() { return coachBusy(); }, get zoom() { return zoom; }, get song() { return songState(); }, get sceneN() { return scene.children.length; }, get px() { return perfTick.ratio; },
   get calls() { return renderer.info.render.calls; }, get tris() { return renderer.info.render.triangles; }, get flags() { return { blindT, radarDown, radioDown, fireBoost, stink, nukeT, boostT }; }, get outro() { return outro; }, get noSave() { return noSave; }, set noSave(v) { noSave = !!v; }, get hudBoxes() { return hudBoxes; }, measureHud,
   bench(n = 20) { renderer.render(scene, cam); const t0 = performance.now(); for (let i = 0; i < n; i++) renderer.render(scene, cam); renderer.getContext().finish(); return (performance.now() - t0) / n; } };

@@ -5,6 +5,7 @@
 // card) and endClear() as the next one starts. The sign fades after a few seconds; a lost round stays grey until then.
 import { sfx } from './audio.js';
 import { camEvent } from './camfx/bus.js';
+import './fitScreen.js'; /* (the prize and score pages fit on one screen: every game loads this file, so every game gets it) */
 
 const CSS = `#endFx { position: fixed; inset: 0; z-index: 15; pointer-events: none; display: grid; place-items: center; overflow: hidden; transition: opacity .5s; }
 #endFx.out { opacity: 0; }

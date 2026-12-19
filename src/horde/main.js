@@ -31,6 +31,7 @@ import { frameGate, graphicsBtn, isLite } from '../lite.js';
 import { autoResolution, mergeParts } from '../perf.js';
 import { buildTown, POI } from '../ufo/town.js';
 import { endCard, endClear } from '../endFx.js';
+import { endingArm } from '../cine/ending.js';
 import { sweeper } from '../sweep.js';
 import { goalBtn } from '../goalBtn.js';
 import { createCrowd } from '../crowd.js';
@@ -851,7 +852,7 @@ function start() { if (MODE === 'streak') level = streakLevel(LEVELS.length); if
 function togglePause() { if (state === 'play') { state = 'paused'; press = null; move = null; stick.style.display = 'none'; stopMusic(); $('taPaused').classList.remove('hidden'); } else if (state === 'paused') { state = 'play'; $('taPaused').classList.add('hidden'); playSongs(); } }
 let timeBonus = 0;
 function finish(kind) { if (state !== 'play') return; if (goalBtn.on) kind = 'win'; /* the goals were met before it stayed on */ goalBtn.hide(); state = 'outro'; outro = { kind, t: 0 }; move = null; moveTo = null; press = null; stick.style.display = 'none'; for (const k of poiOrder) if (pois[k].arrow) pois[k].arrow.style.display = 'none'; timeBonus = 0;
-  if (kind === 'win') { timeBonus = round(tLeft) * 60; score += timeBonus; banner('🏆 THE TOWN IS OVERRUN!'); say('power'); } else if (kind === 'dead') { banner('💀 THE HORDE IS GONE!'); mark.visible = false; jolt(0.6); } else banner("⏰ TIME'S UP!"); if (MODE !== 'endless') endCard(kind === 'win'); }
+  if (kind === 'win') { timeBonus = round(tLeft) * 60; score += timeBonus; banner('🏆 THE TOWN IS OVERRUN!'); say('power'); } else if (kind === 'dead') { banner('💀 THE HORDE IS GONE!'); mark.visible = false; jolt(0.6); } else banner("⏰ TIME'S UP!"); if (MODE !== 'endless') endCard(kind === 'win'); endingArm('hh', (kind === 'win') && MODE === 'normal' && level === LEVELS.length); /* the last level beaten: the game's film plays before the prize game */ }
 function outroTick(dt) { outro.t += dt; runTimers(dt); played += dt; if (horde.length) { move = null; updateHorde(dt); } updatePeople(dt); updateFallen(dt); setT('taScore', score); if (outro.t >= 2.8) finishNow(); }
 function finishNow() { state = 'over'; stopMusic(); army.clear(); foes.clear(); airGone('bomber'); airGone('heli'); bossBar(null); for (const o of pops) { o.t = 0; o.el.style.display = 'none'; } const kind = outro ? outro.kind : 'time', won = kind === 'win', n = (k) => stats[k] || 0, done = poiOrder.filter((k) => pois[k].done);
   $('taEndTitle').innerHTML = won ? 'LEVEL ' + level + '<br>OVERRUN!' : kind === 'dead' ? 'HORDE<br>WIPED OUT' : "TIME'S<br>UP"; $('taAgain').textContent = won && level < LEVELS.length ? 'NEXT LEVEL' : won ? 'PLAY AGAIN' : 'TRY AGAIN';
