@@ -14,9 +14,9 @@ import { createTwisters } from '../tornado.js';
 import { createFires } from '../fire.js';
 import { nukeBlast } from '../nuke.js';
 import { unlockAudio, soundToggle, setMusicDuck, setSfxPaused, skipSongBtn, sfx as gs, stopMusic, playSongs, gameMusic, SONGS_ALL, soundsMenu, isMuted, firstSong } from '../audio.js';
-import { skinnedCarArgs, addCoins, getOwned, getEquipped, equip, grantSkin, pauseSkinRow } from '../skins.js';
+import { eraFolkSkin, skinnedCarArgs, addCoins, getOwned, getEquipped, equip, grantSkin, pauseSkinRow } from '../skins.js';
 import { forceSeason, seasonChoice, seasonPicker } from '../season.js';
-import { eraPicker } from '../era.js';
+import { eraPicker, eraSky } from '../era.js';
 import { showPrizes } from '../prizes.js';
 import { stampVersion } from '../version.js';
 import { initFullscreen } from '../fullscreen.js';
@@ -53,6 +53,7 @@ const scene = new THREE.Scene(); scene.background = new THREE.Color(0x16302f); s
 const SWEEP = sweeper(scene); /* (frees what each round takes out of the scene: see sweep.js) */
 const hemi = new THREE.HemisphereLight(0xb8e0d8, 0x2a4448, 1.7); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xd0e8ff, 0.9); sun.position.set(-6, 10, 8); scene.add(sun);
+eraSky(scene, hemi, sun); /* the Stone Age's warmer light, Mars's dusk (no other era changes) */
 const cam = new THREE.OrthographicCamera(-10, 10, 10, -10, 0.1, 440), CAM_D = 120, YAW = Math.PI / 4, ELEV = 0.72;
 const isoDir = V3(sin(YAW) * cos(ELEV), sin(ELEV), cos(YAW) * cos(ELEV)).normalize();
 const fx = createFires(scene), twisters = createTwisters(scene); twisters.setFx(fx);
@@ -83,7 +84,9 @@ const START_M = 3.2, NUKE_R = 20;
 // ---------- world ----------
 let T = null, blds = [], solids = [], pois = {}, poiOrder = [], people = [], cars = [], totalB = 1, bDone = 0, basePeople = 60;
 const OUTFITS = ['worker', 'pink', 'plaid', 'hivis', 'suit', 'hoodie', 'punk', 'vest'];
-function addPerson(x, z, kind) { const c = kind === 'zombie' ? makeCharacter(['worker', 'suit', 'hoodie', 'plaid'][(Math.random() * 4) | 0], { zombie: true }) : kind === 'convict' ? makeCharacter('worker', { skin: { outfit: { shirt: 0xff7a1a, pants: 0xff7a1a, tie: null } } }) : makeCharacter(OUTFITS[(Math.random() * 8) | 0], { look: Math.random() });
+/* townsfolk: the Stone Age and Mars dress their own (every other era: the game's own mix) */
+const eraFolkOpts = () => { const es = eraFolkSkin(); return es ? { skin: es, look: Math.random() } : { look: Math.random() }; };
+function addPerson(x, z, kind) { const c = kind === 'zombie' ? makeCharacter(['worker', 'suit', 'hoodie', 'plaid'][(Math.random() * 4) | 0], { zombie: true }) : kind === 'convict' ? makeCharacter('worker', { skin: { outfit: { shirt: 0xff7a1a, pants: 0xff7a1a, tie: null } } }) : makeCharacter(OUTFITS[(Math.random() * 8) | 0], eraFolkOpts());
   c.scale.setScalar(0.25); c.position.set(x, 0, z); c.rotation.y = rnd(0, 6.28); Object.assign(c.userData, { goal: null, wait: rnd(0, 3), caught: false, stun: 0 }); scene.add(c); people.push(c); return c; }
 const roadW = (c) => toWorld(c[0], c[1], T.cols, T.rows);
 const isRoad = (cx, cy) => cx > 0 && cy > 0 && cx < T.cols - 1 && cy < T.rows - 1 && roadsOf(T.maze)[cy][cx] === false; /* (cars: only real roads when the town marks them, maze.drive) */
@@ -93,7 +96,7 @@ function buildWorld() {
   if (T) { scene.remove(T.city.group); twisters.clear(); fx.clear(); poiFx.clear(); for (const p of people) { scene.remove(p); disposeTree(p); } for (const o of cars) { scene.remove(o.g); disposeTree(o.g); } disposeTree(T.city.group); }
   army.clear(); for (const b of blasts) b.remove(); blasts.length = 0;
   forceSeason(seasonChoice() !== 'random' ? seasonChoice() : level >= 5 ? 'none' : ['none', 'halloween', 'christmas', 'july4'][(Math.random() * 4) | 0]);
-  T = buildTown(scene, { size: L().size, pois: L().pois, nuclear: level >= 3, hemi, sun, level }); twisters.setBounds(T.lim); pois = T.pois; blob.ooze.reset(T.lim); dryOoze(); /* a clean street: the ooze trail starts again */
+  T = buildTown(scene, { size: L().size, pois: L().pois, nuclear: level >= 3, hemi, sun, level }); if (eraSky(scene, hemi, sun)) T.city.season.light(hemi, sun, scene); twisters.setBounds(T.lim); pois = T.pois; blob.ooze.reset(T.lim); dryOoze(); /* a clean street: the ooze trail starts again */
   blds = T.buildings.filter((b) => b.h > 0.2); totalB = blds.length || 1; bDone = 0;
   for (const b of blds) { b.w = b.box.max.x - b.box.min.x; b.d = b.box.max.z - b.box.min.z; b.cx = (b.box.min.x + b.box.max.x) / 2; b.cz = (b.box.min.z + b.box.max.z) / 2; b.burnT = null; }
   solids = blds.slice();
@@ -606,7 +609,7 @@ function arrive(n) { for (let g = 0; g < Math.ceil(n / 5) && people.length < 300
 function endlessTick(dt) {
   if (waves.tick(dt)) { RK.foe = waves.foe; RK.hurt = waves.hurt; banner('🌊 WAVE ' + waves.n + '!\nMORE OF THEM, AND MEANER'); gs.wave(); jolt(0.4); $('taLevel').textContent = '♾️ ENDLESS · WAVE ' + waves.n; arrive(20 + 4 * waves.n); }
   if ((arriveT -= dt) <= 0) { arriveT = 12; arrive(6); } rebuilder.tick(dt, played); }
-function start() { setTimeout(SWEEP.sweep, 0); /* (once this round is built: free the last one) */ endClear(); goalBtn.hide(); wornSkin(); if (MODE === 'streak') level = streakLevel(LEVELS.length); if (MODE === 'endless') { level = LEVELS.length; waves.reset(); arriveT = 12; } rebuilder.clear(); RK = roundK('bl'); bossBar(null); comboHud(1, 0); fsMode.play(); if (!noSave) saveLast('bl', level); unlockAudio(); firstSong('bl', 'music/the-whole-damn-world.mp3'); /* the first round ever opens on the blob's own song */ bUnlock(); roundId++; timers.length = 0; bot = false;
+function start() { setTimeout(SWEEP.sweep, 0); /* (once this round is built: free the last one) */ endClear(); goalBtn.hide(); wornSkin(); if (MODE === 'streak') level = streakLevel(LEVELS.length); if (MODE === 'endless') { level = LEVELS.length; waves.reset(); arriveT = 12; } rebuilder.clear(); RK = roundK('bl', level); bossBar(null); comboHud(1, 0); fsMode.play(); if (!noSave) saveLast('bl', level); unlockAudio(); firstSong('bl', 'music/the-whole-damn-world.mp3'); /* the first round ever opens on the blob's own song */ bUnlock(); roundId++; timers.length = 0; bot = false;
   buildWorld(); setupPoiHud(); blob.setSkin(skin); blob.setLight(1); blob.setMass(START_M); blob.G.hp = 100; blob.G.move = null; stageWas = 0;
   score = 0; chain = 0; lastHit = -9; tLeft = round(L().time * RK.time); played = 0; abd = 0; stats = {}; blindT = nukeT = 0; radarDown = radioDown = stink = false; moveTo = null; press = null; outro = null; hurtK = 0; dmgPop = 0; dmgPopT = hurtSfx = -9; lashT = 2; smashT = 0;
   army.spawnTown(); foes.reset(level, T.lim); meltClear(); burnT = slowT = shakeT = frozeT = brittleT = 0; knX = knZ = 0; for (const s of ['taStart', 'taEnd', 'taPaused', 'taPrize']) $(s).classList.add('hidden'); $('ta').classList.remove('hidden');

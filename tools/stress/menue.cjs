@@ -35,8 +35,8 @@ const SEED = () => { try { if (sessionStorage.getItem('seeded')) return; session
     ok('a town tap plays that town', w1 === 'airraid.html?quick=1' && last === '6', { went: w1, savedLast: last });
     s = await st(); ok('back on the menu: the game played last is on screen', s.stop === 'ar', { stop: s.stop });
     /* era, season, mode */
-    await tap('#eraDial'); s = await st(); const e1 = s.era, sv1 = s.saved.era, lit1 = s.lit; await tap('#eraDial'); s = await st(); const e2 = s.era; await tap('#eraDial'); s = await st();
-    ok('ERA steps Future -> Wild West -> Present -> Future and is saved; the ring is that era\'s', /FUTURE/.test(s.era) && /WILD WEST/.test(e1) && sv1 === 'past' && /PRESENT/.test(e2) && lit1 === 0 && s.lit === 6, { e1, e2, e3: s.era, saved1: sv1, litWest: lit1 });
+    const es = []; for (let i = 0; i < 5; i++) { await tap('#eraDial'); s = await st(); es.push({ era: s.era, saved: s.saved.era, lit: s.lit }); } /* (v1.95.0: five eras, ERA 1 Stone Age to ERA 5 Mars) */
+    ok('ERA steps Future -> Mars -> Stone Age -> Wild West -> Present -> Future, each saved, the button says ERA n; the ring is that era\'s', /MARS/.test(es[0].era) && es[0].saved === 'mars' && /ERA 5/.test(es[0].era) && /STONE/.test(es[1].era) && /ERA 1/.test(es[1].era) && /WILD WEST/.test(es[2].era) && es[2].saved === 'past' && es[2].lit === 0 && /PRESENT/.test(es[3].era) && /FUTURE/.test(es[4].era) && es[4].lit === 6, { es });
     await tap('#seasonDial'); s = await st(); ok('SEASON steps and is saved', /CHRISTMAS/.test(s.season) && s.saved.season === 'christmas', { season: s.season, saved: s.saved.season });
     await page.evaluate(() => { __menuE.stop = 'kj'; }); await page.waitForTimeout(200);
     const wq = await goes('#quickBtn'); ok('a tap plays where you left off', wq === 'kaiju.html?quick=1', { went: wq });

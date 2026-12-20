@@ -249,7 +249,7 @@ void main() {
 
 /* ---------- the water ---------- */
 export function buildWater(group, plan, opts = {}) {
-  const cell = opts.cell || 3, era = ERAS[opts.era] ? opts.era : 'now', lite = !!opts.lite, look = ERAS[era];
+  const cell = opts.cell || 3, era = ERAS[opts.era] ? opts.era : 'now', lite = !!opts.lite, look = opts.look ? { ...ERAS[era], ...opts.look } : ERAS[era]; /* (opts.look: an era's own colours, src/eras/townLooks.js water) */
   const { cols, rows } = plan, wet = wetGrid(plan);
   let any = false; for (let i = 0; i < wet.length; i++) if (wet[i]) { any = true; break; }
   if (!any) return null;

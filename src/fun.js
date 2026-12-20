@@ -3,7 +3,7 @@
 // that round is played with), and the pieces below as it goes.
 //   FUN: one switch per feature. Set one to false and that feature is gone from every game (the quick way to take one back out).
 import * as THREE from 'three';
-import { getEra } from './progress.js';
+import { getEra } from './progress.js'; import { eraTitle } from './eraTitle.js';
 import { addCoins } from './skins.js';
 export const FUN = { stars: true, diff: true, daily: true, combo: true, boss: true, mini: true, streak: true, endless: true, events: true, buzz: true };
 const Q = new URLSearchParams(location.search), rnd = (a, b) => a + Math.random() * (b - a);
@@ -44,7 +44,7 @@ export function diffPicker(after, game = GAME) { if (!FUN.diff || MODE !== 'norm
   const draw = () => { row.innerHTML = ''; for (const k of Object.keys(DIFF)) { const d = DIFF[k], b = el('button', null, d.icon + ' ' + d.name + '<small>' + d.say + '</small>'); b.className = 'ghost' + (k === getDiff(game) ? ' on' : ''); b.addEventListener('click', (e) => { e.stopPropagation(); put('diff_' + game, k); draw(); }); row.appendChild(b); } };
   draw(); after.insertAdjacentElement('afterend', row); }
 // the numbers this round is played with, and a short tag for the HUD's level line ('' on NORMAL)
-export function roundK(game = GAME) {
+export function roundK(game = GAME, level = 0) { if (MODE === 'normal') eraTitle(level); /* town 1 of an era: ERA n, its name and its year (eraTitle.js) */
   if (MODE === 'streak') { const n = run().n; return { time: Math.max(0.7, 1 - 0.03 * n), foe: 1 + 0.12 * n, hurt: 1 + 0.08 * n, coins: 1, tag: '🔥 ' + (n + 1) }; }
   if (MODE === 'endless') return { time: 1, foe: 0.6, hurt: 0.6, coins: 1, tag: '♾️ WAVE 1' }; /* (the game raises foe and hurt itself, wave by wave) */
   if (MODE === 'daily') { const t = daily().twist; return { time: t.time || 1, foe: t.foe || 1, hurt: t.hurt || 1, coins: 1, tag: '📅 ' + t.name }; }

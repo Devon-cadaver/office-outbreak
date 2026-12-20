@@ -669,7 +669,10 @@ function tfolk(K, o, v) { const { add, sym } = K, L = v.look, F = 0.33, P = { ..
     add('disc', 'body', 0xb8402a, [0.66, 0.05, 0.66], [0, 1.38, -0.33], { rx: PI / 2 }); add('rib', 'body', ST, [0.66, 0.3, 0.66], [0, 1.38, -0.36], { rx: -PI / 2 }); add('rib', 'body', ST, [0.66, 0.3, 0.66], [0, 1.38, -0.36], { rx: PI / 2 }); add('ico1', 'body', ST, [0.14, 0.14, 0.08], [0, 1.38, -0.37]);
     add('limb', 'elR', 0x5a3a22, [0.05, 0.72, 0.05], [0.43, 1.0, 0.16], { rx: PI / 2 - 0.3 }); add('box', 'elR', ST, [0.04, 0.26, 0.22], [0.43, 1.12, 0.48], { taper: [1.3, 0.8] }); },
   };
-  (T[L] || (() => human(K, o, P)))(); }
+  (T[L] || (ERA_LOOKS[L] && (() => ERA_LOOKS[L](K, o, P))) || (() => human(K, o, P)))(); }
+/* the townsfolk and soldiers of an era with people of its own (the Stone Age's cave folk, Mars Colony's colonists): (K, o, P) => draws them.
+   Filled in by skins.js (the looks live in eras/stoneLooks.js and eras/marsLooks.js), their names added to TOWN_LOOKS there */
+export const ERA_LOOKS = {};
 
 /* ---------- making one ---------- */
 export const DESIGNS = {

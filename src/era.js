@@ -2,12 +2,18 @@
 // houses, glowing roads, hover cars, jets and hover tanks. Every era is open from the start and keeps its own town
 // progress and best scores, so each one is played through in order; the choice is saved on this device.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 import { ERAS, getEra, setEra } from './progress.js';
+import { eraMeta } from './eras/list.js';
+import { eraLook, eraId } from './eras/kits.js';
+import { stoneTank, stoneShot, stonePlane, stoneChaser, stepLegs, flap } from './eras/stoneLooks.js';
+import { marsTank, marsLaser, marsLander, marsChaser, applySky, MARS_SKY } from './eras/marsLooks.js';
 import { VSCULPT } from './vehicle2.js';
 import { sculptCannon } from './ally/unitLooks.js';
 export { ERAS, getEra, setEra, levelKey, bestKey } from './progress.js';
-export const isFuture = () => getEra() === 'future';
+export const isFuture = () => eraLook() === 'future'; /* the look family: Mars Colony builds as the Future until it has its own art (eras/kits.js) */
+export { eraKit, eraFamily, eraLook, eraId } from './eras/kits.js';
 
 // a vehicle floats instead of rolling: wheels hidden, lifted off the road over a glowing pad
 const padGeo = new THREE.CircleGeometry(0.5, 20), padMats = new Map();
@@ -49,12 +55,12 @@ export function futurePlane(p) {
 export function eraPicker(after, onChange) { let row = document.getElementById('eraRow'); if (!row) { row = document.createElement('div'); row.id = 'eraRow'; after.after(row); }
   const cur = getEra(); row.innerHTML = '<span class="eraLbl">ERA</span>';
   for (const [id, name] of ERAS) { const b = document.createElement('button'); b.className = 'ghost eraBtn' + (id === cur ? ' on' : '');
-    b.innerHTML = '<i>' + ({ future: '🚀', past: '🤠' }[id] || '🏙️') + '</i> <em>' + name.toUpperCase() + '</em>'; b.title = name; /* (a phone's start screen shows the icon and a short word) */
+    b.innerHTML = '<i>' + (eraMeta(id).icon || '🕰️') + '</i> <em>' + name.toUpperCase() + '</em>'; b.title = name; /* (a phone's start screen shows the icon and a short word) */
     b.addEventListener('click', (ev) => { ev.stopPropagation(); setEra(id); eraPicker(after, onChange); if (onChange) onChange(); });
     row.appendChild(b); } }
 
 // ---------- the Wild West: horses pulling buggies, wagons and a stagecoach; a cannon for the army; a biplane ----------
-export const isPast = () => getEra() === 'past';
+export const isPast = () => eraLook() === 'past'; /* (the Stone Age too, until it has its own art) */
 const WM = new Map(); const wm = (c) => { if (!WM.has(c)) WM.set(c, new THREE.MeshLambertMaterial({ color: c })); return WM.get(c); };
 const BX = new THREE.BoxGeometry(1, 1, 1), WHEEL = new THREE.CylinderGeometry(0.5, 0.5, 1, 14);
 const put = (parent, geo, c, sx, sy, sz, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, typeof c === 'number' ? wm(c) : c); m.scale.set(sx, sy, sz); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); parent.add(m); return m; };
@@ -104,3 +110,57 @@ export function pastPlane(p) {
   put(p, BX, red, 3.2, 0.06, 0.55, 0, 0.6, 0.1); for (const x of [-1.2, -0.5, 0.5, 1.2]) put(p, BX, 0x4a2e1a, 0.04, 0.55, 0.04, x, 0.32, 0.1);
   return p;
 }
+
+/* ---------- the Stone Age and Mars Colony: units of their own (eras/stoneLooks.js, eras/marsLooks.js). Each helper here gives null
+   in every other era, so the caller builds its family's own unit exactly as before (the Wild West's cannon, the Future's hover tank).
+   Nothing of theirs hovers: a Stone Age beast walks, a Mars rover rolls. ---------- */
+const MARS = () => eraId() === 'mars', STONE = () => eraId() === 'stone';
+/* a Stone Age beast walks as it moves (its legs swing with the ground it covers, and come back to rest when it stops) and a flier
+   flaps its wings: worked out as its body is drawn, so no game loop has to know about it. g: a model with userData.legs or .wings */
+export function eraAnimate(g) { const u = g.userData, body = g.children.find((c) => c.isMesh); if (!body || (!u.legs && !u.wings)) return g;
+  let lx = null, lz = 0, ph = Math.random() * 6, amp = 0, t0 = 0;
+  body.onBeforeRender = () => { const now = performance.now() / 1000; if (now === t0) return; const dt = t0 ? Math.min(0.1, now - t0) : 0; t0 = now; if (u.wings) flap(g, now);
+    if (!u.legs) return; const e = body.matrixWorld.elements, x = e[12], z = e[14], sc = Math.hypot(e[0], e[1], e[2]) || 1; let d = lx == null ? 0 : Math.hypot(x - lx, z - lz) / sc; lx = x; lz = z; if (d > 1.5) d = 0; /* (a jump: placed somewhere new) */
+    const want = dt > 0 ? 0.45 * Math.min(1, d / dt / 0.8) : 0; amp += (want - amp) * Math.min(1, dt * 6); ph += d * 0.7; stepLegs(g, ph, amp); };
+  return g; }
+/* the army's tank (null: the family's own). The Stone Age: a woolly mammoth with a catapult (userData.turret); Mars: a crawler with a laser */
+export function eraTank() { const g = STONE() ? eraAnimate(stoneTank()) : MARS() ? marsTank() : null; if (g) { g.userData.muzzle = STONE() ? [0, 0.55, 0.2] : [0, 0.12, 1.15]; g.userData.eraShared = true; } return g; } /* userData.muzzle: where the shot leaves, in turret space */
+/* the seeding plane: a crested flier with a rider (it flaps) or a cargo lander (its rotors spin with the plane's own propeller code) */
+export function eraSeeder() { const g = STONE() ? eraAnimate(stonePlane()) : MARS() ? marsLander() : null; if (g) g.userData.eraShared = true; return g; }
+/* the storm chaser: a two-legged runner with a rider and a wind pole, or a dune buggy (userData.mast, userData.flash) */
+export function eraChaser() { const g = STONE() ? eraAnimate(stoneChaser()) : MARS() ? marsChaser() : null; if (g) g.userData.eraShared = true; return g; } /* eraShared: its shapes and paints are shared with others of its kind, so whoever clears it away must not dispose of them */
+/* the tank's big shot: 'boulder' (lobbed in an arc, a thud), 'laser' (Mars: an orange bolt and the laser sound), or null (the family's own) */
+/* the era dresses and arms its own soldiers (a spear, a laser rifle): no gun to add */
+export const ownArmy = () => STONE() || MARS();
+export const eraShot = () => (STONE() ? 'boulder' : MARS() ? 'laser' : null);
+export const eraShotMesh = () => (STONE() ? stoneShot() : marsLaser());
+/* a soldier's small shot (null: the family's own tracer). The Stone Age: 'spear' (a thrown spear, or now and then a sling stone: both arc a
+   little); Mars: 'pew' (a short orange laser bolt, the crawler's in small). Only the look and the sound: the shot flies and hits as before */
+export const eraSmall = () => (STONE() ? 'spear' : MARS() ? 'pew' : null);
+let SPEAR_GEO = null, SPEAR_MAT = null, SLING_GEO = null, SLING_MAT = null;
+/* the thrown spear: a wooden shaft along +z with a flint head and a hide binding, colours in the vertices (one shape, one paint: the army's
+   batches draw hundreds of them in one go) */
+export function spearGeo() { if (SPEAR_GEO) return SPEAR_GEO; const paint = (geo, c) => { const col = new THREE.Color(c), n = geo.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) col.toArray(a, i * 3); geo.setAttribute('color', new THREE.BufferAttribute(a, 3)); return geo; };
+  const shaft = paint(new THREE.CylinderGeometry(0.03, 0.03, 0.9, 5).rotateX(Math.PI / 2).toNonIndexed(), 0x8a5a2a), head = paint(new THREE.ConeGeometry(0.06, 0.2, 5).rotateX(Math.PI / 2).translate(0, 0, 0.53).toNonIndexed(), 0x8a8a90),
+    bind = paint(new THREE.CylinderGeometry(0.045, 0.045, 0.08, 5).rotateX(Math.PI / 2).translate(0, 0, 0.41).toNonIndexed(), 0xd8a050);
+  for (const g of [shaft, head, bind]) { for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'color') g.deleteAttribute(k); }
+  SPEAR_GEO = mergeGeometries([shaft, head, bind]); return SPEAR_GEO; }
+export const spearMat = () => SPEAR_MAT || (SPEAR_MAT = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+/* the mesh for one small shot, flying along +z: a spear (or a sling stone, kind 'stone'), or a short orange bolt */
+export function eraSmallShot() { if (MARS()) { const m = marsLaser(); m.scale.set(0.7, 0.7, 0.45); return m; }
+  if (Math.random() < 0.3) { if (!SLING_GEO) { SLING_GEO = new THREE.DodecahedronGeometry(0.09, 0); SLING_MAT = new THREE.MeshLambertMaterial({ color: 0x9a8a78, flatShading: true }); } const m = new THREE.Mesh(SLING_GEO, SLING_MAT); m.userData.sling = true; return m; }
+  return new THREE.Mesh(spearGeo(), spearMat()); }
+/* the sky (no other era changes it): each game sets its own background, fog and lights, then calls this after making them and after each
+   round's town (before the season's own tint, so Halloween still turns the light purple). Mars: the warm dusk of MARS_SKY. The Stone Age:
+   the game's own sky, a little warmer, so its pale stone reads as sandstone instead of mint-grey under the teal light. Every other era:
+   nothing at all. Returns true when it changed something */
+const SKY0 = new WeakMap(), c3 = new THREE.Color();
+const warm = (hex, to, k) => c3.setHex(hex).lerp(new THREE.Color(to), k).getHex();
+export function eraSky(scene, hemi, sun) { const st = STONE(); if (!hemi) return false; let b = SKY0.get(hemi);
+  if (!st && !MARS()) { if (!b) return false; /* back from a new era on the same page: the game's own sky again */
+    hemi.color.setHex(b.hc); hemi.groundColor.setHex(b.hg); if (sun && b.sc != null) sun.color.setHex(b.sc); if (scene && b.bg != null) scene.background = new THREE.Color(b.bg); if (scene && scene.fog && b.fog != null) scene.fog.color.setHex(b.fog); return true; }
+  if (!b) { b = { bg: scene && scene.background && scene.background.isColor ? scene.background.getHex() : null, fog: scene && scene.fog ? scene.fog.color.getHex() : null, hc: hemi.color.getHex(), hg: hemi.groundColor.getHex(), sc: sun ? sun.color.getHex() : null }; SKY0.set(hemi, b); }
+  if (!st) { applySky(scene, hemi, sun, MARS_SKY.pick); return true; }
+  hemi.color.setHex(warm(b.hc, 0xffe2b8, 0.42)); hemi.groundColor.setHex(warm(b.hg, 0x5a3c24, 0.45)); if (sun && b.sc != null) sun.color.setHex(warm(b.sc, 0xffe6c4, 0.5));
+  if (scene && b.bg != null && scene.background && scene.background.isColor) scene.background.setHex(warm(b.bg, 0x30281a, 0.35)); if (scene && scene.fog && b.fog != null) scene.fog.color.setHex(warm(b.fog, 0x30281a, 0.35));
+  return true; }

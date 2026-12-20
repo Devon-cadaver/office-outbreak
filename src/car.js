@@ -1,20 +1,28 @@
 // The player's car: a chunky sedan in the town's style, with headlights, dents and smoke as it takes damage.
 import * as THREE from 'three';
 import { ghostify } from './skins.js';
-import { isFuture, isPast, hoverize, buildWagon } from './era.js';
+import { isFuture, isPast, hoverize, buildWagon, eraId, eraAnimate } from './era.js';
+import { stoneCar, stoneVan, stoneTruck } from './eras/stoneLooks.js';
+import { marsCar, marsVan, marsTruck } from './eras/marsLooks.js';
 import { VSCULPT, sculptCar, carTrim, carExtras } from './vehicle2.js';
 
 const box = new THREE.BoxGeometry(1, 1, 1);
 const cyl = new THREE.CylinderGeometry(0.5, 0.5, 1, 10);
 const M = (c) => new THREE.MeshLambertMaterial({ color: c });
 
-export function makeCar(color = 0x3f6fd8, skin = null) {
+/* the Stone Age and Mars Colony bring vehicles of their own (eras/stoneLooks.js, eras/marsLooks.js): a log car, a beast-drawn cart or a
+   long-neck hauling a sled of boulders; a six-wheeled rover, a crew bus or an ore hauler. Traffic (no kind given) is a mix, mostly cars */
+const ERA_RIDES = { stone: { car: () => stoneCar(), van: () => stoneVan(), truck: () => stoneTruck() }, mars: { car: (c) => marsCar(Math.random, c), van: (c) => marsVan(Math.random, c), truck: () => marsTruck() } };
+const rideKind = () => { const r = Math.random(); return r < 0.58 ? 'car' : r < 0.84 ? 'van' : 'truck'; };
+/* kind: 'car' | 'van' | 'truck' in an era with its own vehicles (traffic leaves it out: a mix); every other era always draws the car */
+export function makeCar(color = 0x3f6fd8, skin = null, kind = null) {
   if (skin) color = skin.color;
-  const g = new THREE.Group();
+  const g = new THREE.Group(), eid = eraId(), rides = ERA_RIDES[eid], own = !!rides && !(skin && skin.replace);
   const body = M(color), glass = M(0x5a86a8), dark = M(0x101416), head = new THREE.MeshBasicMaterial({ color: 0xffe27a }), tail = new THREE.MeshBasicMaterial({ color: 0xff3a3a });
   const part = (geo, mat, sx, sy, sz, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.scale.set(sx, sy, sz); m.position.set(x, y, z); g.add(m); return m; };
   const partC = (geo, c, sx, sy, sz, x, y, z) => part(geo, M(c), sx, sy, sz, x, y, z);
   if (skin && skin.replace) { skin.dress(partC, 'car'); }
+  else if (own) { const k = kind || rideKind(), m = rides[k](kind ? color : undefined); g.add(eraAnimate(m)); } /* (traffic: the era's own paint; a vehicle asked for by kind keeps its colour where it can) */
   else if (isPast()) buildWagon(g, 'car', color);
   else {
   part(box, body, 0.95, 0.38, 1.9, 0, 0.38, 0);
@@ -25,17 +33,17 @@ export function makeCar(color = 0x3f6fd8, skin = null) {
   for (const hx of [-0.32, 0.32]) { part(box, head, 0.18, 0.1, 0.05, hx, 0.44, 0.96); part(box, tail, 0.18, 0.08, 0.05, hx, 0.44, -0.96); }
   if (VSCULPT) carTrim(partC, color); /* bumpers, grille, mirrors (vehicle2.js) */
   if (skin) skin.dress(partC, 'car'); }
-  const anim = VSCULPT && skin ? carExtras(g, skin, partC) : null; /* bespoke ride parts and moving bits (vehicle2.js) */
-  if (VSCULPT) sculptCar(g); /* chamfered panels, real tyres (vehicle2.js) */
+  const anim = VSCULPT && skin && !own ? carExtras(g, skin, partC) : null; /* bespoke ride parts and moving bits (vehicle2.js) */
+  if (VSCULPT && !own) sculptCar(g); /* chamfered panels, real tyres (vehicle2.js) */
   if (skin && skin.ghost) ghostify(g);
   // headlight beams on the road ahead
   const beam = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 3.2), new THREE.MeshBasicMaterial({ color: 0xfff2b0, transparent: true, opacity: 0.14, depthWrite: false }));
-  beam.rotation.x = -Math.PI / 2; beam.position.set(0, 0.03, 2.5); if (!isPast()) g.add(beam); // no headlights on a buggy
+  beam.rotation.x = -Math.PI / 2; beam.position.set(0, 0.03, 2.5); if (!isPast()) g.add(beam); /* (no headlights on a buggy or a beast; a Mars rover keeps them) */
   // smoke puffs appear as damage mounts
   const smokeMat = new THREE.MeshLambertMaterial({ color: 0x2a2a2e, transparent: true, opacity: 0.55, depthWrite: false });
   const smokes = []; for (let i = 0; i < 4; i++) { const s = new THREE.Mesh(box, smokeMat); s.visible = false; g.add(s); smokes.push({ m: s, t: Math.random() }); }
   g.userData = { smokes, body, hp: 5, maxHp: 5, t: 0, anim };
-  if (isFuture()) hoverize(g);
+  if (isFuture() && eid !== 'mars') hoverize(g); /* (Mars rovers roll on their wheels) */
   return g;
 }
 

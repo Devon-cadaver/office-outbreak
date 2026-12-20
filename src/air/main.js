@@ -20,7 +20,7 @@ import { unlockAudio, soundToggle, setMusicDuck, setSfxPaused, skipSongBtn, sfx,
 import { radioButton } from '../radioBox.js';
 import { addCoins, townSkin } from '../skins.js';
 import { forceSeason, seasonChoice, seasonPicker } from '../season.js';
-import { eraPicker } from '../era.js';
+import { eraPicker, eraSky } from '../era.js';
 import { skyKnock } from '../skyCars.js';
 import { levelKey, bestKey, quickLevel, saveLast } from '../progress.js';
 import { showPrizes } from '../prizes.js';
@@ -42,7 +42,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { createHorde, G_R, xRound } from './horde.js';
 import { makeSaucer } from '../ally/foeModels.js';
 import { makeWalker, walkerTick, WALK_Y } from '../ufo/walker.js';
-import { makeBomber, makeHeli, makeAirfield, makeRocket, makeCanister, setPods, BASE_R } from './craft.js';
+import { eraDressCrate, eraDressBalloon } from '../eras/unitExtras.js';
+import { makeBomber, makeHeli, makeAirfield, makeRocket, makeCanister, setPods, BASE_R, eraCraft, eraCanister, eraRocket } from './craft.js';
 import { craftSmoke } from '../craftSkins.js';
 import { endCard, endClear } from '../endFx.js';
 import { endingArm } from '../cine/ending.js';
@@ -67,6 +68,7 @@ const scene = new THREE.Scene(); scene.background = new THREE.Color(0x16302f); s
 const SWEEP = sweeper(scene); /* (frees what each round takes out of the scene: see sweep.js) */
 const hemi = new THREE.HemisphereLight(0xb8e0d8, 0x2a4448, 1.7); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xd0e8ff, 0.9); sun.position.set(-6, 10, 8); scene.add(sun);
+eraSky(scene, hemi, sun); /* the Stone Age's warmer light, Mars's dusk (no other era changes) */
 const cam = new THREE.OrthographicCamera(-10, 10, 10, -10, 0.1, 440), CAM_D = 120; // the same angled view from above as Tornado Time!
 const ISO_YAW = Math.PI / 4, ISO_ELEV = 0.72, isoDir = new THREE.Vector3(Math.sin(ISO_YAW) * Math.cos(ISO_ELEV), Math.sin(ISO_ELEV), Math.cos(ISO_YAW) * Math.cos(ISO_ELEV)).normalize();
 const fx = createFires(scene), twisters = createTwisters(scene); twisters.setFx(fx); { const ex0 = fx.explode.bind(fx); fx.explode = (p, s, ...r) => { if (city && city.water && p && p.y < 1.5) city.water.splash(p.x, p.z, Math.min(4, 0.6 + (s || 1) * 0.8)); return ex0(p, s, ...r); }; } /* a bang down on the water throws up a splash (rockets, bombs, crashes) */ // no storm here: the twisters module is only used to break buildings up into real pieces
@@ -152,7 +154,7 @@ function buildWorld() { rollHorde();
   maze.forcedLandmarks = forced; }
   twisters.setBounds(toWorld(cols - 1, rows - 1, cols, rows));
   hemi.intensity = 1.7; sun.intensity = 0.9; city = buildCity(scene, maze, 3 + (seed % 9973)); if (maze.plan) { const H = cols * CELL / 2; maze.plan.keepClear = baseSpots(Math.max(2, L().bases || 2)).map(([sx, sz, t]) => ({ x: sx * (H + 5.6) + (sx ? 0 : t * CELL), z: sz * (H + 5.6) + (sz ? 0 : t * CELL), hw: sx ? 6 : 18, hd: sx ? 18 : 6 })); } /* (where the airfields will be: the countryside is asked to leave that ground clear) */
-  buildOutskirts(scene, cols, rows, seed, maze.plan); twisters.setWater(city.water || null); city.season.light(hemi, sun, scene); city.detail.clouds.visible = false; city.detail.clouds.material.opacity = 0;
+  buildOutskirts(scene, cols, rows, seed, maze.plan); twisters.setWater(city.water || null); eraSky(scene, hemi, sun); city.season.light(hemi, sun, scene); city.detail.clouds.visible = false; city.detail.clouds.material.opacity = 0;
   pois = {}; for (const hz0 of city.hazards) { const k = ['ferris', 'coaster', 'carousel'].includes(hz0.type) ? 'fair' : POI[hz0.type] ? hz0.type : null; if (k) (pois[k] = pois[k] || { hz: [], done: false }).hz.push(hz0); }
   for (const k in pois) { const c = new THREE.Vector3(); for (const h of pois[k].hz) { c.add(h.pos); h.ob = city.obstacles.find((o) => Math.abs(o.x - h.pos.x) < 0.3 && Math.abs(o.z - h.pos.z) < 0.3) || null; } pois[k].center = c.divideScalar(Math.max(1, pois[k].hz.length)); } poiOrder = Object.keys(pois); // each part's footprint: only a hit square on it counts
   // buildings, each with its footprint (from the town's own list of things you can't walk through)
@@ -183,9 +185,9 @@ const REPAIR = { coll: 4, respawn: 20, pick: 1.9, drop: 2.5, build: 3.2, score: 
 let repaired = 0, wrenchT = 0, wrenchTex = null; const balloons = [], crateDrops = [], rebuilds = [], wrenches = [];
 const crateMat = new THREE.MeshLambertMaterial({ color: 0xb8823a }), crateBand = new THREE.MeshLambertMaterial({ color: 0xf4f2ea }), crateRed = new THREE.MeshBasicMaterial({ color: 0xff3a3a });
 const crateGeo = [new THREE.BoxGeometry(0.62, 0.5, 0.62), new THREE.BoxGeometry(0.66, 0.12, 0.2), new THREE.BoxGeometry(0.3, 0.04, 0.1)];
-function makeCrate() { const g = new THREE.Group(); g.add(new THREE.Mesh(crateGeo[0], crateMat)); for (const r of [0, Math.PI / 2]) { const b = new THREE.Mesh(crateGeo[1], crateBand); b.rotation.y = r; g.add(b); const t = new THREE.Mesh(crateGeo[2], crateRed); t.position.y = 0.27; t.rotation.y = r; g.add(t); } return g; }
+function makeCrate() { const g = new THREE.Group(); g.add(new THREE.Mesh(crateGeo[0], crateMat)); for (const r of [0, Math.PI / 2]) { const b = new THREE.Mesh(crateGeo[1], crateBand); b.rotation.y = r; g.add(b); const t = new THREE.Mesh(crateGeo[2], crateRed); t.position.y = 0.27; t.rotation.y = r; g.add(t); } return eraDressCrate(g); } /* (the Stone Age: a woven basket; Mars: a white cargo pod) */
 function makeBalloon() { const g = new THREE.Group(), env = new THREE.Mesh(new THREE.SphereGeometry(0.85, 14, 10), new THREE.MeshLambertMaterial({ color: 0xff4a3a })), band = new THREE.Mesh(new THREE.SphereGeometry(0.87, 14, 4, 0, 6.2832, 1.25, 0.6), new THREE.MeshLambertMaterial({ color: 0xffffff }));
-  env.scale.y = band.scale.y = 1.15; env.position.y = band.position.y = 2.35; const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.25, 4), new THREE.MeshBasicMaterial({ color: 0x1a1a1a })); rope.position.y = 0.85; const crate = makeCrate(); g.add(env, band, rope, crate); g.userData.crate = crate; return g; }
+  env.scale.y = band.scale.y = 1.15; env.position.y = band.position.y = 2.35; const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.25, 4), new THREE.MeshBasicMaterial({ color: 0x1a1a1a })); rope.position.y = 0.85; const crate = makeCrate(); g.add(env, band, rope, crate); g.userData.crate = crate; return eraDressBalloon(g, env, band, rope); }
 const wrecks = () => buildings.filter((b) => b.snap && !b.fixing);
 /* a copy of a building as it stands, kept when it falls so a crate can put it back */
 function snapB(b) { const G = new THREE.Group(); G.position.set(b.pos.x, 0, b.pos.z); G.updateMatrixWorld(true); const inv = G.matrixWorld.clone().invert(); b.obj.updateMatrixWorld(true);
@@ -359,7 +361,7 @@ const sk = airSkin({ scene, fx, horde, twisters, popup, sfx, jolt, hitThings, ro
 // every hit exactly as before. gunNow: the round just fired, told what it did (a hit, a block, a kill) once the hit is counted.
 // gunKey / gunKind: the test pages and ?skintest wear another skin's gun
 let gunNow = null, gunKey = null, gunKind = null;
-const gun = createGunFx({ kit: skinFx, scene, cam, craft: () => craft, kind: () => gunKind || craftKind, key: () => gunKey || sk.key, sfx });
+const gun = createGunFx({ kit: skinFx, scene, cam, craft: () => craft, kind: () => gunKind || craftKind, key: () => gunKey || sk.key || (craft && craft.g.userData.eraCraft) || null, sfx }); /* (the Stone Age's and Mars's own aircraft: their own gun) */
 // ---------- weapons ----------
 const cans = [], rockets = [], arBlasts = []; let drops = 0, shots = 0;
 // SUPPLIES: every zombie destroyed is one, a landmark blown up is a tenth of the horde's worth. The bar unlocks a weapon at each
@@ -388,7 +390,7 @@ function updateBlasts(dt) { for (let i = arBlasts.length - 1; i >= 0; i--) if (!
 function landCan(k, x, z) { const w = k.w || 0; if (city && city.water && w !== 3) city.water.splash(x, z, w ? 3.2 : 1.8); /* (on the water: a splash as it goes in) */ if (w === 3) { nukeAt(x, z); return; } if (!(city && city.water && city.water.over(x, z))) napalm(x, z, k.head); /* (napalm does not burn on the water) */ miniBlast(x, z, w ? 2.8 : 1.4, w === 1 ? 6 : w === 2 ? 5 : 2.5, w > 0); /* (a bomber carries ten canisters to a heli's 24 rockets: each counts for more) */ if (!w) return; const fx0 = Math.sin(k.head), fz0 = Math.cos(k.head), cx = Math.cos(k.head), cz = -Math.sin(k.head);
   if (w === 1) { fx.explode(new THREE.Vector3(x, 0.4, z), 1.7); fx.shock({ x, y: 0, z }, 4.2, 0xffc070, 0.4); jolt(0.4); horde.blast(x, z, 2.5, 1.2); for (const s of [-1.4, 1.4]) fireSpot(x + fx0 * s, z + fz0 * s); for (const G of horde.giants) if (G.live && Math.hypot(G.root.position.x - x, G.root.position.z - z) < 2.5 + G_R * 0.6) hurtG(G, 2, { x, z }); }
   else for (const s of [-2.8, -1.4, 1.4, 2.8]) fireSpot(x + cx * s, z + cz * s); } /* FIRE WALL: five fires side by side, right across the street and the pavements */
-function dropCanister(c, w = 0) { const m = sk.canister() || makeCanister(); if (w) m.scale.multiplyScalar(w === 3 ? 2.2 : 1.5); m.position.copy(c.pos); m.position.y -= 0.35; m.rotation.y = c.head; scene.add(m); cans.push({ m, w, vx: c.vel.x * 0.55, vy: -1, vz: c.vel.z * 0.55, head: c.head }); drops++; sfx.throw(); }
+function dropCanister(c, w = 0) { const m = sk.canister() || (c.g.userData.eraCraft ? eraCanister() : null) || makeCanister(); if (w) m.scale.multiplyScalar(w === 3 ? 2.2 : 1.5); m.position.copy(c.pos); m.position.y -= 0.35; m.rotation.y = c.head; scene.add(m); cans.push({ m, w, vx: c.vel.x * 0.55, vy: -1, vz: c.vel.z * 0.55, head: c.head }); drops++; sfx.throw(); }
 function updateCans(dt) { for (let i = cans.length - 1; i >= 0; i--) { const k = cans[i], m = k.m; k.vy -= 14 * dt; m.position.x += k.vx * dt; m.position.y += k.vy * dt; m.position.z += k.vz * dt; m.rotation.x = Math.min(1.1, m.rotation.x + dt * 1.8);
     if (m.position.y > 0.15) continue; scene.remove(m); cans.splice(i, 1); landCan(k, m.position.x, m.position.z); } }
 function napalm(x, z, head) { const at = new THREE.Vector3(x, 0, z), cx = Math.cos(head), cz = -Math.sin(head); // (cx, cz): across the line of flight
@@ -397,7 +399,7 @@ function napalm(x, z, head) { const at = new THREE.Vector3(x, 0, z), cx = Math.c
   addPatch(x, z); hitThings(x, z, 'napalm'); sk.napalm(x, z); }
 function fireRocket(p) { const c = craft; if (!c || !c.alive || c.crash) return false; if (c.baseD < BASE_R) { if (now() - (c.ringT || 0) > 1.5) { c.ringT = now(); popup(c.pos, 'LEAVE THE RING TO FIRE', '#9fd6ff', c.pos); } return false; } if (c.ammo <= 0 && !(wpn === 3 && nukes > 0)) { if (now() - (c.emptyT || 0) > 2) { c.emptyT = now(); banner('OUT OF ROCKETS: BACK TO BASE'); } return false; } if (c.fireCd > 0) return false;
   const w = useW(c); c.fireCd = AR.fireEvery * (w ? 1.7 : 1); shots++; c.g.updateMatrixWorld(true); c.pod = 1 - c.pod; const from = new THREE.Vector3(c.pod ? 0.72 : -0.72, -0.24, 0.5).applyMatrix4(c.g.matrixWorld);
-  { const px = Math.cos(c.head), pz = -Math.sin(c.head); for (const s of w === 2 ? [-1.8, 0, 1.8] : [0]) { const q = new THREE.Vector3(p.x + px * s, 0.05, p.z + pz * s), m = sk.rocket() || makeRocket(); if (w === 1 || w === 3) m.scale.multiplyScalar(w === 3 ? 2.2 : 1.6); m.position.copy(from); m.lookAt(q); scene.add(m); rockets.push({ m, from, to: q, w, t: 0, T: Math.max(0.15, from.distanceTo(q) / 34), sm: 0 }); } } fx.puff('flame', from, 0.35); sfx.whoosh(); sfx.throw(); return true; }
+  { const px = Math.cos(c.head), pz = -Math.sin(c.head); for (const s of w === 2 ? [-1.8, 0, 1.8] : [0]) { const q = new THREE.Vector3(p.x + px * s, 0.05, p.z + pz * s), m = sk.rocket() || (c.g.userData.eraCraft ? eraRocket() : null) || makeRocket(); if (w === 1 || w === 3) m.scale.multiplyScalar(w === 3 ? 2.2 : 1.6); m.position.copy(from); m.lookAt(q); scene.add(m); rockets.push({ m, from, to: q, w, t: 0, T: Math.max(0.15, from.distanceTo(q) / 34), sm: 0 }); } } fx.puff('flame', from, 0.35); sfx.whoosh(); sfx.throw(); return true; }
 function updateRockets(dt) { for (let i = rockets.length - 1; i >= 0; i--) { const r = rockets[i]; r.t += dt; const k = Math.min(1, r.t / r.T); r.m.position.lerpVectors(r.from, r.to, k); r.sm -= dt; if (r.sm <= 0) { r.sm = 0.02; fx.puff('smoke', r.m.position, 0.32); }
     if (k < 1) continue; scene.remove(r.m); rockets.splice(i, 1); const p = r.to; if (r.w === 3) { nukeAt(p.x, p.z); continue; } const big = r.w === 1, RR = big ? ROCKET_R * 1.7 : ROCKET_R; if (big) { fx.explode(p.clone().setY(0.4), 1.7); fx.shock(p, 4.6, 0xffc070, 0.4); jolt(0.35); } fx.explode(p.clone().setY(0.15), 0.95); fx.shock(p, 2.8, 0xffc070, 0.32); fx.scorch(p, 0.9, 18); boom(); jolt(0.22);
     horde.blast(p.x, p.z, RR, 1); hitThings(p.x, p.z, 'rocket'); sk.blast(p); miniBlast(p.x, p.z, RR, r.w === 1 ? 2.5 : r.w === 2 ? 1.5 : 1, r.w > 0);
@@ -415,7 +417,7 @@ const warnG = new THREE.Group(), warnGeo = new THREE.BoxGeometry(1, 1, 1).transl
 warnBox.renderOrder = warnEdge.renderOrder = 3; warnG.add(warnBox, warnEdge); warnG.visible = false; scene.add(warnG);
 const wayMark = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.72, 24).rotateX(-Math.PI / 2), glowM(0xffd24a, 0.7)); wayMark.position.y = 0.15; wayMark.visible = false; scene.add(wayMark);
 let craft = null;
-function makeCraft(kind) { if (craft) { scene.remove(craft.g); scene.remove(craft.shadow); } const S = CRAFTS[kind], heli = kind === 'heli', g = sk.dress(heli ? makeHeli() : makeBomber(), kind); scene.add(g); const shadow = new THREE.Mesh(shadowGeo, shadowMat); scene.add(shadow);
+function makeCraft(kind) { if (craft) { scene.remove(craft.g); scene.remove(craft.shadow); } const S = CRAFTS[kind], heli = kind === 'heli', g = sk.dress((craftSkinKey(kind) ? null : eraCraft(kind)) || (heli ? makeHeli() : makeBomber()), kind); /* (the Stone Age and Mars fly their own aircraft on the DEFAULT look; a chosen skin keeps the usual one) */ scene.add(g); const shadow = new THREE.Mesh(shadowGeo, shadowMat); scene.add(shadow);
   const b = bases[0], at = heli ? b.pad : b.pos;
   craft = { kind, S, g, shadow, pos: new THREE.Vector3(at.x, heli ? 0.5 : S.alt, at.z), vel: new THREE.Vector3(), head: Math.atan2(-at.x, -at.z), bank: 0, pitch: 0, hp: S.hp, ammo: S.ammo, alt: heli ? 0.5 : S.alt, dropT: 0, fireCd: 0.6, alive: true, crash: null, way: null, wayT: 0, pod: 0, bumpT: 0, kickT: 0, kickR: 0, lastHit: null, t: 0, ammoAcc: 0, refilling: false, base: b, baseD: 0, tickT: 0, smT: 0 };
   if (!heli) craft.vel.set(Math.sin(craft.head) * S.speed, 0, Math.cos(craft.head) * S.speed); setPods(g, S.ammo); place(craft); }
@@ -977,7 +979,7 @@ const fsMode = initFullscreen(() => state === 'play' || state === 'outro'); // f
    Havoc wears (skins.js hhSet: a mix of all you own, or your own set). Nothing to pick on the start screen: Air Raid's own row of skins
    (zombiePick.js) is gone. Air Raid's prize games pay Havoc's collections too */
 shareHavocPrizes(true);
-function start() { setTimeout(SWEEP.sweep, 0); /* (once this round is built: free the last one) */ endClear(); if (MODE === 'streak') level = streakLevel(LEVELS.length); if (MODE === 'endless') { level = LEVELS.length; waves.reset(); waveKills = 0; riseT = 6; } RK = roundK('ar'); firstSong('ar', 'music/napalm-requiem.mp3'); /* (the first round ever opens on Napalm Requiem) */
+function start() { setTimeout(SWEEP.sweep, 0); /* (once this round is built: free the last one) */ endClear(); if (MODE === 'streak') level = streakLevel(LEVELS.length); if (MODE === 'endless') { level = LEVELS.length; waves.reset(); waveKills = 0; riseT = 6; } RK = roundK('ar', level); firstSong('ar', 'music/napalm-requiem.mp3'); /* (the first round ever opens on Napalm Requiem) */
   fsMode.play(); coachClear(); saveLast('ar', level); horde.crowd.clear(); xRound(); if (state !== 'start' || roundN > 0) roundN++; roundId++;
   unlockAudio(); sk.clear(); skinFx.clear(); gun.clear(); clearParked(); buildWorld(); makeCraft(craftKind); setupMap(); /* (sk.clear first: it frees the last round's baby twisters while the twisters module still has them) */
   score = coll = kills = spitKills = savedN = civHit = turned = bHit = bLost = poiHit = acidHits = refills = multiBest = drops = shots = bumps = rockHits = crushed = gUp = gDown = 0; wpn = wLv = sup = nukes = supNuke = 0; played = 0; coll70 = false; endWhy = ''; dropHeld = false; botDrop = false; botKT = 0; stickOff(); touches.clear(); setWarn(null);
@@ -1095,7 +1097,7 @@ function shopBtn() { const host = $('taStart'), row = host.querySelector('.sound
 // the craft cards: a tap picks one; a double tap opens the skin shop on its skins (SKINS beside SOUND does the same)
 function drawCrafts() { const box = $('arCrafts'); box.innerHTML = ''; pv.clear(); shopBtn();
   for (const k of ['bomber', 'heli']) { const S = CRAFTS[k], b = document.createElement('button'); b.className = 'craftCard' + (k === craftKind ? ' on' : ''); b.innerHTML = '<canvas width="150" height="150"></canvas><b>' + S.icon + ' ' + S.name + '</b><i class="skWear">' + (craftSkinName(k) ? 'WEARING: ' + craftSkinName(k).toUpperCase() : 'DEFAULT PAINT') + '</i><i class="skHint">DOUBLE TAP: SKINS</i><span>' + S.desc + '</span><small>' + S.best + '</small>'; box.appendChild(b);
-    const ck = craftSkinKey(k); pv.add(b.querySelector('canvas'), ck ? () => craftPreview(k, ck, { fitTo: 2.7 }) : () => { const g = k === 'heli' ? makeHeli() : makeBomber(), o = new THREE.Group(), bb = new THREE.Box3().setFromObject(g), sz = bb.getSize(new THREE.Vector3()); g.scale.multiplyScalar(2.7 / Math.max(sz.x, sz.z)); bb.setFromObject(g); g.position.sub(bb.getCenter(new THREE.Vector3())); o.add(g); o.userData.g = g; return o; },
+    const ck = craftSkinKey(k); pv.add(b.querySelector('canvas'), ck ? () => craftPreview(k, ck, { fitTo: 2.7 }) : () => { const g = eraCraft(k) || (k === 'heli' ? makeHeli() : makeBomber()), o = new THREE.Group(), bb = new THREE.Box3().setFromObject(g), sz = bb.getSize(new THREE.Vector3()); g.scale.multiplyScalar(2.7 / Math.max(sz.x, sz.z)); bb.setFromObject(g); g.position.sub(bb.getCenter(new THREE.Vector3())); o.add(g); o.userData.g = g; return o; },
       ck ? (dt, t, o) => o.userData.tick(dt, t) : (dt, t, o) => { const g = o.userData.g; o.rotation.y = 0.6 + t * 0.5; o.rotation.z = Math.sin(t * 0.9) * 0.08; o.position.y = Math.sin(t * 1.6) * 0.06; for (const p of g.userData.props || []) { if (k === 'heli') p.rotation.y += dt * 25; else p.rotation.z += dt * 40; } if (g.userData.tail) g.userData.tail.rotation.x += dt * 30; });
     b.addEventListener('click', () => { if (craftKind === k) return; craftKind = k; try { localStorage.setItem('ar_craft', k); } catch { /* ignore */ } box.querySelectorAll('.craftCard').forEach((x, i) => x.classList.toggle('on', ['bomber', 'heli'][i] === k)); if (state === 'start' && craft) { const old = craft; makeCraft(craftKind); disposeCraft(old.g, old.kind); } });
     onDouble(b, () => { try { localStorage.setItem('ar_craft', k); } catch { /* ignore */ } location.href = 'store.html?from=airraid'; }); } }

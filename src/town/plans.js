@@ -209,7 +209,7 @@ class Town {
   roadCell(x, y, c = 'road') { if (!this.ok(x, y) || isRoadS(this.get(x, y))) return; this.g[y * this.n + x] = c; this.auto[y * this.n + x] = 1; }
   rect(x0, y0, w, h, c) { for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) this.set(x, y, c); }
   stub(x0, y0, x1, y1, c = 'road') { this.line(x0, y0, x1, y1, c); this.bulbs.push([Math.round(x1), Math.round(y1)]); }
-  river(fx, w) { for (let y = 0; y < this.n; y++) { const x0 = Math.round(fx(y)); for (let i = 0; i < w; i++) this.set(x0 + i, y, 'water'); } }
+  river(fx, w, join) { let px = null; for (let y = 0; y < this.n; y++) { const x0 = Math.round(fx(y)), lo = join && px !== null ? Math.min(px, x0) : x0, hi = join && px !== null ? Math.max(px, x0) : x0; for (let x = lo; x < hi + w; x++) this.set(x, y, 'water'); px = x0; } }   /* join: where the river steps sideways it also fills the step, so it never narrows to a corner */
   woods(cx, cy, rad) {
     const vr = this.vr; cx = Math.round(cx + (vr() - 0.5) * 2); cy = Math.round(cy + (vr() - 0.5) * 2);
     for (let y = cy - rad; y <= cy + rad; y++) for (let x = cx - rad; x <= cx + rad; x++) if (this.get(x, y) === 'field' && Math.hypot(x - cx, y - cy) < rad * (0.75 + vr() * 0.4)) this.set(x, y, 'woods');
@@ -321,7 +321,7 @@ function townRailroad(T) {
   T.zoneOf = (x, y) => (y < ry && Math.abs(x - cx) <= 4 ? zYard : Math.abs(x - cx) <= 1 && y > ry && y <= yB + 1 ? zMain
     : x >= xL - 1 && x <= xR + 1 && y > ry && y < hy - 1 ? zTown : y >= hy - 1 && x >= xL - 2 && x <= xR + 2 ? zHwy : zFarm);
 
-  T.river((y) => 1.6 * k + Math.sin(y / (3.1 * k)) * 1.1 * Math.min(k, 2), n >= 45 ? 2 : 1);   /* the creek */
+  T.river((y) => 1.6 * k + (T.narrowCreek === 2 ? 0 : Math.sin(y / (3.1 * k)) * 0.5 * Math.min(k, 2)), (n >= 45 ? 3 : 2) - (T.narrowCreek ? 1 : 0), n >= 45 || T.narrowCreek === 1);   /* the creek: two cells wide with gentle bends, so each step still shares a whole cell side (one cell joined at its steps when the town needs the room) */
   T.line(0, ry, n - 1, ry, 'rail');
   T.line(0, hy, n - 1, hy, 'hwy');
   T.line(cx, ry + 1, cx, hy, 'ave');                                                         /* Main Street */
@@ -1355,11 +1355,16 @@ function publicPlan(P) {
    Public
    ====================================================================================================== */
 export function makePlan(level, size, seed = 1, opts = {}) {
+  const p = makePlan1(level, size, seed, opts, false);
+  if (p.fair || (level | 0) !== 0) return p;   /* the Small Town: a narrower creek when the wide one leaves no room for the fairground, then a straight one */
+  const q = makePlan1(level, size, seed, opts, 1); return q.fair ? q : makePlan1(level, size, seed, opts, 2);
+}
+function makePlan1(level, size, seed, opts, narrow) {
   level = Math.max(0, Math.min(5, level | 0));
   let n = size == null ? PLAN_SIZES[level] : Math.round(size);
   n = Math.max(21, Math.min(61, n)); if (n % 2 === 0) n = n + 1 > 61 ? n - 1 : n + 1;
   seed = (seed >>> 0) || 0;
-  const L = LEVELS[level], T = new Town(n, level, seed, L.n0);
+  const L = LEVELS[level], T = new Town(n, level, seed, L.n0); T.narrowCreek = narrow;
   L.gen(T);
   const P = finish(T);
   const flip = opts.flip != null ? opts.flip & 7 : hash(seed, level + 1, 5) & 7;

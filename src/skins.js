@@ -2,7 +2,10 @@
 // accessories; car skins recolour and dress the player's car and the parked cars and vans.
 import { BLOB_SKINS, BLOB_KEYS } from './blob/skins.js';
 import * as THREE from 'three';
-import { getEra } from './era.js';
+import { eraLook, eraId } from './eras/kits.js';
+import { STONE_FOLK, STONE_ARMY, STONE_PAL, caveFolkLook } from './eras/stoneLooks.js';
+import { MARS_FOLK, MARS_FOLK_SUITS, MARS_ARMY, colonistLook } from './eras/marsLooks.js';
+import { TOWN_LOOKS, ERA_LOOKS } from './figure2.js'; /* (the era's look family: a new era dresses like the era it is built on) */
 import { CHAR_SKINS2, CAR_SKINS2, FX_SKINS } from './skins2.js';
 import { CRAFT_SKINS, CRAFT_STORMS } from './craftSkinData.js';
 import { HORDE_SKINS, HORDE_IDS } from './hordeSkinData.js';
@@ -152,12 +155,25 @@ const ARMY = {
       const nk = part(cone, 0xe8c040, 0.3, 0.16, 0.14, 0, -0.06, 0.26); nk.rotation.x = Math.PI; head.add(nk); const belt = part(box, 0xeeeeea, 0.12, 0.9, 0.06, 0, 1.3, 0.34); belt.rotation.z = 0.6; body.add(belt);
       for (const l of [legL, legR]) l.add(part(box, 0xe8c040, 0.05, 0.75, 0.03, 0, -0.5, 0.17)); armR.add(part(box, 0x5a3a22, 0.08, 0.1, 1.2, 0.05, -0.7, 0.25)); armR.add(part(box, 0x8a8e96, 0.05, 0.05, 0.6, 0.05, -0.64, 0.6)); } },
 };
-export function armySkin() { const e = getEra(); return ARMY[e] || CHAR_SKINS.hunter; }
+/* the Stone Age's and Mars Colony's own people (eras/stoneLooks.js, eras/marsLooks.js): each a sculpted look of its own in figure2.js
+   (registered here), with the old box person's dress kept for ?fig=old. Not in CHAR_SKINS, so never sold, won or worn by the player */
+ERA_LOOKS.cavefolk = (K, o, P) => caveFolkLook(K, o, P, false); ERA_LOOKS.cavesoldier = (K, o, P) => caveFolkLook(K, o, P, true);
+ERA_LOOKS.colonist = (K, o, P) => colonistLook(K, o, P, false); ERA_LOOKS.marsguard = (K, o, P) => colonistLook(K, o, P, true);
+for (const k of Object.keys(ERA_LOOKS)) TOWN_LOOKS.add(k);
+const pickOne = (a) => a[(Math.random() * a.length) | 0], FOLK_SKIN = [0xf0c9a6, 0xe2b088, 0xd8a47a, 0xb87a52, 0x8a5a3a], FOLK_HAIR = [0x3a2216, 0x6a3a1a, 0x1a1410, 0x8a4a22, 0x2a1a10];
+/* a townsperson of the era (a fresh mix of hide, skin and hair, or of suit colours, each time), or null in an era without people of its own.
+   (o.tie carries a colonist's accent colour: figure2 never draws it as a tie) */
+const ERA_FOLK = {
+  stone: () => { const sk = pickOne(FOLK_SKIN); return { ...STONE_FOLK, key: 'cavefolk', outfit: { ...STONE_FOLK.outfit, shirt: pickOne(STONE_PAL.hides), skin: sk, pants: sk, hair: pickOne(FOLK_HAIR) } }; },
+  mars: () => { const s = pickOne(MARS_FOLK_SUITS); return { ...MARS_FOLK, key: 'colonist', outfit: { ...MARS_FOLK.outfit, shirt: s[0], pants: s[0], skin: pickOne(FOLK_SKIN), hair: pickOne(FOLK_HAIR), tie: s[1] } }; } };
+const ERA_ARMY = { stone: { ...STONE_ARMY, key: 'cavesoldier' }, mars: { ...MARS_ARMY, key: 'marsguard' } };
+export function eraFolkSkin() { const f = ERA_FOLK[eraId()]; return f ? f() : null; }
+export function armySkin() { const own = ERA_ARMY[eraId()]; if (own) return own; const e = eraLook(); return ARMY[e] || CHAR_SKINS.hunter; }
 export function equippedTornado() { const e = getEquipped().tornado, k = e ? e.split(':')[1] : null; return k && TWISTER_SKINS[k] ? k : null; } /* (a skin this version doesn't know: the classic twister) */
 // a car in the player's equipped car skin (or plain, in the given colour)
 export function skinnedCarArgs(color) { const s = equippedSkin('car'); return s ? [s.color, s] : [color]; }
 // what a townsperson wears: in the Wild West or the Future, mostly the era's outfit (some still wear your picked outfits)
-export function townSkin() { const era = getEra(), eq = equippedSkin('npc'); if (era === 'past' || era === 'future') return eq || CHAR_SKINS[era === 'past' ? 'cowpoke' : 'neon']; return eq; }
+export function townSkin() { const era = eraLook(), eq = equippedSkin('npc'), own = ERA_FOLK[eraId()]; if (own) return eq || own(); if (era === 'past' || era === 'future') return eq || CHAR_SKINS[era === 'past' ? 'cowpoke' : 'neon']; return eq; }
 export function equippedSkin(cat) { let e = getEquipped()[cat]; if (cat === 'npc' || cat === 'car') e = e.length && Math.random() < townShare(e.length) ? e[(Math.random() * e.length) | 0] : null; /* the rest of the town keeps its own look */ if (!e) return null; const key = e.split(':')[1] || e; return cat === 'car' ? CAR_SKINS[key] || null : cat === 'fx' ? FX_SKINS[key] || null : CHAR_SKINS[key] || null; }
 // ghost cars: every material on the finished group goes see-through
 export function ghostify(group) { group.traverse((m) => { if (m.isMesh && m.material && m.material.color) { m.material = m.material.clone(); m.material.transparent = true; m.material.opacity = 0.45; } }); }

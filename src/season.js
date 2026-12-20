@@ -118,6 +118,62 @@ export function createSeason(scene, group, rng, W, D) {
     else if (season === 'christmas') { xmasTree(pg, 0, 0, 1.6); for (const [gx, gz, c] of [[-0.8, 0.6, 0xc62828], [0.9, 0.4, 0x1e8a4a], [0.3, -0.9, 0x1e3a8a]]) gift(pg, gx, gz, c); }
     else { flag(pg, 0, 0, 1.6); lawnChair(pg, -0.8, 0.6, 1); lawnChair(pg, 0.8, 0.6, -1); grill(pg, 0, -0.9); }
     return true; };
+  /* ---- the new eras' own houses and shops (src/eras/townLooks.js): models of any shape (domes, boulders, habitats), so the dressing finds
+     their real walls and roofs: string lights where a level ray from outside meets the model, snow on the faces that look up, yard pieces only
+     on free ground (clear of every part of the model), nothing floating, nothing inside a wall. The model stands at the origin facing +z. ---- */
+  api.winter = season === 'christmas';
+  const rc = new THREE.Raycaster(), rV = new THREE.Vector3(), rD = new THREE.Vector3(), bx3 = new THREE.Box3(), tv = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
+  const solids = (root) => { const l = []; root.traverse((m) => { if (m.isMesh && !m.userData.deco && m.visible && m.material && !Array.isArray(m.material) && (m.material.opacity == null || m.material.opacity > 0.9)) l.push(m); }); return l; };
+  /* points on the outside of the model at height y, round its front (angles a0..a1 from +z): { p, n }, n the outward normal, level */
+  const around = (ms, y, n, a0, a1, far = 4) => { const out = []; for (let i = 0; i < n; i++) { const a = n > 1 ? a0 + (a1 - a0) * i / (n - 1) : (a0 + a1) / 2, sx = Math.sin(a), cz = Math.cos(a);
+      rc.set(rV.set(sx * far, y, cz * far), rD.set(-sx, 0, -cz)); rc.far = far; const h = rc.intersectObjects(ms, false)[0]; if (!h || !h.face) continue;
+      const nn = h.face.normal.clone().transformDirection(h.object.matrixWorld); if (nn.dot(rD) > 0) nn.negate(); nn.y = 0; if (nn.lengthSq() < 1e-4) nn.set(sx, 0, cz); nn.normalize(); out.push({ p: h.point.clone(), n: nn }); } return out; };
+  /* snow: a shell over every face that looks up (of the bigger lit parts), lifted a little and pushed out from each part's middle, one mesh */
+  const snowGeo = (ms) => { const pos = []; for (const m of ms) { if (m.material.type !== 'MeshLambertMaterial') continue; const g = m.geometry; if (!g.boundingBox) g.computeBoundingBox(); bx3.copy(g.boundingBox).applyMatrix4(m.matrixWorld);
+      if (bx3.max.y < 0.45 || Math.max(bx3.max.x - bx3.min.x, bx3.max.z - bx3.min.z) < 0.3) continue; const cx = (bx3.min.x + bx3.max.x) / 2, cz = (bx3.min.z + bx3.max.z) / 2, P = g.attributes.position, ix = g.index, nt = ((ix ? ix.count : P.count) / 3) | 0;
+      for (let t = 0; t < nt; t++) { for (let k = 0; k < 3; k++) tv[k].fromBufferAttribute(P, ix ? ix.getX(t * 3 + k) : t * 3 + k).applyMatrix4(m.matrixWorld);
+        e1.subVectors(tv[1], tv[0]); e2.subVectors(tv[2], tv[0]); e1.cross(e2); const L = e1.length(); if (L < 1e-8 || e1.y / L < 0.35) continue;
+        for (let k = 0; k < 3; k++) pos.push(cx + (tv[k].x - cx) * 1.035, tv[k].y + 0.03, cz + (tv[k].z - cz) * 1.035); } }
+    if (!pos.length) return null; const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.computeVertexNormals(); return geo; };
+  const snowOn = (root, geo) => { if (!geo) return null; const sm = new THREE.Mesh(geo, snow); sm.userData.deco = 1; root.add(sm); return sm; };
+  /* a copied model (info.proto: the kept model it was copied from, src/eras/townLooks.js) measures once: its parts' boxes, the rays round it and its snow
+     shell are the same for every copy, so they are kept on the kept model, by season (the copies still pick their own spots and pieces) */
+  const memoOf = (info, kind) => { const pc = info && info.proto ? (info.proto.seasonCache || (info.proto.seasonCache = new Map())) : null;
+    return (k, f) => { if (!pc) return f(); const key = season + ':' + kind + ':' + k; if (!pc.has(key)) pc.set(key, f()); return pc.get(key); }; };
+  /* free ground: a spot from the list whose column (r round it, y0..y1 high) no part of the model and no earlier piece stands in */
+  const boxesOf = (ms) => ms.map((m) => new THREE.Box3().setFromObject(m));
+  const YARD = [[1.2, 1.3], [-1.2, 1.3], [0.85, 1.38], [-0.85, 1.38], [1.32, 0.75], [-1.32, 0.75], [1.32, 0.1], [-1.32, 0.1], [1.3, -0.7], [-1.3, -0.7], [0.45, 1.42], [-0.45, 1.42]];
+  const FRONT = [[0.85, 1.42], [-0.85, 1.42], [0.45, 1.45], [-0.45, 1.45], [1.38, 1.0], [-1.38, 1.0], [1.4, 0.3], [-1.4, 0.3]];
+  const spotIn = (list, boxes, taken, r, y1 = 1.2, y0 = 0.02) => { for (const [x, z] of list) { if (taken.some(([a, b, q]) => Math.hypot(a - x, b - z) < q + r)) continue;
+      if (!boxes.some((b) => b.max.x > x - r && b.min.x < x + r && b.max.z > z - r && b.min.z < z + r && b.max.y > y0 && b.min.y < y1)) { taken.push([x, z, r]); return [x, z]; } } return null; };
+  const pennants = (root, hits) => { const mats = [red, white, blue]; let i = 0; for (const { p, n } of hits) { const q = mesh(root, cone, mats[i++ % 3], 0.14, 0.18, 0.02, p.x + n.x * 0.04, p.y - 0.09, p.z + n.z * 0.04, Math.atan2(n.x, n.z)); q.rotation.order = 'YXZ'; q.rotation.x = Math.PI; } };
+  const bulbsAt = (root, hits, mats) => { let i = 0; for (const { p, n } of hits) mesh(root, gem, mats[i++ % mats.length], 0.08, 0.1, 0.08, p.x + n.x * 0.05, p.y - 0.02, p.z + n.z * 0.05); };
+  /* info: { lightY } (the height the lights run round at); rr: the house's own random stream */
+  api.houseModel = (root, info, rr) => {
+    if (none) return; root.updateMatrixWorld(true); const memo = memoOf(info, 'h'), ms = solids(root), boxes = memo('boxes', () => boxesOf(ms)), taken = [], y = info.lightY, at = (r, y1, y0) => spotIn(YARD, boxes, taken, r, y1, y0);
+    if (season === 'halloween') { bulbsAt(root, memo('ring', () => around(ms, y, 9, -1.25, 1.25)), bulbMats);
+      for (let i = 0, n = 1 + ((rr() * 3) | 0); i < n; i++) { const s = at(0.2, 0.5); if (s) pumpkin(root, s[0], s[1], 0.8 + rr() * 0.4); }
+      const r = rr(), s = at(0.35, 1.3); if (s) { if (r < 0.35) tombstone(root, s[0], s[1], 0.2); else if (r < 0.55) bones(root, s[0], s[1]); else if (r < 0.75) scarecrow(root, s[0], s[1]); else cauldron(root, s[0], s[1]); }
+      if (rr() < 0.5) { const g0 = at(0.25, 1.6, 0.6); if (g0) ghost(root, g0[0], 1.1, g0[1]); } if (rr() < 0.35) { const d = at(0.45, 2.0); if (d) deadTree(root, d[0], d[1], 0.8); }
+    } else if (season === 'christmas') { bulbsAt(root, memo('ring', () => around(ms, y, 11, -1.25, 1.25)), bulbMats); snowOn(root, memo('snow', () => snowGeo(ms)));
+      const r = rr(), s = at(r < 0.4 ? 0.4 : 0.3, 1.3); if (s) { if (r < 0.4) xmasTree(root, s[0], s[1], 0.75); else if (r < 0.7) snowman(root, s[0], s[1]); else { gift(root, s[0], s[1], 0xc62828); const s2 = at(0.15, 0.3); if (s2) gift(root, s2[0], s2[1], 0x1e8a4a); } }
+      if (rr() < 0.6) { const c = at(0.12, 0.5); if (c) candyCane(root, c[0], c[1]); }
+    } else if (season === 'july4') { pennants(root, memo('ring', () => around(ms, y, 13, -1.2, 1.2)));
+      const f = at(0.15, 1.5); if (f) flag(root, f[0], f[1], 1); if (rr() < 0.6) { const f2 = at(0.12, 0.8); if (f2) flag(root, f2[0], f2[1], 0.45, 0.5); }
+      const r = rr(), s = at(0.35, 1.0); if (s) { if (r < 0.4) grill(root, s[0], s[1]); else if (r < 0.75) lawnChair(root, s[0], s[1], 0.4); else star(root, s[0], 0.6, s[1]); }
+    }
+  };
+  /* a shop or tower model: lights or pennants across its front, snow on top, a wreath on the front wall, pumpkins by the door, a flag on the roof.
+     Returns the pieces added (all of them the building's: city.js moves them with it and lists them as its loose parts) */
+  api.businessModel = (root, info, rr) => { if (none) return []; const owner = ++ownerN, n0 = root.children.length; root.updateMatrixWorld(true); const memo = memoOf(info, 'b'), ms = solids(root), boxes = memo('boxes', () => boxesOf(ms)), taken = [], y = info.lightY, at = (r, y1) => spotIn(FRONT, boxes, taken, r, y1);
+    if (season === 'halloween') { bulbsAt(root, memo('ring', () => around(ms, y, 7, -0.75, 0.75)), bulbMats); for (const sc of [1, 0.8]) { const q = at(0.2, 0.5); if (q) pumpkin(root, q[0], q[1], sc); } }
+    else if (season === 'christmas') { bulbsAt(root, memo('ring', () => around(ms, y, 9, -0.75, 0.75)), bulbMats); snowOn(root, memo('snow', () => snowGeo(ms)));
+      const w = memo('wreath', () => around(ms, Math.max(0.7, Math.min(1.0, y + 0.1)), 1, 0, 0))[0]; if (w) { const wg = new THREE.Group(); wg.position.set(w.p.x + w.n.x * 0.04, 0, w.p.z + w.n.z * 0.04); wg.rotation.y = Math.atan2(w.n.x, w.n.z); root.add(wg); wreath(wg, 0, Math.max(0.7, Math.min(1.0, y + 0.1)), 0); } }
+    else if (season === 'july4') { pennants(root, memo('ring', () => around(ms, y + 0.2, 12, -0.75, 0.75)));
+      const top = memo('top', () => { rc.set(rV.set(0.45, 30, -0.3), rD.set(0, -1, 0)); rc.far = 40; const h = rc.intersectObjects(ms, false)[0]; return h ? { point: h.point.clone() } : null; }); if (top && top.point.y > 0.5) { const fg = new THREE.Group(); fg.position.copy(top.point); root.add(fg); flag(fg, 0, 0, 0.7, 0); } }
+    const added = root.children.slice(n0); for (const a of added) a.traverse((m) => { if (m.isMesh) { m.userData.deco = 1; m.userData.owner = owner; } }); return added; };
+  /* after city.js has moved the pieces (to their place in the town): the bobbing and waving ones start from where they are now */
+  api.rebase = (list) => { const set = new Set(); for (const o of list) o.traverse((m) => set.add(m)); for (const a of anim) if (set.has(a.m)) { if (a.bob) a.y = a.m.position.y; if (a.wave) a.rx = a.m.rotation.y; } };
   api.light = (hemi, sun, scene) => { if (!hemi) return; const L = { halloween: [0xa070e0, 0x2a1a3a, 0xc0a0ff], christmas: [0xcfe6ff, 0x3a4a5a, 0xe0f0ff], july4: [0xffe6c8, 0x3a3a4a, 0xfff0d8] }[season]; if (!L) return; hemi.color.set(L[0]); hemi.groundColor.set(L[1]); if (sun) sun.color.set(L[2]); };
 
   // ---- particles: snow and fireworks ----

@@ -11,9 +11,10 @@ import { buildWater, waterMask } from './water.js';
 /* the pieces buildCity calls for a designed town (city.js never imports this folder: a page that only builds maze towns does not load it) */
 export const KIT = { paintGround, buildFeature, buildSmall, buildWater, waterMask, faceOf, facesOf, K };
 import { mulberry32 } from '../city.js';
-import { isPast, isFuture } from '../era.js';
+import { eraFamily } from '../eras/kits.js';
+import { townLook } from '../eras/townLooks.js';
 
-export const townEra = () => (isPast() ? 'past' : isFuture() ? 'future' : 'now');
+export const townEra = () => eraFamily(); /* 'past' | 'now' | 'future': the era's look family (eras/list.js town), so a new era builds as its family until it has its own town art */
 export const oldTowns = () => { try { return /[?&]town=old\b/.test(location.search || ''); } catch { return false; } };
 
 const EXTRA = ['cemetery', 'weather', 'firestation', 'police', 'sewage', 'radio'];
@@ -53,7 +54,7 @@ export function planTown(levelIndex, size, seed, { poiN = 4, nuclear = false, fi
 /* A small top-down map of a plan town: roads light, buildings mid, fields dark, water blue, the railway dashed. px: pixels per cell. */
 const MINI = { field: '#24342a', grass: '#2f4a34', paved: '#7a868a', road: '#d6dee0', main: '#eef2f2', high: '#f6e9a8', rail: '#5a4a3a', railDash: '#c8b89a', water: '#2a6a9a', woods: '#1a3020', built: '#6a7880', edge: '#1c2a22' };
 export function paintMiniMap(ctx, maze, px, x0 = 0, y0 = 0, pal) {
-  const P = { ...MINI, ...(pal || {}) }, plan = maze.plan, rows = maze.length, cols = maze[0].length;
+  const TL = townLook(), P = { ...MINI, ...((TL && TL.mini) || {}), ...(pal || {}) }, plan = maze.plan, rows = maze.length, cols = maze[0].length;
   for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
     let c;
     if (!plan) c = maze[y][x] ? P.built : P.road;

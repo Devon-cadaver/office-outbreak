@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Mars Colony lab (dev only)</title>
+<style>body{margin:0;background:#000;font:12px sans-serif;color:#fff;overflow:hidden}#l{position:absolute;inset:0;pointer-events:none}#l div{position:absolute;transform:translateX(-50%);text-align:center;text-shadow:0 1px 2px #000,0 0 3px #000;white-space:nowrap}#l b{font-size:13px}#t{position:absolute;left:8px;top:6px;font-size:14px;text-shadow:0 1px 2px #000}</style></head>
+<body><div id="l"></div><div id="t"></div>
+<script type="module">
+/* Dev-only look at src/eras/marsLooks.js (the Mars Colony era's models, not in any game yet).
+   ?view=parts   rows of parts on a patch of Mars ground: houses x6, shops x4 + towers x2, vehicles, street pieces and scenery, people
+   ?view=street  a 5 x 5 cell street scene (3-unit cells) from the game's camera (orthographic, looking down at 50 degrees), with the proposed sky and light
+   &sky=dusk|day|teal (teal: today's town light, to compare)  &seed=N
+   Prints "PART {...}" per model (meshes, materials). Sets window.__ready when drawn. Not part of the game build. */
+import * as THREE from 'three';
+import * as MA from '/src/eras/marsLooks.js';
+const q = new URLSearchParams(location.search), view = q.get('view') || 'parts', skyK = q.get('sky') || 'dusk', seed = +(q.get('seed') || 1);
+const rng = (a) => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+const W = innerWidth, H = innerHeight, ren = new THREE.WebGLRenderer({ antialias: true }); ren.setSize(W, H); ren.setPixelRatio(1); document.body.prepend(ren.domElement);
+const sc = new THREE.Scene(), hemi = new THREE.HemisphereLight(0xb8e0d8, 0x2a4448, 1.7), sun = new THREE.DirectionalLight(0xd0e8ff, 0.9); sun.position.set(-6, 10, 8); sc.add(hemi, sun);
+sc.background = new THREE.Color(0x16302f); sc.fog = new THREE.Fog(0x16302f, 100, 170);
+if (skyK !== 'teal') MA.applySky(sc, hemi, sun, skyK);
+if (view === 'parts') sc.fog = null; /* (the parts view is fitted much wider than the game's view, so the game's haze would grey it all) */
+const GP = MA.MARS_PAL.ground, tags = [], reports = [];
+const tag = (x, y, z, html) => tags.push([new THREE.Vector3(x, y, z), html]);
+const put = (g, x, z, ry = 0, y = 0) => { g.position.set(x, y, z); g.rotation.y = ry; sc.add(g); return g; };
+const rep = (name, g) => { const c = MA.countParts(g); const r = { name, meshes: c.meshes, mats: c.mats }; reports.push(r); console.log('PART ' + JSON.stringify(r)); return c; };
+/* a canvas ground: plains with specks and ruts; fn(ctx, px) paints roads etc. on top */
+function groundTex(wu, du, px, fn) { const c = document.createElement('canvas'); c.width = Math.round(wu * px); c.height = Math.round(du * px); const x = c.getContext('2d'), R = rng(seed * 31 + 5);
+  x.fillStyle = GP.grass; x.fillRect(0, 0, c.width, c.height);
+  for (let i = 0; i < c.width * c.height / 60; i++) { x.fillStyle = R() < 0.5 ? GP.grassSp : GP.fields[(R() * GP.fields.length) | 0]; const s = 1 + R() * 3; x.fillRect(R() * c.width, R() * c.height, s, s); }
+  if (fn) fn(x, px, c); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
+const groundMesh = (wu, du, tex, cx = 0, cz = 0) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(wu, du), new THREE.MeshLambertMaterial({ map: tex })); m.rotation.x = -Math.PI / 2; m.position.set(cx, 0, cz); sc.add(m); return m; };
+let people = null; try { people = await import('/src/poster/characters.js'); } catch (e) { console.error('people: ' + e.message); }
+const person = (skin, x, z, ry = 0) => { if (!people) return null; const g = people.makeCharacter('worker', { skin }); g.scale.setScalar(0.43); put(g, x, z, ry); return g; };
+
+if (view === 'parts') {
+  const far = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), new THREE.MeshLambertMaterial({ color: MA.MARS_PAL.city.land })); far.rotation.x = -Math.PI / 2; far.position.y = -0.02; sc.add(far);
+  groundMesh(40, 44, groundTex(40, 44, 16), 0, 2);
+  const R = rng(seed);
+  /* row 1: the six houses */
+  for (let v = 0; v < 6; v++) { const x = (v - 2.5) * 5.4, g = put(MA.marsHouse(rng(seed * 7 + v), undefined, v), x, -14); const c = rep('house ' + MA.MARS_HOUSE_KINDS[v], g); tag(x, 0, -12.2, '<b>' + MA.MARS_HOUSE_KINDS[v] + '</b> ' + c.meshes + 'm ' + c.mats + 'mat'); }
+  /* row 2: four shops, two towers */
+  const shops = [[false, 1, 0], [false, 3, 1], [false, 1, 2], [false, 2, 3], [true, 7, 0], [true, 9, 1]];
+  shops.forEach(([tall, f, v], i) => { const x = (i - 2.5) * 5.4, g = put(MA.marsShop(rng(seed * 11 + i), tall, f, v), x, -5); const c = rep((tall ? 'tower ' : 'shop ') + g.userData.name, g); tag(x, 0, -2.6, '<b>' + g.userData.name + '</b> ' + f + 'fl ' + c.meshes + 'm ' + c.mats + 'mat'); });
+  /* row 3: the vehicles, facing the camera's right (+x) */
+  const veh = [['car', MA.marsCar(rng(seed + 1))], ['car', MA.marsCar(rng(seed + 2), 0xe8e0d4)], ['van', MA.marsVan(rng(seed + 3))], ['truck ore', MA.marsTruck(rng(seed + 4), 'ore')], ['truck ice', MA.marsTruck(rng(seed + 5), 'ice')], ['tank', MA.marsTank()], ['chaser', MA.marsChaser()]];
+  veh.forEach(([n, g], i) => { const x = (i - 3) * 3.6; put(g, x, 3.2, 0.6); const c = rep(n, g); tag(x, 0, 4.9, '<b>' + n + '</b> ' + c.meshes + 'm ' + c.mats + 'mat'); });
+  { const t = veh[5][1]; t.userData.turret.rotation.y = -0.6; const L = MA.marsLaser(); L.position.set(veh[5][1].position.x + 1.3, 0.78, 3.2 + 1.6); L.rotation.y = 0; sc.add(L); }
+  { const g = put(MA.marsLander(), 14.4, 3.0, 0.4, 1.2); const c = rep('lander', g); tag(14.4, 0, 5.4, '<b>lander (seeder)</b> ' + c.meshes + 'm, flying'); }
+  /* row 4: street pieces and scenery */
+  const st = [['lamp', MA.marsLamp()], ['kerb', MA.marsKerb(3)], ['greenhouse', MA.marsTree(R, 'greenhouse')], ['crystal', MA.marsTree(R, 'crystal')], ['antenna', MA.marsTree(R, 'antenna')], ['rocks', MA.marsRocks(R)], ['solar field', MA.marsSolarField(R)], ['crater', MA.marsCrater(R, 1.2)], ['mesa', MA.marsMesa(R, 1.1)]];
+  st.forEach(([n, g], i) => { const x = (i - 4) * 3.7; put(g, x, 10.5, n === 'lamp' ? -Math.PI / 2 : 0); const c = rep(n, g); tag(x, 0, 12.6, '<b>' + n + '</b> ' + c.meshes + 'm'); });
+  /* row 5: people (colonists in four suit colours, then the Mars Guard), and a car for scale */
+  if (people) { MA.MARS_FOLK_SUITS.slice(0, 4).forEach(([s, p], i) => { const sk = { ...MA.MARS_FOLK, outfit: { ...MA.MARS_FOLK.outfit, shirt: s, pants: s } }; person(sk, -6 + i * 1.2, 17); });
+    for (let i = 0; i < 3; i++) person(MA.MARS_ARMY, 1 + i * 1.2, 17); tag(-4.2, 0, 18.4, '<b>colonists</b>'); tag(2.2, 0, 18.4, '<b>Mars Guard</b>'); }
+  put(MA.marsCar(rng(9)), 7, 17, 0.6);
+} else {
+  /* the 5 x 5 street: cells of 3, roads down column 2 and along row 2, an ice canal along row 4 with a bridge */
+  const N = 5, CELL = 3, S = N * CELL, cw = (i) => (i - 2) * CELL, PX = 48;
+  const far = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), new THREE.MeshLambertMaterial({ color: MA.MARS_PAL.city.land })); far.rotation.x = -Math.PI / 2; far.position.y = -0.02; sc.add(far);
+  const tex = groundTex(S + 6, S + 6, PX, (x, px) => { const o = 3 * px, cs = CELL * px, C0 = 2 * cs + o;
+    /* pavement round the roads, then the road, its worn wheel ruts, amber centre dashes */
+    x.fillStyle = GP.pave; x.fillRect(C0 + 0.25 * px, 0, cs - 0.5 * px, (S + 6) * px); x.fillRect(0, C0 + 0.25 * px, (S + 6) * px, cs - 0.5 * px);
+    x.fillStyle = GP.road[0]; x.fillRect(C0 + 0.55 * px, 0, cs - 1.1 * px, (S + 6) * px); x.fillRect(0, C0 + 0.55 * px, (S + 6) * px, cs - 1.1 * px);
+    x.strokeStyle = GP.rut; x.lineWidth = 0.18 * px; for (const k of [0.95, 1.25, 1.75, 2.05]) { x.beginPath(); x.moveTo(C0 + k * px, 0); x.lineTo(C0 + k * px, (S + 6) * px); x.stroke(); x.beginPath(); x.moveTo(0, C0 + k * px); x.lineTo((S + 6) * px, C0 + k * px); x.stroke(); }
+    x.fillStyle = GP.line; for (let d = 0; d < (S + 6) * px; d += px * 1.2) { if (Math.abs(d + px * 0.3 - (C0 + cs / 2)) > cs * 0.6) { x.fillRect(C0 + cs / 2 - 0.05 * px, d, 0.1 * px, 0.6 * px); x.fillRect(d, C0 + cs / 2 - 0.05 * px, 0.6 * px, 0.1 * px); } }
+    /* crossings at the junction: amber bars */
+    x.fillStyle = GP.white; for (const s of [-1, 1]) for (let k = -3; k <= 3; k++) { x.fillRect(C0 + cs / 2 + k * 0.3 * px - 0.08 * px, C0 + cs / 2 + s * cs * 0.62 - 0.25 * px, 0.16 * px, 0.5 * px); x.fillRect(C0 + cs / 2 + s * cs * 0.62 - 0.25 * px, C0 + cs / 2 + k * 0.3 * px - 0.08 * px, 0.5 * px, 0.16 * px); }
+    /* the canal bank along row 4: a sand-coloured verge either side */
+    const r4 = 4 * cs + o; x.fillStyle = GP.sand; x.fillRect(0, r4 + 0.55 * px, (S + 6) * px, 1.9 * px); });
+  groundMesh(S + 6, S + 6, tex, 0, 0);
+  /* the ice canal: an ice sheet in the proposed colours with darker cracks, under a road bridge */
+  const WP = MA.MARS_PAL.water, ice = new THREE.Mesh(new THREE.PlaneGeometry(S + 6, 1.5), new THREE.MeshLambertMaterial({ color: WP.ice, emissive: WP.glow, emissiveIntensity: 0.12 })); ice.rotation.x = -Math.PI / 2; ice.position.set(0, 0.02, cw(4) + 0.25); sc.add(ice);
+  for (let i = 0; i < 9; i++) { const k = new THREE.Mesh(new THREE.PlaneGeometry(1.2 + (i % 3) * 0.5, 0.06), new THREE.MeshBasicMaterial({ color: WP.iceDeep })); k.rotation.set(-Math.PI / 2, 0, (i % 2 ? 0.3 : -0.4)); k.position.set(-9 + i * 2.2, 0.03, cw(4) + 0.1 + (i % 3) * 0.2); sc.add(k); }
+  { const br = new THREE.Group(); const dk = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.16, 2.3), new THREE.MeshLambertMaterial({ color: MA.MARS_PAL.city.deck })); dk.position.y = 0.12; br.add(dk);
+    for (const s of [-1, 1]) { const r = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.2, 2.3), MA.gm(0xffb84a)); r.position.set(s * 1.2, 0.28, 0); br.add(r); } put(br, 0, cw(4) + 0.25); }
+  /* the buildings, each turned to face the nearest road */
+  const face = (cx, cz) => (cz === 1 ? 0 : cz === 3 ? Math.PI : cz === 0 ? 0 : cx < 2 ? Math.PI / 2 : -Math.PI / 2);
+  const B = [[0, 0, 'h', 0], [1, 0, 'h', 1], [3, 0, 's', 0, 1], [4, 0, 't', 0, 7], [0, 1, 'h', 2], [1, 1, 'h', 3], [3, 1, 'h', 4], [4, 1, 'solar'], [0, 3, 'h', 5], [1, 3, 's', 2, 1], [3, 3, 'h', 0], [4, 3, 's', 1, 2]];
+  B.forEach(([cx, cz, k, v, f], i) => { const R = rng(seed * 97 + i), x = cw(cx), z = cw(cz), ry = face(cx, cz);
+    const g = k === 'h' ? MA.marsHouse(R, undefined, v) : k === 's' ? MA.marsShop(R, false, f, v) : k === 't' ? MA.marsShop(R, true, f, v) : MA.marsSolarField(R); put(g, x, z, k === 'solar' ? 0 : ry);
+    if (k === 'h' && R() < 0.6) { const t = MA.marsTree(R, ['crystal', 'antenna', 'greenhouse'][i % 3]); t.scale.setScalar(0.6); put(t, x + (R() < 0.5 ? -1.15 : 1.15), z + 1.15); } });
+  /* kerbs along both sides of each road, beacon lamps at the junction corners */
+  for (let i = 0; i < N; i++) { if (i === 2) continue; for (const s of [-1, 1]) { if (i !== 4) put(MA.marsKerb(CELL), s * (CELL / 2 - 0.4), cw(i), Math.PI / 2); put(MA.marsKerb(CELL), cw(i), s * (CELL / 2 - 0.4)); } }
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const L = MA.marsLamp(); put(L, sx * 1.7, sz * 1.7, sx > 0 ? -Math.PI / 2 : Math.PI / 2); }
+  for (const [x, z] of [[-7.2, 7.4], [6.8, 7.2], [-4.2, 6.9]]) put(MA.marsRocks(rng(seed + x * 3), 0.6), x, z);
+  put(MA.marsTree(rng(4), 'crystal'), 4.6, 7.1); put(MA.marsTree(rng(5), 'crystal'), -1.8, 7.3);
+  /* traffic: rovers on the cross street, a hauler and the crawler on the main road, the buggy, the lander overhead and a laser shot */
+  put(MA.marsCar(rng(seed + 1)), -4.5, 0.55, Math.PI / 2); put(MA.marsCar(rng(seed + 6), 0xe8e0d4), 5.2, -0.55, -Math.PI / 2); put(MA.marsVan(rng(seed + 2)), 1.6 + 4.5, 0.55, Math.PI / 2);
+  put(MA.marsTruck(rng(seed + 3), 'ore'), 0.55, -4.6, 0); put(MA.marsTruck(rng(seed + 4), 'ice'), -0.55, 4.0, Math.PI);
+  const tk = put(MA.marsTank(), -0.5, -0.4, Math.PI * 0.8); tk.userData.turret.rotation.y = 0.5; const Lz = MA.marsLaser(); Lz.position.set(-1.6, 0.8, -2.2); Lz.rotation.y = Math.PI * 0.8 + 0.5; sc.add(Lz);
+  put(MA.marsChaser(), -5.5, -0.55, -Math.PI / 2); put(MA.marsLander(), 4.4, -5.5, 0.5, 3.4);
+  if (people) { const R = rng(3); for (let i = 0; i < 7; i++) { const [s] = MA.MARS_FOLK_SUITS[i % 5], sk = { ...MA.MARS_FOLK, outfit: { ...MA.MARS_FOLK.outfit, shirt: s, pants: s } }; person(sk, -6 + R() * 12 * (i % 2 ? 1 : -0.2), (i % 2 ? 1.9 : -1.9) + (R() - 0.5) * 0.3, R() * 6); }
+    for (let i = 0; i < 2; i++) person(MA.MARS_ARMY, -1.3 + i * 0.5, -1.6, 2.5); }
+}
+/* the camera: orthographic, looking north and down (parts 55 degrees, street 50), fitted round everything (street: the 5 x 5 cells) */
+const ang = (view === 'parts' ? 55 : 50) * Math.PI / 180, cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 500), box3 = new THREE.Box3();
+const rows = q.get('rows'); if (view === 'parts') { if (rows === 'build') box3.set(new THREE.Vector3(-17.5, 0, -16), new THREE.Vector3(17.5, 6, -2)); else if (rows === 'move') box3.set(new THREE.Vector3(-14, 0, 1.5), new THREE.Vector3(17, 2, 18.5)); else box3.set(new THREE.Vector3(-18, 0, -17), new THREE.Vector3(18, 9, 19)); } else box3.set(new THREE.Vector3(-7.5, 0, -7.5), new THREE.Vector3(7.5, 2, 7.5));
+const ctr = box3.getCenter(new THREE.Vector3()); cam.position.set(ctr.x, ctr.y + Math.sin(ang) * 120, ctr.z + Math.cos(ang) * 120); cam.lookAt(ctr); cam.updateMatrixWorld();
+let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity; const v = new THREE.Vector3();
+for (const px of [box3.min.x, box3.max.x]) for (const py of [box3.min.y, box3.max.y]) for (const pz of [box3.min.z, box3.max.z]) { v.set(px, py, pz).applyMatrix4(cam.matrixWorldInverse); x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y); }
+const asp = W / H, hh = Math.max((y1 - y0) / 2, (x1 - x0) / 2 / asp) * 1.03, mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+cam.left = mx - hh * asp; cam.right = mx + hh * asp; cam.top = my + hh; cam.bottom = my - hh; cam.updateProjectionMatrix();
+const lab = document.getElementById('l'); for (const [p, html] of tags) { const s = p.clone().project(cam), d = document.createElement('div'); d.style.left = ((s.x + 1) / 2 * W) + 'px'; d.style.top = ((1 - s.y) / 2 * H) + 'px'; d.innerHTML = html; lab.appendChild(d); }
+document.getElementById('t').textContent = 'MARS COLONY lab: ' + view + (rows ? ' ' + rows : '') + ', sky ' + skyK + (people ? '' : ' (no people: characters.js failed)');
+ren.render(sc, cam); window.__report = reports; window.__ready = true;
+</script></body></html>

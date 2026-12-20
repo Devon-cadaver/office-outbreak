@@ -11,7 +11,7 @@ import * as THREE from 'three';
 import { STORM_ITEMS as I } from './tornado.js';
 import { mergeParts } from './perf.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { recolor, makeBomber, makeHeli } from './air/craft.js';
+import { recolor, makeBomber, makeHeli, eraCraft } from './air/craft.js';
 import { reshapeBomber, reshapeHeli, ownDesign } from './vehicle2.js';
 import { makeShip, makeBeam } from './ufo/models.js';
 import { makeWalker, walkerTick, WALKER_PAL, WALK_Y } from './ufo/walker.js';
@@ -457,7 +457,7 @@ export function craftPreview(kind, key, { fitTo = 2.7, y = 0, tilt = 0 } = {}) {
     o.userData.tick = (dt, t) => { o.rotation.y = 0.6 + t * 0.4; face = Math.sin(t * 0.8) * 0.6; g.userData.pilot.rotation.y = face; g.userData.head.position.y = Math.sin(t * 1.6) * 0.06; g.userData.ring.material.map.offset.x += dt * 0.6; if (g.userData.skinAnim) g.userData.skinAnim(dt, t); }; return o; }
   const o = new THREE.Group(), stage = new THREE.Group(); o.add(stage); o.position.y = y; o.rotation.x = tilt; let g, beam = null;
   if (kind === 'ufo') { g = makeShip(); if (key) dressShip(g, key); g.scale.setScalar(fitTo / 4.1); beam = makeBeam(); if (key) skinBeam(beam, key); beam.g.position.y = -0.45 * fitTo / 4.1; stage.add(beam.g); }
-  else { g = kind === 'heli' ? makeHeli() : makeBomber(); if (key) dressCraft(g, kind, key); const bb = new THREE.Box3().setFromObject(g), sz = bb.getSize(new THREE.Vector3()); g.scale.multiplyScalar(fitTo / Math.max(sz.x, sz.z)); bb.setFromObject(g); g.position.sub(bb.getCenter(new THREE.Vector3())); }
+  else { g = (!key && (kind === 'heli' || kind === 'bomber') && eraCraft(kind)) || (kind === 'heli' ? makeHeli() : makeBomber()); if (key) dressCraft(g, kind, key); /* (no skin: the Stone Age's and Mars's own aircraft) */ const bb = new THREE.Box3().setFromObject(g), sz = bb.getSize(new THREE.Vector3()); g.scale.multiplyScalar(fitTo / Math.max(sz.x, sz.z)); bb.setFromObject(g); g.position.sub(bb.getCenter(new THREE.Vector3())); }
   if (g.userData.v2 && kind === 'heli' && g.userData.strip) g.userData.strip[0].visible = false; /* in the menu the rotor turns slowly: no blur ring, the blades show */
   stage.add(g); const rig = key ? makeRig({ root: stage, kind, key, size: fitTo / 2, model: g }) : null;
   const L = key && LOOK[key], ray = kind === 'ufo' && key ? rayColors(key) : null, drop = { m: null, t: 0, cd: 1.2 }, F = new THREE.Vector3(0, 0, 1), O = new THREE.Vector3();
@@ -489,7 +489,7 @@ const distTo = (o, x, z) => Math.hypot(o.position.x - x, o.position.z - z);
 // per kind by building two and keeping what they have in common)
 const sharedSets = {}; function sharedOf(kind, key) { const sk = kind + ':' + (key || ''); if (sharedSets[sk]) return sharedSets[sk]; const sets = [0, 1].map(() => { let g = kind === 'heli' ? makeHeli() : makeBomber(); if (key) g = dressCraft(g, kind, key); const s = new Set(); g.traverse((m) => { if (m.geometry) s.add(m.geometry); const ml = m.material ? [].concat(m.material) : []; for (const x of ml) s.add(x); }); return s; });
   return (sharedSets[sk] = new Set([...sets[0]].filter((x) => sets[1].has(x)))); }
-export function disposeCraft(g, kind) { if (!g) return; const keep = sharedOf(kind, g.userData.skinKey || null), canKeep = new Set(); for (const c of canCache.values()) if (c) { canKeep.add(c.geo); canKeep.add(c.mat); } if (ghostXray) canKeep.add(ghostXray);
+export function disposeCraft(g, kind) { if (!g) return; if (g.userData.eraCraft) { if (g.parent) g.parent.remove(g); return; } /* (an era's own aircraft: its shapes are shared) */ const keep = sharedOf(kind, g.userData.skinKey || null), canKeep = new Set(); for (const c of canCache.values()) if (c) { canKeep.add(c.geo); canKeep.add(c.mat); } if (ghostXray) canKeep.add(ghostXray);
   if (g.parent) g.parent.remove(g); g.traverse((m) => { if (m.geometry && !keep.has(m.geometry) && !canKeep.has(m.geometry)) m.geometry.dispose(); for (const x of m.material ? [].concat(m.material) : []) if (!keep.has(x) && !canKeep.has(x)) x.dispose(); if (m.isInstancedMesh) m.dispose(); }); } /* (the canister batch's own instance buffers too) */
 // the CHOOSE SKIN button on a game's start screen: Default plus the skins owned for that craft (skins.js pauseSkinRow)
 export function craftSkinButton(host, kind, onPick) { if (!host) return; const icon = kind === 'walker' ? '🦿' : kind === 'ufo' ? '🛸' : kind === 'heli' ? '🚁' : '✈️', l = CRAFT_SKINS[kind];

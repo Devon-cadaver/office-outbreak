@@ -47,16 +47,18 @@ const PALS = {
     pitchA: '#1d4a4a', pitchB: '#225454', fair: '#245060', green: '#2a6a6a', bunker: '#4a6a7a', grave: '#5a6a7a', quay: '#2e3648', cobble: '#38405a', cobbleLn: '#2a3044',
     flower: ['#ff4ad0', '#3af0ff', '#a07aff', '#e8f8ff'], rut: null, crack: null, manhole: '#0c1020', manLn: '#3af0ff', puddle: null, glint: null, grate: null, tyre: '#202842', fence: '#3a4a5a', panel: '#202638', lights: '#3af0ff' },
 };
-function palette(era, winter) {
-  const p = { ...PALS[era], fields: PALS[era].fields.slice() };
-  if (winter) { const W = '#c6ced2', k = era === 'past' ? 0.22 : 0.3; for (const key of ['hedge', 'grass', 'grassSp', 'lawn', 'lawnSp', 'dry', 'drySp', 'woods', 'woodsSp', 'pitchA', 'pitchB', 'fair', 'green', 'dirt', 'dirtSp', 'sand']) p[key] = mix(p[key], W, key.startsWith('woods') ? k * 0.6 : k); p.fields = p.fields.map((c) => mix(c, W, k)); }
+/* over: an era's own row (src/eras/townLooks.js ground), painted with its family's details; frost: { c, k } its Christmas frost */
+function palette(era, winter, over, frost) {
+  const src = over || PALS[era], p = { ...src, fields: src.fields.slice() };
+  if (winter) { const W = (frost && frost.c) || '#c6ced2', k = frost && frost.k != null ? frost.k : era === 'past' ? 0.22 : 0.3; for (const key of ['hedge', 'grass', 'grassSp', 'lawn', 'lawnSp', 'dry', 'drySp', 'woods', 'woodsSp', 'pitchA', 'pitchB', 'fair', 'green', 'dirt', 'dirtSp', 'sand']) p[key] = mix(p[key], W, key.startsWith('woods') ? k * 0.6 : k); p.fields = p.fields.map((c) => mix(c, W, k));
+    if (frost && frost.roads) { const kr = frost.roads; p.road = p.road.map((c) => mix(c, W, kr)); for (const key of ['gutter', 'shoulder', 'wear', 'patch', 'pave', 'paveLn', 'bridge', 'gravel', 'gravelSp', 'asph', 'cobble', 'cobbleLn', 'conc', 'stain']) if (p[key]) p[key] = mix(p[key], W, kr); } } /* (an era whose roads are bright dirt frosts them too: frost.roads) */
   return p;
 }
 
 export function paintGround(g, plan, P, env = {}) {
   const T0 = clock();
   const era = env.era === 'past' || env.era === 'future' ? env.era : 'now', PAST = era === 'past', FUT = era === 'future';
-  const C = palette(era, !!env.winter), s = P / 64, { cols, rows } = plan, n = cols * rows, CW = cols * P, CH = rows * P;
+  const C = palette(era, !!env.winter, env.pal, env.frost), s = P / 64, { cols, rows } = plan, n = cols * rows, CW = cols * P, CH = rows * P;
   const seed = (((plan.seed | 0) * 2654435761) ^ ((plan.level | 0) * 40503) ^ ((plan.flip | 0) * 977) ^ (env.winter ? 0x5bd1e995 : 0)) >>> 0;
   const rA = rnd(seed ^ 0x9e3779b9), rB = rnd(seed ^ 0x85ebca6b), rC = rnd(seed ^ 0xc2b2ae35), rT = rnd(seed ^ 0x27d4eb2f);
   const kind = plan.kind, rank = plan.rank, conn = plan.conn, bridge = plan.bridge || new Uint8Array(n);

@@ -12,7 +12,7 @@ import * as THREE from 'three';
 import { generateMaze, buildCity, toWorld, toCell, findPath, CELL, mulberry32 } from '../city.js';
 import { makeCharacter, animateWalk } from '../poster/characters.js';
 import { makeCar } from '../car.js';
-import { isFuture, isPast, hoverize, futurePlane, pastPlane, buildCannon, buildChaserCoach, eraPicker, levelKey, bestKey, futureTank, laserBolt } from '../era.js';
+import { isFuture, isPast, hoverize, futurePlane, pastPlane, buildCannon, buildChaserCoach, eraPicker, levelKey, bestKey, futureTank, laserBolt, eraTank, eraSeeder, eraShot, eraShotMesh, eraSky, ownArmy, eraSmall, eraSmallShot } from '../era.js';
 import { createTwisters } from '../tornado.js';
 import { createFires } from '../fire.js';
 import { unlockAudio, soundToggle, setMusicDuck, setSfxPaused, skipSongBtn, sfx, stopMusic, setPlaneEngine, setStormLevel, stormBoost, playSongs, songState, gameMusic, SONGS_KAIJU, soundsMenu, readySfx, crowdHit } from '../audio.js';
@@ -61,6 +61,7 @@ const scene = new THREE.Scene(); scene.background = new THREE.Color(0x1e2a2c); s
 const SWEEP = sweeper(scene); /* (frees what each round takes out of the scene: see sweep.js) */
 const hemi = new THREE.HemisphereLight(0xc8e0d8, 0x2a3a3c, 1.75); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xe0f0ff, 0.95); sun.position.set(-6, 10, 8); scene.add(sun);
+eraSky(scene, hemi, sun); /* the Stone Age's warmer light, Mars's dusk (no other era changes) */
 const cam = new THREE.OrthographicCamera(-10, 10, 10, -10, 0.1, 300);
 const ISO_YAW = Math.PI / 4, ISO_ELEV = 0.72;
 const isoDir = new THREE.Vector3(Math.sin(ISO_YAW) * Math.cos(ISO_ELEV), Math.sin(ISO_ELEV), Math.cos(ISO_YAW) * Math.cos(ISO_ELEV)).normalize();
@@ -117,6 +118,10 @@ const tracerGeo = new THREE.BoxGeometry(0.05, 0.05, 0.5), tracerMat = new THREE.
 function fireAt(from, big) {
   // the army aims at the monster; this time it hurts
   const to = me.g.position.clone().setY(0.6 + Math.random() * 2 * meScale); const dir = to.clone().sub(from); const Ld = dir.length(); dir.normalize();
+  const es = big ? eraShot() : null, ek = big ? null : eraSmall();
+  if (ek) { const m = eraSmallShot(), T = Ld / 28, vel = dir.multiplyScalar(28), arc = ek === 'spear' ? 6 : 0; vel.y += 0.5 * arc * T; m.position.copy(from); m.lookAt(from.clone().add(vel)); scene.add(m); shots.push({ m, vel, life: T, big, g: arc, small: m.userData.sling ? 'sling' : ek }); if (ek === 'pew') fx.puff('flame', from, 0.18); if (Math.random() < 0.3) { if (ek === 'pew') sfx.pew(); else sfx.sling(); } return; } /* the Stone Age throws a spear or a sling stone (a little arc, the same time to the target), Mars fires a short orange bolt */
+  if (es === 'laser') { const m = eraShotMesh(); m.position.copy(from); m.lookAt(to); scene.add(m); shots.push({ m, vel: dir.multiplyScalar(36), life: Ld / 36, big, laser: true }); fx.puff('flame', from, 0.3); sfx.laser(); return; }
+  if (es === 'boulder') { const m = eraShotMesh(), T = Ld / 16; m.position.copy(from); scene.add(m); const vel = dir.multiplyScalar(Ld / T); vel.y += 0.5 * 9 * T; shots.push({ m, vel, life: T, big, g: 9, boulder: true }); fx.puff('smoke', from, 0.5); sfx.thud(); return; } /* a catapult lobs a rock in an arc */
   if (big && isFuture()) { const m = laserBolt(); m.position.copy(from); m.lookAt(to); scene.add(m); shots.push({ m, vel: dir.multiplyScalar(36), life: Ld / 36, big, laser: true }); fx.puff('flame', from, 0.3); sfx.laser(); return; }
   const m = new THREE.Mesh(big ? shellGeo : tracerGeo, big ? shellMat : tracerMat); m.position.copy(from); m.lookAt(to); scene.add(m);
   shots.push({ m, vel: dir.multiplyScalar(big ? 16 : 28), life: Ld / (big ? 16 : 28), big }); fx.puff('flame', from, big ? 0.6 : 0.25); if (big) sfx.blast(); else if (Math.random() < 0.3) sfx.throw();
@@ -140,7 +145,7 @@ function buildWorld() {
     if (!at) continue; taken.push(at); cells.add(at[1] * cols + at[0]); forced.set(at[1] * cols + at[0], k); }
   maze.forcedLandmarks = forced; }
   twisters.setBounds(toWorld(cols - 1, rows - 1, cols, rows));
-  hemi.intensity = 1.75; sun.intensity = 0.95; city = buildCity(scene, maze, 3 + (seed % 9973)); buildOutskirts(scene, cols, rows, seed, maze.plan); twisters.setWater(city.water || null); city.season.light(hemi, sun, scene); city.detail.clouds.visible = false; city.detail.clouds.material.opacity = 0;
+  hemi.intensity = 1.75; sun.intensity = 0.95; city = buildCity(scene, maze, 3 + (seed % 9973)); buildOutskirts(scene, cols, rows, seed, maze.plan); twisters.setWater(city.water || null); eraSky(scene, hemi, sun); city.season.light(hemi, sun, scene); city.detail.clouds.visible = false; city.detail.clouds.material.opacity = 0;
   pois = {}; for (const hz of city.hazards) { const k = ['ferris', 'coaster', 'carousel'].includes(hz.type) ? 'fair' : POI[hz.type] ? hz.type : null; if (k) (pois[k] = pois[k] || { hz: [], done: false }).hz.push(hz); }
   for (const k in pois) { const c = new THREE.Vector3(); for (const hz of pois[k].hz) c.add(hz.pos); pois[k].center = c.divideScalar(Math.max(1, pois[k].hz.length)); pois[k].reach = k === 'fair' ? 4.2 : 1.6; }
   buildings = city.buildings.map((b) => { const obj = b.parent !== city.group ? b.parent : b; const wp = b.getWorldPosition(new THREE.Vector3()); const h = b.userData.h || 2, foot = b.userData.foot || null, n = cellsOf(foot); return { b, obj, pos: wp, h, foot, cells: n, pts: Math.round((obj === b ? 70 : 55) * h) * n, done: false }; }); /* (a big building covering several cells is worth them all) */
@@ -156,8 +161,8 @@ function buildWorld() {
   roadCells = roads; driveCells = maze.drive ? open.filter(([x, y]) => maze.drive[y]?.[x] === false) : roads; if (!driveCells.length) driveCells = roads; /* (vehicles keep to real roads when the town marks them) */ for (const o of [...drivers, ...soldiers, ...tanks]) scene.remove(o.g || o); drivers = []; soldiers = []; tanks = []; traffic.clear(); for (const s of shots) scene.remove(s.m); shots = [];
   const farRoad = (min, list = roads) => { for (let k = 0; k < 60; k++) { const [x, y] = list[(rng() * list.length) | 0]; const w = toWorld(x, y, cols, rows); if (Math.hypot(w.x, w.z) > min) return [x, y]; } return list[0]; };
   for (let i = 0; i < 9 + 3 * (level - 1); i++) { const [x, y] = farRoad(5, driveCells); const c = makeCar(...skinnedCarArgs([0xc23b3b, 0x4f8fd6, 0xe8d54a, 0xd8dde0, 0x3a8a5a][(rng() * 5) | 0])); c.scale.setScalar(0.8); const w = toWorld(x, y, cols, rows); c.position.set(w.x, 0, w.z); scene.add(c); drivers.push({ g: c, cell: [x, y], path: [], speed: 3 + rng() * 1.5 }); }
-  for (let sq = 0; sq < 4 + 2 * (level - 1); sq++) { const [x, y] = farRoad(14); const w = toWorld(x, y, cols, rows); for (let i = 0; i < 3; i++) { const s = makeCharacter('vest', { skin: armySkin() }); s.scale.setScalar(0.25); s.position.set(w.x + (i - 1) * 0.5, 0, w.z + (rng() - 0.5) * 0.6); const gun = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 0.6), new THREE.MeshLambertMaterial({ color: 0x22262a })); gun.position.set(0, -0.72, 0.25); s.userData.armR.add(gun); s.userData.cd = 1 + rng() * 2; scene.add(s); soldiers.push(s); } }
-  for (let i = 0; i < 2 + (level - 1); i++) { const [x, y] = farRoad(18, driveCells); const t = isPast() ? buildCannon() : makeTank(isFuture()); if (isFuture()) hoverize(futureTank(t), 0xff4fd8); const w = toWorld(x, y, cols, rows); t.position.set(w.x, 0, w.z); scene.add(t); tanks.push({ g: t, cell: [x, y], path: [], cd: 3 + rng() * 2, repath: 0 }); }
+  for (let sq = 0; sq < 4 + 2 * (level - 1); sq++) { const [x, y] = farRoad(14); const w = toWorld(x, y, cols, rows); for (let i = 0; i < 3; i++) { const s = makeCharacter('vest', { skin: armySkin() }); s.scale.setScalar(0.25); s.position.set(w.x + (i - 1) * 0.5, 0, w.z + (rng() - 0.5) * 0.6); if (!ownArmy()) { const gun = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 0.6), new THREE.MeshLambertMaterial({ color: 0x22262a })); gun.position.set(0, -0.72, 0.25); s.userData.armR.add(gun); } s.userData.cd = 1 + rng() * 2; scene.add(s); soldiers.push(s); } }
+  for (let i = 0; i < 2 + (level - 1); i++) { const [x, y] = farRoad(18, driveCells); const et = eraTank(), t = et || (isPast() ? buildCannon() : makeTank(isFuture())); if (!et && isFuture()) hoverize(futureTank(t), 0xff4fd8); const w = toWorld(x, y, cols, rows); t.position.set(w.x, 0, w.z); scene.add(t); tanks.push({ g: t, cell: [x, y], path: [], cd: 3 + rng() * 2, repath: 0 }); }
   { const sumH = buildings.reduce((s, x) => s + x.h * x.cells, 0); massTarget = sumH * 0.3 * Math.sqrt(1 / big) + 40 * (maze.plan ? Math.min(1, sumH / KJ_OLD_SUM[Math.min(5, level - 1)]) : 1); } /* (a designed town has fewer buildings: the fixed part of the target shrinks with it, so it stays the same share of the whole as in the old towns) */
 }
 
@@ -359,7 +364,7 @@ let planes = [], planeT = 35, noPlanes = false; const bombs = [], fires = [];
 const bombGeo = new THREE.SphereGeometry(0.16, 8, 6), bombMat = new THREE.MeshLambertMaterial({ color: 0x2a2e33 });
 function spawnPlane() {
   const lim = toWorld(cols - 1, rows - 1, cols, rows); const a = Math.random() * Math.PI * 2, R0 = Math.max(lim.x, lim.z) + 8;
-  const g = makePlane(); if (isFuture()) futurePlane(g); else if (isPast()) pastPlane(g); g.position.set(Math.cos(a) * R0, 7 + Math.random(), Math.sin(a) * R0); scene.add(g);
+  const e = eraSeeder(), g = e || makePlane(); if (!e) { if (isFuture()) futurePlane(g); else if (isPast()) pastPlane(g); } g.position.set(Math.cos(a) * R0, 7 + Math.random(), Math.sin(a) * R0); scene.add(g);
   g.traverse((m) => { if (m.isMesh && m.material.color && m.material.color.getHex() === 0xf07a28) m.material = m.material.clone(), m.material.color.setHex(0x8a2a1a); }); // dark red: these ones drop napalm
   const arrow = document.createElement('div'); arrow.className = 'planeArrow'; arrow.textContent = '✈'; document.body.appendChild(arrow);
   planes.push({ g, arrow, heading: Math.atan2(-g.position.x, -g.position.z), life: 28, cool: 0, dropT: 0 }); banner('✈ NAPALM PLANE!'); sfx.whoosh();
@@ -1377,7 +1382,7 @@ soundToggle($('taStart'), $('taPaused')); playerButton($('taPaused'), $('taPause
 gameMusic($('taPaused'), SONGS_KAIJU); radioButton($('taPaused'), $('taPaused').querySelector('.menuBtn')); soundsMenu($('taPaused')); graphicsBtn($('taPaused')); readySfx(['crowd']);
 const fsMode = initFullscreen(() => state === 'play' || state === 'outro'); // full screen on play, back in after a browser drop-out, no page scrolling mid-round
 function start() { setTimeout(SWEEP.sweep, 0); /* (once this round is built: free the last one) */ endClear(); goalBtn.hide();
-  if (MODE === 'streak') level = streakLevel(LEVELS.length); if (MODE === 'endless') { level = LEVELS.length; waves.reset(); } rebuilder.clear(); RK = roundK('kj'); boss = null; bossBeat = bossCame = false; mbClear(); mbBeat = mbMet = false; bossBar(null); comboHud(1, 0); clearMeteors(); events.reset(); fsMode.play();
+  if (MODE === 'streak') level = streakLevel(LEVELS.length); if (MODE === 'endless') { level = LEVELS.length; waves.reset(); } rebuilder.clear(); RK = roundK('kj', level); boss = null; bossBeat = bossCame = false; mbClear(); mbBeat = mbMet = false; bossBar(null); comboHud(1, 0); clearMeteors(); events.reset(); fsMode.play();
   megaT = 0; megaUsed = false; megaDropT = 25 + Math.random() * 15; if (megaDrop) scene.remove(megaDrop.g); megaDrop = null; megaArrow.style.display = 'none'; megaEl.className = 'hidden'; megaBtn.classList.add('hidden'); for (const b of blasts) b.remove(); blasts.length = 0; camK = 1; roundId++;
   clearAnims();
   coachClear(); saveLast('kj', level); crowd.clear(); mvx = mvz = 0; shake = hitStop = slowMo = 0; fightFit = 1; if (gm) endGMove(); if (tag) { scene.remove(tag.nu.g); if (tag.oldG) scene.remove(tag.oldG.g); tag = null; } if (aimS) endAim(false); combo = 0; counterT = 0;
@@ -1619,14 +1624,14 @@ function update(dt) {
   for (const t of tanks) { const p = t.g.position, d = Math.hypot(p.x - px, p.z - pz);
     t.repath -= dt; if (t.repath <= 0) { t.repath = 2; t.path = d > 10 ? roadPathTo(t.cell, px, pz, false) : d < 6 ? roadPathTo(t.cell, px, pz, true) : []; } followPath(t, 1.8, dt);
     const tur = t.g.userData.turret; const want = Math.atan2(px - p.x, pz - p.z) - t.g.rotation.y; tur.rotation.y += (Math.atan2(Math.sin(want - tur.rotation.y), Math.cos(want - tur.rotation.y))) * Math.min(1, dt * 4);
-    t.cd -= dt; if (d < 20 && t.cd <= 0) { t.cd = 2.6 + Math.random() * 1.5; fireAt(new THREE.Vector3(0, 0.64, 1.25).applyMatrix4(tur.matrixWorld), true); } }
+    t.cd -= dt; if (d < 20 && t.cd <= 0) { t.cd = 2.6 + Math.random() * 1.5; { const mo = t.g.userData.muzzle; fireAt((mo ? new THREE.Vector3(mo[0], mo[1], mo[2]) : new THREE.Vector3(0, 0.64, 1.25)).applyMatrix4(tur.matrixWorld), true); } } }
   /* nothing drives through anything else: traffic, tanks and the parked cars (a car running flat out into something crashes) */
   { const L = []; for (const o of drivers) L.push({ o, p: o.g.position, yaw: o.g.rotation.y, hl: 0.75, hw: 0.36, m: 1, fast: Math.hypot(o.g.position.x - px, o.g.position.z - pz) < 14, wreck: !!o.wrecked });
     for (const q of tanks) L.push({ o: q, p: q.g.position, yaw: q.g.rotation.y, hl: 1.0, hw: 0.6, m: 4 });
     for (const c of cars) if (c.userData.worldPos) L.push({ o: c, p: c.userData.worldPos(), yaw: c.rotation.y, hl: 0.85, hw: 0.42, m: 0 });
     traffic.step(L, dt, (o) => { if (drivers.includes(o)) { wreck(o, fx, sfx); o.path = []; } }); }
-  for (let i = shots.length - 1; i >= 0; i--) { const s = shots[i]; s.life -= dt; if (s.big && !s.laser) s.vel.y -= 2 * dt; s.m.position.addScaledVector(s.vel, dt);
-    if (s.life <= 0) { if (s.big) fx.explode(s.m.position.clone(), 0.5); else fx.puff('smoke', s.m.position.clone(), 0.25); scene.remove(s.m); shots.splice(i, 1);
+  for (let i = shots.length - 1; i >= 0; i--) { const s = shots[i]; s.life -= dt; if (s.g || (s.big && !s.laser)) s.vel.y -= (s.g || 2) * dt; s.m.position.addScaledVector(s.vel, dt); if (s.boulder) { s.m.rotation.x += dt * 5; s.m.rotation.z += dt * 3; } if (s.small === 'spear') { s.m.lookAt(tmp.copy(s.m.position).add(s.vel)); s.m.rotateZ(s.life * 18); } else if (s.small === 'sling') { s.m.rotation.x += dt * 14; s.m.rotation.y += dt * 9; }
+    if (s.life <= 0) { if (s.boulder) { fx.puff('smoke', s.m.position.clone(), 0.8); sfx.thud(); } else if (s.big) fx.explode(s.m.position.clone(), 0.5); else fx.puff('smoke', s.m.position.clone(), 0.25); scene.remove(s.m); shots.splice(i, 1);
       if (Math.hypot(s.m.position.x - px, s.m.position.z - pz) < R + 0.8) hurt((s.big ? 1.6 : 0.35) * ARMY_DMG[stage], s.big); } }
   updatePlanes(dt, px, pz); updateRival(dt, px, pz); foes.update(dt, me.g.position.x, me.g.position.z, Math.max(1, reach() * 0.7));
   for (let i = sinking.length - 1; i >= 0; i--) { const s = sinking[i]; s.t = Math.min(1, s.t + dt * 1.1); s.obj.rotation.z = s.t * 0.4; s.obj.position.y = s.y0 - s.t * s.h * 0.95; if (s.t >= 1) { s.obj.visible = false; sinking.splice(i, 1); } }

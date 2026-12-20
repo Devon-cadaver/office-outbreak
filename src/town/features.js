@@ -12,6 +12,8 @@
    decorations are shared at module level (materials keyed by colour) so the games' bakers can merge them; each body gets its own
    two see-through-capable materials (the games fade them). */
 import * as THREE from 'three';
+import { STONE_ERA_LOOK } from '../eras/stoneLooks.js';
+import { MARS_ERA_LOOK } from '../eras/marsLooks.js';
 
 const MAXB = 8.4, MARGIN = 0.35, PI = Math.PI;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -57,6 +59,8 @@ const CYAN = 0x3af0ff, MAGENTA = 0xff4fd8;
    trim      roof edges: 'cornice' | 'neon'
    props     which period pieces it may have
    variants  type -> a named variant of that building (the same rectangle, the same job, a different period shape)
+   glow      optional [a, b]: the two window glow colours of a 'future' family era (default cyan and pink)
+   recolor   optional { colour: colour }: the family's built-in colours this era swaps after building (Mars: amber and orange for the neon)
    An unknown era falls back to ERA_LOOK.now. */
 export const ERA_LOOK = {
   now: { family: 'now', pal: PAL.now, roofs: null, facade: { brick: 'brick', panel: 'panel', glass: 'glass', plank: 'plank' }, trim: 'cornice',
@@ -67,7 +71,19 @@ export const ERA_LOOK = {
     variants: { hospital: 'doctor', mall: 'falseFronts', stadium: 'rodeo', gas: 'livery', diner: 'chuckhouse', cinema: 'opera', hangar: 'barn', runway: 'balloons', centretower: 'clocktower', terminal: 'lookout' } },
   future: { family: 'future', pal: PAL.future, roofs: null, facade: { brick: 'panel', panel: 'panel', glass: 'glass', plank: 'panel' }, trim: 'neon',
     props: { floodlights: true, helipad: true, carparkPost: 'lamp', trolleys: true, signal: 'lights', sign: 'pole', farmTower: 'silo' }, variants: {} },
+  /* the Stone Age (src/eras/stoneLooks.js): the Wild West's shapes in stone and bone colours, every facade the stone texture */
+  stone: (({ WISH, ...L }) => ({ ...L, variants: { ...L.variants, church: 'stoneCircle', centretower: 'totem', elevator: 'grainStore', watertower: 'waterFrame', hospital: 'healer', cinema: 'storyCave', hangar: 'barn', terminal: 'lookout', mall: 'falseFronts' } }))(STONE_ERA_LOOK),
+  /* (the Stone Age's own buildings are in V below; a barn, a lookout and a row of stores borrowed from the Wild West, in stone) */
+  /* Mars (src/eras/marsLooks.js): the Future's shapes in the colony's white, rust and amber; the Future's own variants until Mars has its own builders */
+  mars: { ...MARS_ERA_LOOK.mars, variants: { elevator: 'siloDomes', watertower: 'iceTank' }, glow: [0xffb84a, 0xff7a3a],
+    recolor: { 0x3af0ff: 0xffb84a, 0x5af0ff: 0xffb84a, 0xff4fd8: 0xff7a3a, 0xff6ad8: 0xff7a3a, 0x8af4ff: 0xffc878, 0x7a5aff: 0xd8442a, 0x5affb0: 0x3ab87a } },
 };
+/* an era's recolor table over everything a feature built: shared materials swap for the shared one of the new colour, a body's own materials change colour */
+function recolorOut(out, map) {
+  if (!map) return out; const one = (m) => { if (!m || !m.color) return m; const n = map[m.color.getHex()]; if (n === undefined) return m;
+    if (LM.get(m.color.getHex()) === m) return lm(n); if (BM.get(m.color.getHex()) === m) return bm(n); m.color.setHex(n); return m; };
+  const fix = (o) => o.traverse((c) => { if (c.isMesh) c.material = Array.isArray(c.material) ? c.material.map(one) : one(c.material); });
+  for (const b of out.bodies) { fix(b); for (const e of b.userData.extras || []) fix(e); } for (const p of out.props) fix(p.g); if (out.live) fix(out.live); return out; }
 
 /* ---------- the kit: one per feature, everything in the feature's own (u, v) frame ---------- */
 function kit(feat, env) {
@@ -85,7 +101,7 @@ function kit(feat, env) {
   /* a body: the unit box scaled, standing on the ground at local (u, v); o: { c wall colour, rc roof deck colour, fac facade style, h } */
   const body = (u, v, sw, sh, sd, o = {}) => {
     sw = Math.min(sw, MAXB); sd = Math.min(sd, MAXB); const bw = swap ? sd : sw, bd = swap ? sw : sd, c = o.c ?? pal.wall[0];
-    const ox = ((r() * 2) | 0) / 2, oy = ((r() * 4) | 0) / 4, glowC = F ? (r() < 0.5 ? 0x5af0ff : 0xff6ad8) : P ? 0xffa040 : 0xffffff;
+    const ox = ((r() * 2) | 0) / 2, oy = ((r() * 4) | 0) / 4, glowC = F ? (r() < 0.5 ? (look.glow ? look.glow[0] : 0x5af0ff) : (look.glow ? look.glow[1] : 0xff6ad8)) : P ? 0xffa040 : 0xffffff;
     const st = o.fac ? (look.facade[o.fac] || o.fac) : null, fx = st && env.facade ? env.facade(st) : null; let side;
     if (fx && fx[0]) { const map = fx[0], glow = fx[1], mo = { color: c, map, transparent: true };
       map.repeat.set(Math.max(1, Math.round(Math.max(sw, sd) / 2.4)), Math.max(1, Math.round(sh / 1.1)) / 4); map.offset.set(ox, oy); map.needsUpdate = true;
@@ -152,18 +168,18 @@ B.elevator = (K) => { const { P, F, pal, r, hu, hv, body, X, beam, roofOn, lite 
 B.depot = (K) => { const { P, F, pal, hu, hv, body, X, roofOn, lite, prop } = K, fw = hu * 2, fd = hv * 2;
   const bd = clamp(fd * 0.5, 1.5, 2.6), free = Math.max(0, fd - bd), plat = Math.min(1.4, free * 0.6), ov = Math.max(0, Math.min(0.55, free - plat, plat)), bv = -hv + plat + bd / 2;
   const goods = fw > 10.5, mw = goods ? Math.min(MAXB, fw * 0.6) : Math.min(MAXB, fw - 0.4), mu = -hu + mw / 2 + (goods ? 0 : 0.2);
-  const col = P ? 0xa8483a : F ? 0xdfe6ee : 0xb8835a, bh = P ? 1.7 : 1.9, rh = F ? 0.7 : 0.9;
+  const col = K.era === 'stone' ? 0xc88a5a : P ? 0xa8483a : F ? 0xdfe6ee : 0xb8835a, bh = P ? 1.7 : 1.9, rh = F ? 0.7 : 0.9;
   const b = body(mu, bv, mw, bh, bd, { c: col, fac: P ? 'plank' : F ? 'glass' : 'brick', h: bh + rh });
   roofOn(b, F ? vaultG : gableG, lm(F ? pal.pale : pal.roof2), mu, bv, mw + 0.4, bd + 2 * ov, bh, rh, true);
   X(b, box, K.dark, mw + 0.4, 0.06, bd + 2 * ov, mu, bh - 0.02, bv);
   const front = bv + bd / 2, boardC = P ? 0x3a2a1a : F ? 0x1a1e2a : 0x2a4a3a;
-  X(b, box, lm(boardC), mw * 0.45, 0.42, 0.1, mu, bh + 0.42, front + ov * 0.3); X(b, box, F ? K.nC : bm(P ? 0xe8d8a8 : 0xf0e6c8), mw * 0.36, 0.13, 0.12, mu, bh + 0.42, front + ov * 0.3); /* the name board */
+  if (K.era === 'stone') carvedSlab(K, b, mw * 0.45, mu, bh + 0.42, front + ov * 0.3); else { X(b, box, lm(boardC), mw * 0.45, 0.42, 0.1, mu, bh + 0.42, front + ov * 0.3); X(b, box, F ? K.nC : bm(P ? 0xe8d8a8 : 0xf0e6c8), mw * 0.36, 0.13, 0.12, mu, bh + 0.42, front + ov * 0.3); } /* the name board */
   for (const k of [-0.3, 0, 0.3]) K.onFront(b, F ? K.dark : lm(P ? 0x4a2e1a : 0x3a2a24), 0.5, 0.95, mu + mw * k, 0.48, front);
   if (!F && !lite) for (const k of [-0.3, 0.3]) X(b, box, lm(P ? pal.stone : 0x8a4a3a), 0.25, 0.7, 0.25, mu + mw * k, bh + rh * 0.6 + 0.2, bv - 0.25);
   if (plat > 0.5) { X(b, box, lm(P ? 0x7a5232 : pal.conc), Math.min(fw, mw + 0.4), 0.25, plat - 0.05, mu, 0.125, -hv + plat / 2); if (!P) X(b, box, bm(F ? CYAN : 0xe8c84a), Math.min(fw, mw + 0.4), 0.02, 0.08, mu, 0.26, -hv + 0.08);
     if (ov > 0.25 && !lite) for (const k of [-0.4, 0, 0.4]) X(b, post, K.dark, 0.1, bh, 0.1, mu + mw * k, bh / 2, bv - bd / 2 - ov + 0.12);
     if (plat >= 0.9) { const add = prop(mu + mw * 0.3, -hv + plat / 2, 0.45, 0.25, true, 'cart'); add(box, lm(P ? 0x7a5232 : 0x5a6a70), 0.9, 0.3, 0.45, 0, 0.55, 0); add(box, lm(P ? 0x8a5a3a : 0x8a6a4a), 0.5, 0.3, 0.35, -0.1, 0.85, 0);
-      if (!lite) { const lamp = prop(mu - mw * 0.35, -hv + plat / 2, 0.1, 0.1, false, 'lamp'); lamp(post, K.dark, 0.08, 2.0, 0.08, 0, 1.25, 0); lamp(box, bm(P ? 0xffb050 : 0xfff0b0), 0.2, 0.25, 0.2, 0, 2.35, 0); } } }
+      if (!lite) { const lamp = prop(mu - mw * 0.35, -hv + plat / 2, 0.1, 0.1, false, 'lamp'); lamp(post, K.dark, 0.08, 2.0, 0.08, 0, 1.25, 0); lamp(K.era === 'stone' ? cone : box, bm(P ? 0xffb050 : 0xfff0b0), 0.2, K.era === 'stone' ? 0.35 : 0.25, 0.2, 0, 2.35, 0); } } }
   if (goods) { const gw = Math.min(MAXB, fw - mw - 0.3), gu = hu - gw / 2, gb = body(gu, bv, gw, bh - 0.3, bd, { c: P ? 0x9a948a : F ? pal.wall[1] : 0x7a6a5a, h: bh - 0.3 + 0.7 });
     roofOn(gb, F ? vaultG : gableG, lm(F ? pal.pale : pal.roof), gu, bv, gw + 0.2, bd + 0.3, bh - 0.3, 0.7, true); K.onFront(gb, K.dark, Math.min(2, gw * 0.5), 1.2, gu, 0.6, front); }
 };
@@ -209,21 +225,22 @@ B.school = (K) => { const { P, F, pal, r, hu, hv, body, X, roofOn, rim, lite, pr
   if (fd - md >= 0.9) { X(b, box, lm(P ? pal.wood : pal.trim), 1.6, 0.1, 0.8, 0, 1.2, front + 0.4); X(b, box, lm(pal.stone), 1.4, 0.12, 0.5, 0, 0.06, front + 0.25); if (!lite) for (const k of [-0.7, 0.7]) X(b, post, K.trim, 0.08, 1.15, 0.08, k, 0.58, front + 0.72); }
   if (fd - md >= 2.6 && fw >= 4) { const ww = clamp(fw * 0.3, 1.8, 3.0), wd = Math.min(MAXB, fd - md - 0.3), wu = hu - ww / 2, wv = hv - wd / 2, gh = P ? 1.4 : 2.0;
     const w = body(wu, wv, ww, gh, wd, { c, fac: P ? 'plank' : 'brick' }); if (F) { roofOn(w, vaultG, lm(pal.pale), wu, wv, ww, wd, gh, 0.8, false); w.userData.h = gh + 0.8; } else { roofOn(w, gableG, K.roof, wu, wv, ww + 0.2, wd + 0.2, gh, 0.6, false); w.userData.h = gh + 0.6; } }
-  if (fd - md >= 0.9) { const add = prop(-hu + 0.5, hv - 0.35, 0.15, 0.15, false, 'flagpole'); add(post, K.metal, 0.07, 3.6, 0.07, 0, 1.8, 0); add(box, lm(pick(pal.accent)), 0.7, 0.42, 0.03, 0.36, 3.3, 0); add(ball, K.metal, 0.12, 0.12, 0.12, 0, 3.65, 0); }
+  if (fd - md >= 0.9) { const add = prop(-hu + 0.5, hv - 0.35, 0.15, 0.15, false, 'flagpole'); if (K.era === 'stone') { add(post, lm(LOG), 0.1, 3.0, 0.1, 0, 1.5, 0); add(box, lm(pick([OCHRE, 0x3a6a5a, 0xe0b040])), 0.6, 0.5, 0.03, 0.32, 2.6, 0); add(ball, lm(BONE), 0.24, 0.22, 0.24, 0, 3.1, 0); for (const s of [-1, 1]) add(cone, lm(0xc0443a), 0.06, 0.3, 0.06, s * 0.1, 3.3, 0); }
+    else { add(post, K.metal, 0.07, 3.6, 0.07, 0, 1.8, 0); add(box, lm(pick(pal.accent)), 0.7, 0.42, 0.03, 0.36, 3.3, 0); add(ball, K.metal, 0.12, 0.12, 0.12, 0, 3.65, 0); } }
 };
 
-B.courthouse = (K) => { const { P, F, pal, hu, hv, body, X, roofOn, rim, lite } = K, fw = hu * 2, fd = hv * 2;
+B.courthouse = (K) => { const { P, F, pal, hu, hv, body, X, roofOn, rim, lite } = K, fw = hu * 2, fd = hv * 2, S = K.era === 'stone'; /* S: the Stone Age (standing stones, carved suns) */
   const wings = fw >= 9.6, mw = wings ? Math.min(6.4, fw * 0.5) : Math.min(fw, MAXB), port = fd >= 3.6 ? 1.1 : 0, md = Math.min(MAXB, fd - port), mv = -hv + md / 2, front = mv + md / 2;
   const sc = P ? 0xd8ccb0 : F ? 0xe8eef4 : 0xd8d0bc, bh = P ? 3.0 : 3.9, colC = lm(P ? 0xf0e8d8 : F ? pal.white : 0xece6d6), fac = F ? 'glass' : 'brick';
   const b = body(0, mv, mw, bh, md, { c: sc, fac }); rim(b, 0, mv, mw, md, bh + 0.05);
   if (port) { const pv = front + port / 2, pw = Math.min(mw * 0.8, 6), ch = bh - 0.95, nc = clamp(Math.round(pw / 0.75), 4, lite ? 4 : 8);
     X(b, box, lm(pal.stone), pw + 0.4, 0.2, port, 0, 0.1, pv); X(b, box, lm(pal.stone), pw + 0.1, 0.2, port - 0.3, 0, 0.3, pv - 0.15);
-    for (let i = 0; i < nc; i++) X(b, P ? box : cyl, colC, 0.26, ch, 0.26, -pw / 2 + 0.25 + i * (pw - 0.5) / (nc - 1), 0.4 + ch / 2, pv + port / 2 - 0.35);
+    for (let i = 0; i < nc; i++) X(b, S || P ? box : cyl, S ? lm(ROCK[i % 3]) : colC, S ? 0.32 : 0.26, ch, S ? 0.3 : 0.26, -pw / 2 + 0.25 + i * (pw - 0.5) / (nc - 1), 0.4 + ch / 2, pv + port / 2 - 0.35);
     X(b, box, colC, pw + 0.1, 0.35, port - 0.1, 0, 0.4 + ch + 0.17, pv - 0.05); roofOn(b, gableG, colC, 0, pv - 0.05, pw + 0.1, port - 0.1, 0.4 + ch + 0.35, 0.7, false); }
   K.onFront(b, F ? K.dark : lm(P ? 0x5a2e1a : 0x3a2a20), 0.8, 1.3, 0, 0.65, front, 0.08);
   /* the clock tower and its dome: THE landmark */
   const dw = Math.min(1.8, mw * 0.35, md * 0.5), base = bh + 0.12; X(b, box, lm(sc), dw, 1.2, dw, 0, base + 0.6, mv);
-  for (const [du, dv, ry] of lite ? [[0, 1, 0]] : [[0, 1, 0], [0, -1, 0], [1, 0, PI / 2], [-1, 0, PI / 2]]) X(b, disc, bm(P ? 0xffe8b0 : F ? 0xd8f8ff : 0xf4f0e0), dw * 0.55, dw * 0.55, 0.05, du * (dw / 2 + 0.02), base + 0.65, mv + dv * (dw / 2 + 0.02), ry);
+  for (const [du, dv, ry] of lite ? [[0, 1, 0]] : [[0, 1, 0], [0, -1, 0], [1, 0, PI / 2], [-1, 0, PI / 2]]) X(b, disc, S ? lm(OCHRE) : bm(P ? 0xffe8b0 : F ? 0xd8f8ff : 0xf4f0e0), dw * 0.55, dw * 0.55, 0.05, du * (dw / 2 + 0.02), base + 0.65, mv + dv * (dw / 2 + 0.02), ry);
   if (P) X(b, pyr, K.roof, dw * 1.05, 1.0, dw * 1.05, 0, base + 1.7, mv);
   else { X(b, dome, lm(F ? 0x1c2a44 : 0x5a9a84), dw, dw * 0.7, dw, 0, base + 1.2, mv); X(b, cyl, lm(sc), 0.3, 0.4, 0.3, 0, base + 1.2 + dw * 0.7 + 0.15, mv); X(b, ball, F ? K.nM : lm(0xd8b04a), 0.2, 0.2, 0.2, 0, base + 1.2 + dw * 0.7 + 0.45, mv); if (F) X(b, ring, K.nC, dw * 1.15, 1, dw * 1.15, 0, base + 1.25, mv); }
   b.userData.h = base + 1.2 + dw * 0.7;
@@ -257,8 +274,9 @@ B.mill = (K) => { const { P, F, pal, r, hu, hv, body, X, roofOn, lite } = K, fw 
   else { roofOn(b, F ? vaultG : gableG, lm(F ? pal.pale : pal.roof), mu, mv, mw + 0.2, md + 0.2, bh, F ? 0.8 : 0.9, true); b.userData.h = bh + (F ? 0.8 : 0.9); }
   /* the tall stack, behind the mill when there is room */
   const ch = P ? 6.0 : 7.0, cu = mu + mw / 2 - 0.55, cv = fd - md >= 1.0 ? -hv + 0.5 : mv;
-  X(b, box, lm(P ? 0x6a3a2a : F ? pal.metal : 0x7a3a2a), 0.9, 0.6, 0.9, cu, 0.3, cv); X(b, stackG, lm(P ? 0x8a3e2e : F ? pal.pale : 0x8a3e2e), 0.7, ch, 0.7, cu, ch / 2, cv);
-  if (F) for (const y of [ch * 0.6, ch - 0.3]) X(b, ring, K.nC, 0.7, 1, 0.7, cu, y, cv); else X(b, cyl, K.dark, 0.62, 0.3, 0.62, cu, ch - 0.15, cv);
+  if (K.era === 'stone') stoneStack(K, b, cu, cv, ch, 0.8); /* (the Stone Age: a smoking chimney of piled rocks) */
+  else { X(b, box, lm(P ? 0x6a3a2a : F ? pal.metal : 0x7a3a2a), 0.9, 0.6, 0.9, cu, 0.3, cv); X(b, stackG, lm(P ? 0x8a3e2e : F ? pal.pale : 0x8a3e2e), 0.7, ch, 0.7, cu, ch / 2, cv);
+  if (F) for (const y of [ch * 0.6, ch - 0.3]) X(b, ring, K.nC, 0.7, 1, 0.7, cu, y, cv); else X(b, cyl, K.dark, 0.62, 0.3, 0.62, cu, ch - 0.15, cv); }
   if (wheel) { const d = Math.min(2.2, md * 0.8, bh + 0.6), wu = mu + mw / 2 + 0.2, wy = d * 0.45, wv = mv + md * 0.1, wm = lm(P ? 0x5a3e28 : F ? pal.metal : 0x4a3a30);
     X(b, wheelG, wm, d, d, d * 1.5, wu, wy, wv, PI / 2); for (const a of [PI / 4, -PI / 4]) X(b, box, wm, 0.1, d * 0.95, 0.1, wu, wy, wv, 0, a); if (!lite) X(b, cyl, K.dark, 0.25, 0.4, 0.25, wu - 0.05, wy, wv, 0, 0, PI / 2); }
   else { for (let f = 0; f < Math.max(1, Math.floor(bh / 1.1)); f++) K.onFront(b, K.dark, 0.7, 0.8, mu + mw / 2 - 0.8, 0.5 + f * 1.05, front); X(b, box, lm(pal.wood), 0.1, 0.1, 0.6, mu + mw / 2 - 0.8, bh - 0.1, front + 0.3); }
@@ -317,8 +335,8 @@ B.campus = (K) => { const { P, F, pal, r, hu, hv, body, X, roofOn, lite, prop } 
   const c = P ? 0xe0d4b0 : F ? pal.wall[0] : 0x9a5a44, fac = P ? 'plank' : F ? 'glass' : 'brick', rm = lm(F ? pal.pale : pal.roof), RG = F ? vaultG : gableG;
   const tw = clamp(Math.min(fw, fd) * 0.18, 1.0, 1.6), bd = clamp(fd * 0.3, 1.4, 2.6), sideW = clamp(fw * 0.22, 1.4, 2.4), bh = P ? 1.8 : 2.4;
   const tu = -hu + tw / 2, tv = -hv + tw / 2, th = P ? 4.0 : 4.6, t = body(tu, tv, tw, th, tw, { c, h: th + 0.8 });
-  X(t, box, lm(c), tw * 0.85, 0.8, tw * 0.85, tu, th + 0.4, tv); X(t, disc, bm(P ? 0xffe8b0 : 0xf4f0e0), tw * 0.6, tw * 0.6, 0.05, tu, th - 0.55, tv + tw / 2 + 0.02);
-  if (!lite) X(t, disc, bm(P ? 0xffe8b0 : 0xf4f0e0), tw * 0.6, tw * 0.6, 0.05, tu + tw / 2 + 0.02, th - 0.55, tv, PI / 2);
+  X(t, box, lm(c), tw * 0.85, 0.8, tw * 0.85, tu, th + 0.4, tv); X(t, disc, (K.era === 'stone' ? lm(OCHRE) : bm(P ? 0xffe8b0 : 0xf4f0e0)), tw * 0.6, tw * 0.6, 0.05, tu, th - 0.55, tv + tw / 2 + 0.02);
+  if (!lite) X(t, disc, (K.era === 'stone' ? lm(OCHRE) : bm(P ? 0xffe8b0 : 0xf4f0e0)), tw * 0.6, tw * 0.6, 0.05, tu + tw / 2 + 0.02, th - 0.55, tv, PI / 2);
   if (F) { X(t, dome, lm(pal.pale), tw * 0.85, 0.7, tw * 0.85, tu, th + 0.8, tv); X(t, ring, K.nC, tw * 1.1, 1, tw * 1.1, tu, th, tv); } else X(t, pyr, K.roof, tw, 1.3, tw, tu, th + 1.45, tv);
   const L0 = -hu + tw + 0.3, len = Math.min(MAXB, hu - L0), bu = (L0 + hu) / 2, bv = -hv + bd / 2, bb = body(bu, bv, len, bh, bd, { c, fac, h: bh + 0.8 });
   roofOn(bb, RG, rm, bu, bv, len + 0.2, bd + 0.3, bh, 0.8, true); K.onFront(bb, K.dark, 0.7, 1.0, bu, 0.5, bv + bd / 2); X(bb, box, K.white, 1.4, 0.12, 0.5, bu, 1.2, bv + bd / 2 + 0.25);
@@ -363,7 +381,7 @@ B.port = (K) => { const { P, F, pal, r, hu, hv, body, X, beam, rim, roofOn, lite
   let count = 0; const cap = lite ? 6 : 14;
   for (const u of cols) for (let v = -hv + 0.6; v <= hv - 0.55 && count < cap; v += 1.3) { if (r() < 0.25) continue; count++;
     const add = prop(u, v, 1.25, 0.5, true, P ? 'crates' : 'containers'), k = 1 + ((r() * 3) | 0);
-    if (P) { for (let j = 0; j < Math.min(k, 2); j++) add(box, lm(pick(contC)), 0.9, 0.85, 0.85, -0.6 + j * 1.0, 0.43, 0); if (k > 1) add(cyl, lm(0x6a4a2e), 0.6, 0.8, 0.6, 0.6, 0.4, 0.1); }
+    if (P) { for (let j = 0; j < Math.min(k, 2); j++) add(K.era === 'stone' ? ball : box, lm(pick(contC)), 0.9, 0.85, 0.85, -0.6 + j * 1.0, 0.43, 0); if (k > 1) add(cyl, lm(K.era === 'stone' ? 0xa8603a : 0x6a4a2e), 0.6, 0.8, 0.6, 0.6, 0.4, 0.1); }
     else for (let j = 0; j < k; j++) add(box, lm(pick(contC)), 2.4, 1.0, 0.95, 0, 0.5 + j * 1.02, 0); }
   /* cranes stand in the gaps between the container rows, their girders across the yard */
   const vl = Math.min(hv - 0.3, 2.6), cc = P ? lm(0x5a3e28) : F ? lm(pal.pale) : lm(pick([0xd8642a, 0x3a7ac8, 0xe8b23a])), gaps = cols.length ? cols.map((u) => u - 1.5) : [x0 + 0.2];
@@ -395,7 +413,7 @@ B.powerplant = (K) => { const { P, F, pal, hu, hv, body, X, roofOn, rim, lite, p
   roofOn(hall, F ? vaultG : gableG, lm(F ? pal.pale : pal.roof), hu0, hv0, hw + 0.2, hd + 0.2, bh, 0.7, true); K.onFront(hall, F ? K.nC : K.lit, hw * 0.8, 0.15, hu0, bh - 0.3, hv0 + hd / 2);
   K.onFront(hall, K.dark, Math.min(1.6, hw * 0.3), 1.6, hu0 - hw * 0.25, 0.8, hv0 + hd / 2);
   const stacks = (ob, u, v, spread) => { const n = P ? 1 : 2, sh = P ? 7.5 : 8.0, d = P ? 1.0 : 0.8;
-    for (let i = 0; i < n; i++) { const su = n === 2 ? u + (i ? 1 : -1) * spread : u; X(ob, stackG, lm(P ? 0x8a3e2e : F ? pal.pale : 0xd8d8d0), d, sh, d, su, sh / 2, v);
+    for (let i = 0; i < n; i++) { const su = n === 2 ? u + (i ? 1 : -1) * spread : u; if (K.era === 'stone') { stoneStack(K, ob, su, v, sh, d); continue; } X(ob, stackG, lm(P ? 0x8a3e2e : F ? pal.pale : 0xd8d8d0), d, sh, d, su, sh / 2, v);
       if (F) for (const y of [sh * 0.55, sh - 0.4]) X(ob, ring, i ? K.nM : K.nC, d * 0.9, 1, d * 0.9, su, y, v); else if (P) X(ob, cyl, K.dark, d * 0.8, 0.3, d * 0.8, su, sh - 0.15, v); else for (const y of lite ? [sh - 0.4] : [sh * 0.62, sh - 0.4]) X(ob, cyl, lm(0xc83a2e), d * 0.78, 0.4, d * 0.78, su, y, v); } };
   if (bw2) { const bu = hu - bw2 / 2, bb = body(bu, hv0, bw2, P ? 2.6 : 3.6, hd, { c: P ? 0x7a3e2e : F ? pal.wall[1] : 0x6a7a80 }); rim(bb, bu, hv0, bw2, hd, (P ? 2.6 : 3.6) + 0.05); stacks(bb, bu, hv0 - hd * 0.15, bw2 * 0.25); }
   else stacks(hall, hu0 + hw * 0.25, hv0 - hd * 0.2, 0.55);
@@ -476,6 +494,7 @@ B.motel = (K) => { const { P, F, pal, r, hu, hv, body, X, roofOn, lite, pick } =
     for (let i = 0; i < clamp(Math.floor(wd / 1.1), 1, lite ? 2 : 5); i++) X(w, box, lm(pick(doorC)), 0.06, 0.75, 0.32, wu + rd / 2 + 0.03, 0.38, wv - wd / 2 + 0.55 + i * 1.1); } }
   const sb = off ? (() => { const ou = hu - off / 2, ov = hv - 0.8, o = body(ou, ov, off, 1.3, 1.4, { c: F ? pal.wall[1] : pick(pal.accent) }); K.onFront(o, K.lit, 0.8, 0.6, ou, 0.7, ov + 0.7); return [o, ou, ov, 1.3]; })() : [b, ru + rw / 2 - 0.4, rv, bh];
   const [o, ou, ov, oh] = sb, signC = F ? lm(0x1a1e2a) : lm(pick([0x2f8a6c, 0xc83a3a, 0x2f5f9a]));
+  if (K.era === 'stone') { X(o, post, lm(LOG), 0.12, 2.0, 0.12, ou, oh + 1.0, ov); carvedSlab(K, o, 1.3, ou, oh + 2.0, ov); X(o, post, lm(LOG), 0.06, 0.3, 0.06, ou + 0.75, oh + 2.05, ov); X(o, cone, bm(FLAME), 0.16, 0.3, 0.16, ou + 0.75, oh + 2.35, ov); return; } /* (the Stone Age: a carved slab on a log, a torch) */
   if (K.look.props.sign === 'board') { X(o, box, lm(pal.cornice), 0.1, 2.2, 0.1, ou, oh + 1.1, ov); X(o, box, lm(0xe0d4b0), 1.4, 0.6, 0.08, ou, oh + 2.0, ov); X(o, box, lm(0x3a2a1a), 1.0, 0.14, 0.1, ou, oh + 2.0, ov); X(o, box, K.lit, 0.15, 0.2, 0.15, ou + 0.8, oh + 2.3, ov); return; }
   X(o, post, K.metal, 0.12, 3.0, 0.12, ou, oh + 1.5, ov); X(o, box, signC, 1.4, 0.8, 0.12, ou, oh + 3.2, ov); X(o, box, F ? K.nC : K.lit, 0.9, 0.14, 0.14, ou + 0.35, oh + 2.6, ov, 0, 0, 0.5); X(o, box, bm(F ? MAGENTA : 0xff5a7a), 0.9, 0.15, 0.14, ou, oh + 2.3, ov);
 };
@@ -595,6 +614,92 @@ B.railyard = (K) => { const { P, F, pal, r, hu, hv, lite, prop, pick } = K, long
 
 B.fairground = () => {};
 
+/* ---------- the Stone Age's own buildings (ERA_LOOK.stone variants, picked over B): stone, log, thatch, bone and ochre; no crosses, no letters, no glass ---------- */
+const V = {};
+const CORNERS = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
+/* the grain elevator: woven grain stores up on log stilts, a thatch cone on each; the body is the centre post, the store stands round it (its foot) */
+V.grainStore = (K) => { const { hu, hv, body, X, lite } = K, fw = hu * 2, fd = hv * 2, n = clamp(Math.floor(fw / 2.1), 1, 4), dw = clamp(Math.min(fd - 0.3, fw / n - 0.35), 0.9, 2.2);
+  for (let i = 0; i < n; i++) { const u = -hu + (i + 0.5) * fw / n, k = i === 0 ? 1 : 0.75, sh = 1.6 * k + 0.4, dh = 2.6 * k, d = dw * k, top = sh + dh;
+    const b = body(u, 0, 0.3, top, 0.3, { c: LOG, rc: LOG, h: top + d * 0.55 }); b.userData.foot = { hw: d / 2, hd: d / 2 };
+    for (const [a, c] of CORNERS) X(b, cyl, lm(LOG), 0.14, sh, 0.14, u + a * d * 0.33, sh / 2, c * d * 0.33);
+    X(b, cyl, lm(0x9a7040), d * 1.04, 0.12, d * 1.04, u, sh + 0.06, 0); X(b, cyl, lm(THATCH), d, dh, d, u, sh + dh / 2, 0);
+    if (!lite) for (let j = 1; j < 4; j++) X(b, cyl, lm(0x8a6030), d + 0.04, 0.07, d + 0.04, u, sh + dh * j / 4, 0);
+    X(b, cone, lm(0xb08a40), d * 1.25, d * 0.6, d * 1.25, u, top + d * 0.3, 0); X(b, box, lm(SOOT), 0.32, 0.45, 0.05, u, sh + 0.42, d / 2 + 0.01); } };
+/* the water tower: a hide water bag hung from a leaning log frame over a clay cistern */
+V.waterFrame = (K) => { const { hu, hv, body, X, beam } = K, s = Math.min(hu, hv) * 2, sp = clamp(s * 0.7, 1.2, 2.6), lh = clamp(sp * 1.4, 2.2, 3.2);
+  const b = body(0, 0, 0.4, lh, 0.4, { c: LOG, rc: LOG, h: lh + 0.3 }); b.userData.foot = { hw: sp / 2, hd: sp / 2 };
+  for (const [a, c] of CORNERS) beam(b, cyl, lm(LOG), 0.14, [a * sp / 2, 0, c * sp / 2], [a * 0.15, lh + 0.2, c * 0.15]);
+  X(b, box, lm(LOG), sp * 0.5, 0.1, 0.1, 0, lh, 0); X(b, box, lm(LOG), 0.1, 0.1, sp * 0.5, 0, lh, 0); X(b, cyl, lm(0x6a4428), 0.08, 0.35, 0.08, 0, lh - 0.1, 0);
+  X(b, ball, lm(0xb07a4a), sp * 0.6, sp * 0.62, sp * 0.6, 0, lh - 0.25 - sp * 0.31, 0); X(b, ball, lm(0x8a5a32), sp * 0.3, sp * 0.16, sp * 0.3, 0, lh - 0.28, 0);
+  X(b, cyl, lm(0xa8603a), sp * 0.5, 0.7, sp * 0.5, 0, 0.35, 0); X(b, cyl, lm(0x2a8a9a), sp * 0.42, 0.04, sp * 0.42, 0, 0.71, 0); };
+/* Mars: the grain store is a row of white silos with orange bands under domes, a lamp on each */
+V.siloDomes = (K) => { const { pal, hu, hv, body, X, lite } = K, fw = hu * 2, fd = hv * 2, n = clamp(Math.floor(fw / 1.6), 1, 5), d = clamp(Math.min(fd - 0.3, fw / n - 0.25), 0.9, 1.9); let first = null, low = 99;
+  for (let i = 0; i < n; i++) { const u = -hu + (i + 0.5) * fw / n, h = (i % 2 ? 2.6 : 3.4) + (n === 1 ? 1 : 0); low = Math.min(low, h);
+    const b = body(u, 0, 0.3, h, 0.3, { c: pal.pale, rc: pal.pale, h: h + d * 0.5 }); b.userData.foot = { hw: d / 2, hd: d / 2 }; if (!first) first = b;
+    X(b, cyl, lm(pal.white), d, h, d, u, h / 2, 0); X(b, dome, lm(pal.pale), d, d * 0.5, d, u, h, 0);
+    for (const y of [h * 0.3, h * 0.7]) X(b, cyl, lm(0xff7a2a), d + 0.04, 0.14, d + 0.04, u, y, 0); X(b, ball, bm(0xffb84a), 0.14, 0.14, 0.14, u, h + d * 0.5 + 0.05, 0); }
+  if (n > 1 && !lite) X(first, box, lm(pal.metal), fw - fw / n, 0.18, 0.18, 0, low - 0.3, 0); };
+/* Mars: the water tower holds ice: a pale tank on legs, two orange bands, a dome and a lamp on top */
+V.iceTank = (K) => { const { pal, hu, hv, body, X, beam } = K, s = Math.min(hu, hv) * 2, td = clamp(s * 0.8, 1.4, 3.0), sp = td * 0.82, lh = clamp(td * 1.4, 2.6, 3.6), th = td * 0.9;
+  const b = body(0, 0, 0.6, lh, 0.6, { c: pal.metal, rc: pal.metal, h: lh + th + td * 0.3 }); b.userData.foot = { hw: sp / 2, hd: sp / 2 };
+  for (const [a, c] of CORNERS) beam(b, post, lm(pal.metal), 0.14, [a * sp / 2, 0, c * sp / 2], [a * sp * 0.36, lh, c * sp * 0.36]);
+  X(b, cyl, lm(0xd8eef4), td, th, td, 0, lh + th / 2, 0); for (const k of [0.25, 0.75]) X(b, cyl, lm(0xff7a2a), td + 0.04, 0.12, td + 0.04, 0, lh + th * k, 0);
+  X(b, dome, lm(0xf0f4f6), td, td * 0.3, td, 0, lh + th, 0); X(b, ball, bm(0xffb84a), 0.16, 0.16, 0.16, 0, lh + th + td * 0.3 + 0.06, 0); };
+const ROCK = [0x9a948a, 0x8a8478, 0xa8a090], LOG = 0x8a5a32, THATCH = 0xc8a050, OCHRE = 0xc0643a, BONE = 0xeee0c0, SOOT = 0x1e1610, FLAME = 0xffa040;
+/* the Stone Age's touches on the shared builders (K.era === 'stone'): a smoking chimney of piled rocks for a factory stack (the mill, the power plant),
+   a carved slab with no letters for a name board (the depot, the motel) */
+const SMOKE = new THREE.MeshLambertMaterial({ color: 0x8a8478, transparent: true, opacity: 0.5, depthWrite: false });
+const stoneStack = (K, b, u, v, h, d) => { const { X } = K, n = Math.max(3, Math.round(h / 0.75)), sh = h / n;
+  for (let i = 0; i < n; i++) { const k = 1 - i * 0.25 / n; X(b, ball, lm(ROCK[i % 3]), d * 1.15 * k, sh * 1.35, d * 1.1 * k, u, sh * (i + 0.5), v, i * 0.7); }
+  X(b, cyl, lm(SOOT), d * 0.6, 0.12, d * 0.6, u, h + 0.02, v); if (!K.lite) for (const [s, y, o] of [[0.8, 0.6, 0], [1.1, 1.3, 0.25]]) X(b, ball, SMOKE, d * s, d * s * 0.7, d * s, u + o, h + y, v); };
+const carvedSlab = (K, b, w, u, y, v) => { const { X } = K; X(b, box, lm(ROCK[1]), w, 0.42, 0.12, u, y, v); for (let i = 0; i < 3; i++) X(b, box, lm(i === 1 ? BONE : OCHRE), Math.min(0.22, w * 0.2), i === 1 ? 0.2 : 0.14, 0.05, u + (i - 1) * w * 0.3, y, v + 0.07); };
+/* a carved totem pole at (u, v), its faces to the front (+v): painted bands, bone eyes, a beak under each, spread wings at the top */
+const totemPole = (K, b, u, v, h, s) => { const { X } = K, cols = [OCHRE, 0x3a6a5a, 0xe0b040], n = Math.max(2, Math.floor(h / 0.75));
+  X(b, cyl, lm(LOG), s, h, s, u, h / 2, v);
+  for (let i = 0; i < n - 1; i++) { const y = 0.5 + i * (h - 0.8) / (n - 1); X(b, box, lm(cols[i % 3]), s * 1.06, 0.12, s * 1.06, u, y + 0.24, v);
+    for (const sg of [-1, 1]) X(b, box, lm(BONE), s * 0.2, s * 0.16, 0.05, u + sg * s * 0.2, y, v + s * 0.5); X(b, cone, lm(cols[(i + 1) % 3]), s * 0.16, s * 0.34, s * 0.16, u, y - s * 0.16, v + s * 0.62, 0, PI / 2); }
+  X(b, box, lm(OCHRE), s * 2.6, 0.12, s * 0.45, u, h - 0.2, v); X(b, box, lm(0xe0b040), s * 1.9, 0.1, s * 0.4, u, h - 0.08, v); };
+/* the church: a stone hall under a thatched dome, a ring of standing stones round it (a few joined by lintels), a gap in front, a totem pole at the gap */
+V.stoneCircle = (K) => { const { r, hu, hv, body, X, lite } = K, fw = hu * 2, fd = hv * 2;
+  const nw = clamp(fw * 0.42, 1.4, 3.2), nd = clamp(fd * 0.42, 1.4, 3.2), nv = fd >= 3.2 ? -hv * 0.18 : 0, nh = 1.6, rh = 1.3, front = nv + nd / 2;
+  const n = body(0, nv, nw, nh, nd, { c: 0xb8a888, rc: THATCH, fac: 'brick', h: nh + rh });
+  X(n, dome, lm(THATCH), nw + 0.35, rh, nd + 0.35, 0, nh - 0.05, nv);
+  K.onFront(n, lm(SOOT), 0.6, 0.95, 0, 0.48, front); for (const sg of [-1, 1]) K.onFront(n, K.lit, 0.24, 0.24, sg * nw * 0.3, 1.0, front);
+  const tv = front + 0.55, tot = tv + 0.35 < hv; if (tot) totemPole(K, n, 0, tv, 2.6, 0.42);
+  const ra = hu - 0.32, rb = hv - 0.32, N = clamp(Math.round((ra + rb) * 2.2), 6, lite ? 8 : 14), st = [];
+  for (let i = 0; i < N; i++) { const a = (i / N) * PI * 2, u = Math.sin(a) * ra, v = Math.cos(a) * rb;
+    if ((Math.abs(u) < nw / 2 + 0.45 && Math.abs(v - nv) < nd / 2 + 0.45) || (Math.abs(u) < 0.6 && v > front)) { st.push(null); continue; } /* (clear of the hall, and a way in at the front) */
+    const sh = 1.1 + r() * 0.7; X(n, box, lm(ROCK[i % 3]), 0.34, sh, 0.24, u, sh / 2, v, a); st.push([u, v, sh]); }
+  for (let i = 0; i < N; i += 2) { const A = st[i], B2 = st[(i + 1) % N]; if (!A || !B2) continue; const du = B2[0] - A[0], dv = B2[1] - A[1], d = Math.hypot(du, dv); if (d > 1.7) continue;
+    X(n, box, lm(ROCK[1]), d + 0.34, 0.2, 0.26, (A[0] + B2[0]) / 2, Math.min(A[2], B2[2]) + 0.1, (A[1] + B2[1]) / 2, Math.atan2(-dv, du)); } };
+/* the town's tall landmark: a great totem pole on a stone plinth */
+V.totem = (K) => { const { pal, hu, hv, body, X } = K, s = Math.min(hu, hv) * 2, ts = clamp(s * 0.3, 1.0, 1.8), th = 6.2, cols = [OCHRE, 0x3a6a5a, 0xe0b040, 0x6a3a22];
+  const t = body(0, 0, ts, th, ts, { c: LOG, rc: LOG, h: th + 0.7 });
+  X(t, box, lm(pal.stone), Math.min(s - 0.1, ts + 1.4), 0.35, Math.min(s - 0.1, ts + 1.4), 0, 0.175, 0);
+  for (let i = 0; i < 5; i++) { const y = 1.0 + i * 1.05; X(t, box, lm(cols[i % 4]), ts + 0.1, 0.16, ts + 0.1, 0, y + 0.42, 0);
+    for (const sg of [-1, 1]) { X(t, box, lm(BONE), ts * 0.22, ts * 0.17, 0.06, sg * ts * 0.22, y, ts / 2 + 0.03); X(t, box, lm(SOOT), ts * 0.09, ts * 0.09, 0.04, sg * ts * 0.22, y, ts / 2 + 0.07); }
+    X(t, cone, lm(cols[(i + 2) % 4]), ts * 0.18, ts * 0.4, ts * 0.18, 0, y - ts * 0.17, ts / 2 + ts * 0.2, 0, PI / 2); }
+  X(t, box, lm(OCHRE), ts * 3.0, 0.2, ts * 0.55, 0, th - 0.3, 0); X(t, box, lm(0xe0b040), ts * 2.2, 0.14, ts * 0.45, 0, th - 0.08, 0);
+  X(t, ball, lm(LOG), ts * 0.9, 0.8, ts * 0.9, 0, th + 0.3, 0); X(t, cone, lm(0xe0b040), ts * 0.3, ts * 0.6, ts * 0.3, 0, th + 0.25, ts * 0.6, 0, PI / 2); };
+/* the hospital: the healer's hut (thatch dome, a leaf sign in a bone frame), a second hut where the sick lie, a rack of drying herbs */
+V.healer = (K) => { const { hu, hv, body, X, lite, prop } = K, fw = hu * 2, fd = hv * 2;
+  const mw = clamp(fw * 0.55, 1.6, 3.4), md = clamp(fd * 0.6, 1.5, 3.0), mu = fw >= 4 ? -hu + mw / 2 + 0.2 : 0, mv = -hv + md / 2 + 0.1, front = mv + md / 2, bh = 1.5, rh = 1.4;
+  const b = body(mu, mv, mw, bh, md, { c: 0xc8a878, rc: THATCH, fac: 'brick', h: bh + rh }); X(b, dome, lm(THATCH), mw + 0.4, rh, md + 0.4, mu, bh - 0.05, mv);
+  K.onFront(b, lm(SOOT), 0.6, 0.9, mu, 0.45, front); K.onFront(b, lm(0x5a8a3a), 0.6, 0.42, mu, 1.18, front); for (const sg of [-1, 1]) X(b, box, lm(BONE), 0.08, 0.56, 0.05, mu + sg * 0.34, 1.18, front + 0.05);
+  for (const sg of [-1, 1]) K.onFront(b, K.lit, 0.24, 0.24, mu + sg * mw * 0.32, 0.95, front);
+  if (fw >= 4) { const ww = clamp(fw - mw - 0.8, 1.2, 2.6), wu = hu - ww / 2 - 0.1, wd = clamp(md * 0.8, 1.2, 2.4), wv = -hv + wd / 2 + 0.1, w = body(wu, wv, ww, 1.2, wd, { c: 0xb89868, rc: THATCH, fac: 'brick', h: 2.2 });
+    X(w, dome, lm(THATCH), ww + 0.3, 1.0, wd + 0.3, wu, 1.15, wv); K.onFront(w, lm(SOOT), 0.5, 0.8, wu, 0.4, wv + wd / 2); }
+  if (!lite && fd - md >= 1.4) { const add = prop(mu, Math.min(hv - 0.3, front + 0.7), 0.6, 0.15, false, 'rack'); for (const k of [-0.5, 0.5]) add(post, lm(LOG), 0.06, 1.0, 0.06, k, 0.5, 0); add(box, lm(LOG), 1.1, 0.05, 0.05, 0, 0.95, 0);
+    for (let i = 0; i < 4; i++) add(box, lm(i % 2 ? 0x5a8a3a : 0x8aa04a), 0.12, 0.3, 0.06, -0.38 + i * 0.25, 0.75, 0); } };
+/* the cinema: the story cave, a rock hump with a dark mouth, a fire inside, torches either side and hand prints in red ochre over it */
+V.storyCave = (K) => { const { hu, hv, body, X, lite } = K, fw = hu * 2, fd = hv * 2;
+  const cw = Math.min(MAXB, fw - 0.2), cd = Math.min(MAXB, fd - 0.4), cv = -0.2, front = cv + cd / 2, bh = 2.0;
+  const b = body(0, cv, cw, bh, cd, { c: 0x9a8a78, rc: 0x8a7a6a, fac: 'brick', h: 3.3 });
+  X(b, ball, lm(0x8a7a6a), cw, 2.6, cd * 0.95, 0, bh, cv); if (!lite) X(b, ball, lm(0x9a8a78), cw * 0.5, 1.4, cd * 0.5, cw * 0.22, bh + 0.9, cv - cd * 0.1);
+  K.onFront(b, lm(SOOT), Math.min(1.6, cw * 0.5), 1.25, 0, 0.62, front); K.onFront(b, bm(FLAME), Math.min(0.8, cw * 0.25), 0.3, 0, 0.2, front + 0.01);
+  for (const sg of [-1, 1]) { const u = sg * Math.min(cw / 2 - 0.2, 1.2); X(b, post, lm(LOG), 0.1, 1.3, 0.1, u, 0.65, front + 0.25); X(b, cone, bm(FLAME), 0.22, 0.35, 0.22, u, 1.45, front + 0.25); }
+  for (let i = 0; i < 3; i++) K.onFront(b, lm(OCHRE), 0.2, 0.22, -0.5 + i * 0.5, 1.6, front); };
+
 B.reservoir = (K) => { const { P, F, pal, hu, hv, body, X, roofOn, lite } = K, pw = Math.min(1.8, hu * 2 - 0.2), pd = Math.min(1.6, hv), pv = hv - pd / 2, bh = 1.5;
   const c = P ? 0x8a8478 : F ? pal.pale : 0x9a5a44, b = body(0, pv, pw, bh, pd, { c, h: bh + 0.6 });
   roofOn(b, F ? vaultG : gableG, lm(F ? pal.white : pal.roof), 0, pv, pw + 0.2, pd + 0.2, bh, 0.6, true); K.onFront(b, K.dark, 0.5, 0.85, 0, 0.43, hv); X(b, box, K.lit, 0.06, 0.35, 0.45, pw / 2 + 0.03, 0.9, pv);
@@ -677,15 +782,15 @@ export const FEATURES = {
 
 export function buildFeature(feat, env) {
   const K = kit(feat || {}, env), type = (feat && feat.type) || '';
-  try { const fn = B[type] || (feat && feat.solid ? B.block : null); if (fn) fn(K); }
+  try { const fn = (K.v && V[K.v]) || B[type] || (feat && feat.solid ? B.block : null); if (fn) fn(K); }
   catch (e) { if (typeof console !== 'undefined') console.error('features: ' + type + ' failed', e); }
-  return K.out;
+  return recolorOut(K.out, K.look.recolor);
 }
 
 export function buildSmall(kind, x, z, face, env) {
   const K = kit({ type: kind === 'trailer' ? 'trailer' : 'industry', x, z, w: 3, d: 3, face }, env);
   (S[kind] || S.industry)(K);
-  return K.out.bodies[0];
+  return recolorOut(K.out, K.look.recolor).bodies[0];
 }
 
 /* dev / lab: how a built feature measures up to the rules. group = the env.group it was built into (nothing else in it). */

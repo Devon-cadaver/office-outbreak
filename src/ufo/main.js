@@ -23,7 +23,7 @@ import { nukeBlast } from '../nuke.js';
 import { unlockAudio, soundToggle, setMusicDuck, setSfxPaused, skipSongBtn, sfx, stopMusic, setPlaneEngine, setWind, playSongs, songState, gameMusic, SONGS_ALL, firstSong, soundsMenu, readySfx, crowdHit, setSaucer } from '../audio.js';
 import { townSkin, skinnedCarArgs, addCoins } from '../skins.js';
 import { forceSeason, seasonChoice, seasonPicker } from '../season.js';
-import { eraPicker } from '../era.js';
+import { eraPicker, eraSky } from '../era.js';
 import { showPrizes } from '../prizes.js';
 import { MINIS } from './minis.js';
 import { stampVersion } from '../version.js';
@@ -67,6 +67,7 @@ const scene = new THREE.Scene(); scene.background = new THREE.Color(0x16302f); s
 const SWEEP = sweeper(scene); /* (frees what each round takes out of the scene: see sweep.js) */
 const hemi = new THREE.HemisphereLight(0xb8e0d8, 0x2a4448, 1.7); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xd0e8ff, 0.9); sun.position.set(-6, 10, 8); scene.add(sun);
+eraSky(scene, hemi, sun); /* the Stone Age's warmer light, Mars's dusk (no other era changes) */
 const cam = new THREE.OrthographicCamera(-10, 10, 10, -10, 0.1, 440), CAM_D = 120; // CAM_D: how far back the camera sits (it must clear the ground when zoomed right out)
 const ISO_YAW = Math.PI / 4, ISO_ELEV = 0.72;
 const isoDir = V3(Math.sin(ISO_YAW) * Math.cos(ISO_ELEV), Math.sin(ISO_ELEV), Math.cos(ISO_YAW) * Math.cos(ISO_ELEV)).normalize();
@@ -146,7 +147,7 @@ function buildWorld() {
     disposeTree(T.city.group); for (const c of [...people, ...poolP, ...lifted.map((l) => l.c)]) disposeTree(c); for (const o of drivers) disposeTree(o.g); }
   for (const l of lifted) scene.remove(l.c); lifted.length = 0; army.clear(); foes.clear(); for (const b of blasts) b.remove(); blasts.length = 0; sinking.length = 0;
   forceSeason(seasonChoice() !== 'random' ? seasonChoice() : level >= 5 ? 'none' : ['none', 'halloween', 'christmas', 'july4'][(Math.random() * 4) | 0]); /* Random leaves the two biggest towns plain: they are busy enough */
-  T = buildTown(scene, { size: L().size, pois: L().pois, nuclear: level >= 3, hemi, sun, level }); twisters.setBounds(T.lim);
+  T = buildTown(scene, { size: L().size, pois: L().pois, nuclear: level >= 3, hemi, sun, level }); if (eraSky(scene, hemi, sun)) T.city.season.light(hemi, sun, scene); twisters.setBounds(T.lim);
   buildings = T.buildings; totalB = buildings.length; bDone = 0; pois = T.pois;
   // which buildings stand in each cell (what the automatic ray looks for round the saucer)
   bGrid.clear(); for (const x of buildings) for (const k of cellsOf(x)) { let l = bGrid.get(k); if (!l) bGrid.set(k, (l = [])); l.push(x); } /* (a big building: under every cell it covers) */
@@ -737,7 +738,7 @@ gameMusic($('taPaused'), SONGS_ALL); radioButton($('taPaused'), $('taPaused').qu
 const fsMode = initFullscreen(() => state === 'play' || state === 'outro'); // full screen on play, back in after a browser drop-out, no page scrolling mid-round (the outro is still the round)
 const hudCache = {}; const setT = (id, v) => { v = String(v); if (hudCache[id] !== v) { hudCache[id] = v; $(id).textContent = v; } };
 const setC = (id, cls, on) => { const k = id + '.' + cls; if (hudCache[k] !== on) { hudCache[k] = on; $(id).classList.toggle(cls, on); } };
-function start() { setTimeout(SWEEP.sweep, 0); /* (once this round is built: free the last one) */ endClear(); goalBtn.hide(); clearSwaps(); if (MODE === 'streak') level = streakLevel(LEVELS.length); if (MODE === 'endless') { level = LEVELS.length; waves.reset(); arriveT = 12; } rebuilder.clear(); RK = roundK('bu'); boss = null; bossBeat = false; mini = null; miniBeat = miniMet = false; shove.t = 0; bossBar(null); comboHud(1, 0); clearMeteors(); events.reset(); firstSong('bu', 'music/beam-beam-baby.mp3'); /* (the first round ever opens on Beam Beam Baby) */
+function start() { setTimeout(SWEEP.sweep, 0); /* (once this round is built: free the last one) */ endClear(); goalBtn.hide(); clearSwaps(); if (MODE === 'streak') level = streakLevel(LEVELS.length); if (MODE === 'endless') { level = LEVELS.length; waves.reset(); arriveT = 12; } rebuilder.clear(); RK = roundK('bu', level); boss = null; bossBeat = false; mini = null; miniBeat = miniMet = false; shove.t = 0; bossBar(null); comboHud(1, 0); clearMeteors(); events.reset(); firstSong('bu', 'music/beam-beam-baby.mp3'); /* (the first round ever opens on Beam Beam Baby) */
   fsMode.play(); coachClear(); if (!noSave) saveLast('bu', level); crowd.clear(); unlockAudio(); roundId++; timers.length = 0; sk.clear(); shows.clear(); /* (last round's baby twisters, freed while the twisters module still has them) */
   buildWorld(); makePlayerShip(); setupPoiHud();
   score = 0; chain = 0; lastHit = -9; tLeft = Math.round(L().time * RK.time); played = 0; abd = 0; stats = {}; sw = swLv = swNext = 0; power = SW.start * SW.at[0] * L().abduct; swN = [0, 0]; nukeCd[0] = nukeCd[1] = 0; drawSw(); swCheck(); energy = E_MAX; /* (the E badge and bar start from this round's level, not the last one's) */ boostT = nukeT = hitT = hurtK = 0; hits = 0; lowWarned = false; rayCd = 0; moveTo = null; lastGrab = -9; grabChain = 0; dmgPop = 0; dmgPopT = hurtSfx = lowAt = -9; outro = null; beamCoach = false;

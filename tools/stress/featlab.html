@@ -6,6 +6,7 @@
 /* Dev-only look at src/town/features.js: one pad per feature at its typical size (the rectangle it was given is the lighter pad),
    grey pegs (0.9 high, a person) and boxes (1.5 long, a car) for scale, the game's lights and its camera angle (55 degrees down).
    ?era=now|past|future  page=N (12 a page)  only=<type> (one, large)  size=WxD (cells, with only)  face=N|E|S|W  lite=1
+   lm=1: the town sites of src/landmarks.js instead (weather station, radio, police, fire station, nuclear, sewage, cemetery, power, water, the three rides), one 3 x 3 cell each, in the era's look.
    Prints "FEAT {...}" per feature to the console (bodies, props, meshes, tallest body, anything outside its rectangle).
    Not part of the game build. Sets window.__ready when drawn. */
 import * as THREE from 'three';
@@ -24,9 +25,16 @@ const FAC = {}; const facade = (style) => { if (!FAC[style]) { const mk = () => 
 const W = innerWidth, H = innerHeight, ren = new THREE.WebGLRenderer({ antialias: true }); ren.setSize(W, H); ren.setPixelRatio(1); document.body.prepend(ren.domElement);
 const sc = new THREE.Scene(); sc.background = new THREE.Color(0x1c3a3a); sc.add(new THREE.HemisphereLight(0xb8e0d8, 0x2a4448, 1.7)); const sun = new THREE.DirectionalLight(0xd0e8ff, 0.9); sun.position.set(-6, 10, 8); sc.add(sun);
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshLambertMaterial({ color: era === 'past' ? 0x5a5030 : 0x264846 })); ground.rotation.x = -Math.PI / 2; sc.add(ground);
-const all = [...Object.keys(FEATURES), 'industry', 'trailer'], list = only ? [only] : all.slice(page * 12, page * 12 + 12);
+const lmMode = q.get('lm') === '1', LMK = lmMode ? await import('/src/landmarks.js') : null, LMS = ['weather', 'radio', 'police', 'firestation', 'nuclear', 'sewage', 'cemetery', 'power', 'water', 'ferris', 'coaster', 'carousel'];
+const all = lmMode ? LMS : [...Object.keys(FEATURES), 'industry', 'trailer'], list = only ? [only] : all.slice(page * 12, page * 12 + 12);
 const reports = [], tags = [], SX = 17, SZ = 16, scaleMat = new THREE.MeshLambertMaterial({ color: 0x9a9a9a }), carMat = new THREE.MeshLambertMaterial({ color: 0x7a3f8a });
-list.forEach((type, i) => { const col = only ? 0 : i % 4, row = only ? 0 : (i / 4) | 0, cx = only ? 0 : (col - 1.5) * SX, cz = only ? 0 : (row - 1) * SZ;
+if (lmMode) LMK.resetLandmarks();
+list.forEach((type, i) => { if (lmMode) { const cx = only ? 0 : ((i % 4) - 1.5) * 6, cz = only ? 0 : (((i / 4) | 0) - 1) * 6.5, g2 = new THREE.Group(); sc.add(g2); const M = (o) => new THREE.MeshLambertMaterial(o);
+    const add = (geo, mat, sx, sy, sz, x, y, z, ry = 0) => { const m = new THREE.Mesh(geo, mat); m.scale.set(sx, sy, sz); m.position.set(x, y, z); m.rotation.y = ry; g2.add(m); return m; };
+    LMK.buildLandmark(type, g2, { x: cx, z: cz }, rng(77 + i), M, add, era === 'stone' || era === 'mars' ? era : null); let n = 0; g2.traverse((o) => { if (o.isMesh) n++; });
+    const bb = new THREE.Box3().setFromObject(g2), rep = { type, meshes: n, h: +bb.max.y.toFixed(2), out: +Math.max(cx - 1.5 - bb.min.x, bb.max.x - cx - 1.5, cz - 1.5 - bb.min.z, bb.max.z - cz - 1.5, 0).toFixed(2) }; reports.push(rep); console.log('FEAT ' + JSON.stringify(rep));
+    tags.push([new THREE.Vector3(cx, 0, cz + 2.4), `<b>${type}</b><br>${n} meshes, h ${rep.h}` + (rep.out > 0.05 ? `<br><span class="bad">OUT ${rep.out}</span>` : '')]); return; }
+  const col = only ? 0 : i % 4, row = only ? 0 : (i / 4) | 0, cx = only ? 0 : (col - 1.5) * SX, cz = only ? 0 : (row - 1) * SZ;
   const small = type === 'industry' || type === 'trailer', f = FEATURES[type] || { solid: true, typ: [2, 2] };
   let [w, d] = small ? [3, 1] : (only && q.get('size') ? q.get('size').split('x').map(Number) : f.typ);
   const feat = { type, x: cx, z: cz, w: w * 3, d: d * 3, face, solid: f.solid, name: type };
@@ -48,5 +56,5 @@ for (const px of [box3.min.x, box3.max.x]) for (const py of [box3.min.y, box3.ma
 const asp = W / H, hh = Math.max((y1 - y0) / 2, (x1 - x0) / 2 / asp) * 1.04, mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
 cam.left = mx - hh * asp; cam.right = mx + hh * asp; cam.top = my + hh; cam.bottom = my - hh; cam.updateProjectionMatrix();
 const lab = document.getElementById('l'); for (const [p, html] of tags) { const s = p.clone().project(cam), d = document.createElement('div'); d.style.left = ((s.x + 1) / 2 * W) + 'px'; d.style.top = ((1 - s.y) / 2 * H) + 'px'; d.innerHTML = html; lab.appendChild(d); }
-ren.render(sc, cam); window.__report = reports; window.__ready = true;
+if (lmMode) LMK.updateLandmarks(0.016); ren.render(sc, cam); window.__report = reports; window.__ready = true;
 </script></body></html>

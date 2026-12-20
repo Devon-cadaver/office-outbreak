@@ -207,11 +207,35 @@ function hornFuture(K) { const neon = 0x3af0ff, pink = 0xff4fd8;
 function hornFutureTop(K) { const neon = 0x3af0ff;
   K.add('disc', 0, S('wing'), [0.62, 0.12, 0.62], [0, 0.06, 0]); K.add('box', 0, S('wing'), [0.16, 0.5, 0.16], [0, 0.36, -0.1]); K.sym('box', 0, S('body'), [0.05, 0.36, 0.3], [0.22, 0.46, 0]);
   hornBell(K, S('body'), neon, { cap: neon }); K.add('box', 0, S('wing'), [0.3, 0.3, 0.3], [0, 0.7, -0.3]); }
-const HORN = { present: [hornPresent, hornPresentTop], past: [hornPast, hornPastTop], future: [hornFuture, hornFutureTop] };
-const HORN_PAINT = { present: { body: 0x4a5a32, wing: 0x5e6e40, dark: 0x2a3020, glass: 0x3a5a6a, stripe: 0xf0b428, tip: 0x9aa2aa }, past: {}, future: { body: 0xe8eef6, wing: 0x1a1c26, glass: 0x3af0ff } };
+/* the Stone Age: a low, shell-backed plant-eater with a log deck on its back, and on the deck a great horn of bone bound with rope
+   (an original beast: stubby legs, a ridge of plates, a nose horn) */
+function hornStone(K) { const wood = 0x96603a, dkWood = 0x5e3a22, rope = 0xd8ac68, bone = 0xffdcaa;
+  K.add('ball', 0, S('body'), [1.0, 0.62, 2.1], [0, 0.36, -0.12]); K.add('ball', 0, S('body', 1.25), [0.82, 0.34, 1.8], [0, 0.22, -0.1]); /* the shell-back and its paler belly */
+  for (let i = 0; i < 6; i++) K.sym('cone', 0, S('stripe', 0.85), [0.14, 0.2, 0.1], [0.42, 0.52, -0.95 + i * 0.32], { rz: -0.9 }); /* plates down each flank */
+  K.add('ball', 0, S('body'), [0.46, 0.38, 0.5], [0, 0.42, 1.12]); K.add('ball', 0, S('body', 1.25), [0.34, 0.18, 0.32], [0, 0.32, 1.26]); K.add('cone', 0, bone, [0.1, 0.3, 0.1], [0, 0.66, 1.26], { rx: 0.45 });
+  K.sym('ball', 0, 0xffffff, [0.09, 0.1, 0.06], [0.15, 0.5, 1.3], { glow: 0.3 }); K.sym('ball', 0, ink, [0.045, 0.06, 0.04], [0.15, 0.5, 1.33]);
+  for (const [x, z] of [[-0.36, 0.55], [0.36, 0.55], [-0.36, -0.75], [0.36, -0.75]]) { K.add('limb', 0, S('body', 0.88), [0.22, 0.3, 0.22], [x, 0.15, z]); K.add('ball', 0, bone, [0.07, 0.05, 0.06], [x, 0.02, z + 0.1]); }
+  K.add('cone', 0, S('body'), [0.2, 0.55, 0.2], [0, 0.3, -1.3], { rx: -PI / 2 - 0.25 }); /* the tail */
+  K.add('cube', 0, wood, [0.9, 0.06, 1.2], [0, 0.49, -0.4]); for (let i = 0; i < 5; i++) K.add('cube', 0, dkWood, [0.92, 0.065, 0.03], [0, 0.49, -0.92 + i * 0.26]);
+  K.sym('limb', 0, rope, [0.04, 0.5, 0.04], [0.44, 0.38, -0.4], { rz: 0.15 }); K.add('ball', 0, 0xd83a2a, [0.1, 0.1, 0.1], [0.3, 0.56, 0.2]); /* the deck's lashings, a red gourd */ }
+function hornStoneTop(K) { const wood = 0x96603a, dkWood = 0x5e3a22;
+  K.add('disc', 0, wood, [0.6, 0.12, 0.6], [0, 0.06, 0]); K.add('limb', 0, dkWood, [0.16, 0.5, 0.16], [0, 0.36, -0.1]); K.sym('box', 0, wood, [0.05, 0.36, 0.28], [0.2, 0.46, 0]);
+  hornBell(K, S('tip'), 0xd8ac68, { cap: dkWood }); K.add('ball', 0, 0xd8903a, [0.42, 0.36, 0.4], [0, 0.7, -0.32]); /* a bone horn, and the hide bag that blows it */ }
+/* Mars Colony: a six-wheeled siren rover, dust-white with orange stripes, a bubble cab, a beacon; the horn a white siren dish with orange rings */
+function hornMars(K) {
+  K.add('box', 0, S('dark'), [0.72, 0.14, 2.2], [0, 0.32, 0]); K.add('box', 0, S('body'), [0.95, 0.16, 2.3], [0, 0.44, 0]); K.sym('box', 0, S('stripe'), [0.03, 0.06, 2.1], [0.48, 0.44, 0], { flat: true });
+  K.add('box', 0, S('body'), [0.92, 0.46, 0.62], [0, 0.76, 0.82], { taper: [1, 0.86] }); K.add('ball', 0, S('glass'), [0.72, 0.42, 0.36], [0, 0.84, 1.1], { tint: (v) => 0.8 + v.y * 0.6 }); K.add('box', 0, S('stripe'), [0.94, 0.06, 0.64], [0, 0.62, 0.82]);
+  K.add('box', 0, 0xffe0a0, [0.6, 0.06, 0.05], [0, 0.56, 1.17], { glow: true }); K.add('ball', 0, 0xffb84a, [0.12, 0.12, 0.12], [0.3, 1.04, 0.72], { glow: true }); K.add('limb', 0, S('dark'), [0.02, 0.6, 0.02], [-0.32, 1.2, 0.62]);
+  for (const z of [0.85, -0.3, -0.85]) for (const s of [-1, 1]) tyre(K, [s * 0.5, 0.24, z], 0.48, 0.26, 0xc8c2b8); }
+function hornMarsTop(K) {
+  K.add('disc', 0, S('dark'), [0.62, 0.12, 0.62], [0, 0.06, 0]); K.add('box', 0, S('dark'), [0.16, 0.5, 0.16], [0, 0.36, -0.1]); K.sym('box', 0, S('body'), [0.05, 0.36, 0.3], [0.22, 0.46, 0]);
+  hornBell(K, S('body'), S('stripe'), { cap: 0xffb84a }); K.add('box', 0, S('dark'), [0.3, 0.3, 0.3], [0, 0.7, -0.3]); K.add('box', 0, 0xffb84a, [0.06, 0.06, 0.02], [0.08, 0.78, -0.455], { glow: true }); }
+const HORN = { present: [hornPresent, hornPresentTop], past: [hornPast, hornPastTop], future: [hornFuture, hornFutureTop], stone: [hornStone, hornStoneTop], mars: [hornMars, hornMarsTop] };
+const HORN_PAINT = { present: { body: 0x4a5a32, wing: 0x5e6e40, dark: 0x2a3020, glass: 0x3a5a6a, stripe: 0xf0b428, tip: 0x9aa2aa }, past: {}, future: { body: 0xe8eef6, wing: 0x1a1c26, glass: 0x3af0ff },
+  stone: { body: 0x6ab06a, stripe: 0xf0b84c, tip: 0xffdcaa }, mars: { body: 0xece6dc, dark: 0x3a3236, glass: 0x5a7a9a, stripe: 0xff7a2a } };
 const hornGeo = (era, top) => once('horn:' + era + top, () => { const K = kit(); HORN[era][top](K); return K.build(); });
 /* the horn truck: userData.horn turns to aim, userData.glow lights in its mouth as it charges */
-export function sculptHornTruck(era = 'present') { if (!HORN[era]) era = 'present'; const g = new THREE.Group(), mat = vMat(HORN_PAINT[era]);
+export function sculptHornTruck(era = 'present', look = 'present') { if (!HORN[era]) era = HORN[look] ? look : 'present'; /* (an era without a horn truck of its own: its look family's) */ const g = new THREE.Group(), mat = vMat(HORN_PAINT[era]);
   const body = new THREE.Mesh(hornGeo(era, 0), mat); body.name = 'v2body'; g.add(body); const horn = new THREE.Group(); horn.position.set(0, 0.52, -0.35); g.add(horn); horn.add(new THREE.Mesh(hornGeo(era, 1), mat));
   const glow = new THREE.Mesh(new THREE.CircleGeometry(0.6, 18), new THREE.MeshBasicMaterial({ color: 0xffb030, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })); glow.position.set(0, 0.7, 0.86); horn.add(glow);
   g.userData.horn = horn; g.userData.glow = glow; g.userData.v3 = { kind: 'horn', era, mat }; g.scale.setScalar(1.3); return g; }

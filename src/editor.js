@@ -1,12 +1,15 @@
 // Map builder: paint a district on a grid, export it as JSON, play it as district 1.
 // Cell codes: 0 road, 1 building, 2 house, 3 park, 4 gas, 5 ferris, 6 coaster, 7 carousel, 8 school, 9 skate, 10 slime, 11 start, 12 exit
 import { GROUPS, TOOLS, ROAD_CODES, nextShape, sendMapToClaude } from './tools.js';
-import { ERAS, getEra, setEra } from './era.js';
+import { ERAS, getEra, setEra, eraLook } from './era.js';
+import { TOWN_LOOKS } from './eras/townLooks.js';
 let conn = {};
 const $ = (id) => document.getElementById(id);
 let cols = 19, rows = 29, cells = [], tool = 0, era = getEra();
 // the grid's colours in each era: dirt streets and sand in the Wild West, dark glass and glowing lines in the Future
-const LOOK = { past: { grass: '#8a7a4a', edge: '#6a5030', road: '#a07a50', line: null }, present: { grass: '#2f5a38', edge: '#2d3c41', road: '#3a4c52', line: '#e3c84f' }, future: { grass: '#1c2638', edge: '#3af0ff', road: '#232c40', line: '#3af0ff' } };
+const LOOK = { past: { grass: '#8a7a4a', edge: '#6a5030', road: '#a07a50', line: null }, present: { grass: '#2f5a38', edge: '#2d3c41', road: '#3a4c52', line: '#e3c84f' }, future: { grass: '#1c2638', edge: '#3af0ff', road: '#232c40', line: '#3af0ff' },
+  stone: TOWN_LOOKS.stone.editor, mars: TOWN_LOOKS.mars.editor }; /* the new eras' colours live with their town looks (src/eras/townLooks.js) */
+const look = () => LOOK[era] || LOOK[eraLook(era)] || LOOK.present; /* an era with no colours of its own uses its look family's (eras/list.js town) */
 const KEY = 'oo_custom_map';
 function blank(c, r) { const a = []; for (let y = 0; y < r; y++) { const row = []; for (let x = 0; x < c; x++) row.push(x === 0 || y === 0 || x === c - 1 || y === r - 1 ? 1 : 3); a.push(row); } return a; }
 function load() { try { const m = JSON.parse(localStorage.getItem(KEY) || 'null'); if (m && m.cells) { cols = m.cols; rows = m.rows; cells = m.cells; conn = m.conn || {}; if (m.era) era = m.era; return; } } catch { /* ignore */ } cells = blank(cols, rows); conn = {}; }
@@ -23,20 +26,20 @@ function draw() {
   // ground per cell
   for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
     const v = cells[y][x]; const t = TOOLS.find((tt) => tt[1] === v) || TOOLS[0];
-    g.fillStyle = OPENV.has(v) ? (v === 3 || v === 18 ? LOOK[era].grass : '#8c9a9e') : t[2]; g.fillRect(x * S, y * S, S, S);
+    g.fillStyle = OPENV.has(v) ? (v === 3 || v === 18 ? look().grass : '#8c9a9e') : t[2]; g.fillRect(x * S, y * S, S, S);
     if (!OPENV.has(v)) { g.strokeStyle = '#0008'; g.lineWidth = 1; g.strokeRect(x * S + 0.5, y * S + 0.5, S - 1, S - 1); }
   }
   // road strips
   const RW = Math.round(S * 0.6);
   const strip = (x0, y0, x1, y1, w, col) => { g.strokeStyle = col; g.lineWidth = w; g.lineCap = 'butt'; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); };
-  for (const [w, col] of [[RW + 2, LOOK[era].edge], [RW, LOOK[era].road]]) {
+  for (const [w, col] of [[RW + 2, look().edge], [RW, look().road]]) {
     for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) { if (!roadAt(x, y)) continue; const ww = w + (cells[y][x] === 13 ? Math.round(S * 0.2) : 0);
       if (link(x, y, 'E')) strip(C(x), C(y), C(x + 1), C(y), ww, col); if (link(x, y, 'S')) strip(C(x), C(y), C(x), C(y + 1), ww, col);
       g.fillStyle = col; g.fillRect(C(x) - ww / 2, C(y) - ww / 2, ww, ww); }
   }
   // yellow centre line: through straights, curved at corners, through street at a T, clear at a 4-way
-  g.strokeStyle = LOOK[era].line || '#0000'; g.lineWidth = Math.max(1, S * 0.07);
-  if (LOOK[era].line) for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+  g.strokeStyle = look().line || '#0000'; g.lineWidth = Math.max(1, S * 0.07);
+  if (look().line) for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
     if (!roadAt(x, y)) continue; const n = link(x, y, 'N'), s = link(x, y, 'S'), e2 = link(x, y, 'E'), w2 = link(x, y, 'W'); const d = n + s + e2 + w2;
     const cx = C(x), cy = C(y), X = x * S, Y = y * S;
     const line = (x0, y0, x1, y1) => { g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); };

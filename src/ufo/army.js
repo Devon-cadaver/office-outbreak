@@ -19,7 +19,7 @@ import { sfx } from '../audio.js';
 import { makeCharacter, animateWalk } from '../poster/characters.js';
 import { makeTank } from '../ally/units.js';
 import { makeGunship } from '../ally/foeModels.js';
-import { isFuture, isPast, hoverize, futureTank, buildCannon } from '../era.js';
+import { isFuture, isPast, hoverize, futureTank, buildCannon, eraTank, eraShot, ownArmy, eraSmall, spearGeo, spearMat } from '../era.js';
 import { armySkin } from '../skins.js';
 import { makeLauncher, makeJet, makeLane } from './models.js';
 
@@ -56,21 +56,23 @@ export function createArmy(E) {
   // ---------- shots: what the army fires. kind: bullet (tracer), shell (tank), rocket (gunship), missile (truck, homes in) ----------
   const basic = (c) => new THREE.MeshBasicMaterial({ color: c });
   const KIND = { bullet: { geo: new THREE.BoxGeometry(0.09, 0.09, 0.85), mat: basic(0xffe27a), max: 320 }, shell: { geo: new THREE.SphereGeometry(0.24, 10, 8), mat: basic(0xffa040), max: 48 },
-    rocket: { geo: new THREE.BoxGeometry(0.15, 0.15, 0.66), mat: basic(0xdff6ff), max: 48 }, missile: { geo: new THREE.BoxGeometry(0.22, 0.22, 0.95), mat: basic(0xff3a2a), max: 16 } };
+    rocket: { geo: new THREE.BoxGeometry(0.15, 0.15, 0.66), mat: basic(0xdff6ff), max: 48 }, missile: { geo: new THREE.BoxGeometry(0.22, 0.22, 0.95), mat: basic(0xff3a2a), max: 16 },
+    boulder: { geo: new THREE.DodecahedronGeometry(0.3, 0), mat: new THREE.MeshLambertMaterial({ color: 0xc8a080, flatShading: true }), max: 48 }, bolt: { geo: new THREE.BoxGeometry(0.13, 0.13, 0.95), mat: basic(0xff5a1a), max: 48 },
+    spear: { geo: spearGeo(), mat: spearMat(), max: 320 }, pew: { geo: new THREE.BoxGeometry(0.09, 0.09, 0.6), mat: basic(0xff5a1a), max: 320 } }; /* spear, pew: a soldier's round in the Stone Age and on Mars (it flies and hits as the bullet does) */ /* boulder, bolt: how a tank's shell looks in the Stone Age and on Mars (it flies and hits the same) */
   for (const k in KIND) { const K = KIND[k]; K.mesh = new THREE.InstancedMesh(K.geo, K.mat, K.max); K.mesh.frustumCulled = false; K.mesh.count = 0; K.mesh.renderOrder = 5; }
-  function shoot(kind, from, vel, o = {}) { shots.push({ kind, p: from.clone(), v: vel.clone(), life: o.life || 3, t: 0, dmg: o.dmg || 1, sm: 0, home: o.home || 0, speed: vel.length(), vmax: o.vmax || vel.length(), r: o.r || 0, src: o.src || kind, px: o.px || 0, onZap: o.onZap || null }); } /* px: how near a tap must be to zap it (a mini boss's missile is easier), onZap: what else happens when it is zapped */ /* r: its own hit reach (a jet's tracers), else the ship's shield; src: who fired it (for the damage count) */
-  const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), sc4 = V(1, 1, 1), dir4 = V(), toS = V();
+  function shoot(kind, from, vel, o = {}) { shots.push({ kind, p: from.clone(), v: vel.clone(), life: o.life || 3, t: 0, dmg: o.dmg || 1, sm: 0, home: o.home || 0, speed: vel.length(), vmax: o.vmax || vel.length(), r: o.r || 0, src: o.src || kind, px: o.px || 0, onZap: o.onZap || null, look: o.look || null }); } /* px: how near a tap must be to zap it (a mini boss's missile is easier), onZap: what else happens when it is zapped */ /* r: its own hit reach (a jet's tracers), else the ship's shield; src: who fired it (for the damage count) */
+  const qz4 = new THREE.Quaternion(), m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), sc4 = V(1, 1, 1), dir4 = V(), toS = V();
   function updateShots(dt) { const S = E.ship;
     for (let i = shots.length - 1; i >= 0; i--) { const s = shots[i]; s.life -= dt; s.t += dt; const p = s.p;
       if (s.kind === 'missile') { if (s.home > 0 && S.alive) { s.home -= dt; toS.copy(S.pos).sub(p).normalize(); dir4.copy(s.v).normalize(); const ang = dir4.angleTo(toS), mx = 1.55 * dt; if (ang > 1e-4) dir4.lerp(toS, Math.min(1, mx / ang)).normalize(); s.v.copy(dir4); } else s.v.normalize(); // it steers after the ship for a few seconds, then flies straight
         s.speed = Math.min(s.vmax, s.speed + 7 * dt); s.v.multiplyScalar(s.speed); }
       p.addScaledVector(s.v, dt); s.sm -= dt;
-      if (s.sm <= 0) { if (s.kind === 'shell') { s.sm = 0.04; fx.puff('flame', p, 0.32); if (Math.random() < 0.5) fx.puff('smoke', p, 0.3); } else if (s.kind === 'rocket') { s.sm = 0.045; fx.puff('smoke', p, 0.24); } else if (s.kind === 'missile') { s.sm = 0.03; fx.puff('flame', p, 0.34); fx.puff('smoke', p, 0.32); } else s.sm = 9; } // trails: you can see where each one came from
+      if (s.sm <= 0) { if (s.look === 'bolt') s.sm = 9; else if (s.look === 'boulder') { s.sm = 0.07; fx.puff('smoke', p, 0.22); } else if (s.kind === 'shell') { s.sm = 0.04; fx.puff('flame', p, 0.32); if (Math.random() < 0.5) fx.puff('smoke', p, 0.3); } else if (s.kind === 'rocket') { s.sm = 0.045; fx.puff('smoke', p, 0.24); } else if (s.kind === 'missile') { s.sm = 0.03; fx.puff('flame', p, 0.34); fx.puff('smoke', p, 0.32); } else s.sm = 9; } // trails: you can see where each one came from
       if (S.alive) { const dx = p.x - S.pos.x, dy = (p.y - S.pos.y) * 1.9, dz = p.z - S.pos.z, R = s.r || S.r; if (dx * dx + dy * dy + dz * dz < R * R) { E.hurt(s.dmg, s.src, p); fx.sparks(p, s.kind === 'bullet' ? 4 : 12, { c: [0xffffff, 0x7dff3a], speed: 4, up: 2, life: 0.35 }); if (s.kind !== 'bullet') fx.explode(p.clone(), s.kind === 'missile' ? 0.9 : 0.55); shots.splice(i, 1); continue; } }
       if (p.y <= 0.12) { if (s.kind === 'bullet') fx.puff('smoke', p, 0.2); else { fx.explode(p.clone().setY(0.3), s.kind === 'missile' ? 0.9 : s.kind === 'shell' ? 0.7 : 0.45); fx.scorch(p, 0.8, 14); E.groundHit(p, s.kind); } shots.splice(i, 1); continue; }
       if (s.life <= 0) { if (s.kind !== 'bullet') { fx.explode(p.clone(), 0.6); fx.puff('smoke', p, 0.9); } shots.splice(i, 1); } } // spent in the air: a puff of flak
     for (const k in KIND) KIND[k].n = 0;
-    for (const s of shots) { const K = KIND[s.kind]; if (K.n >= K.max) continue; dir4.copy(s.v).normalize(); q4.setFromUnitVectors(ZV, dir4); sc4.setScalar(s.kind === 'shell' ? 1 + Math.sin(s.t * 30) * 0.22 : 1); m4.compose(s.p, q4, sc4); K.mesh.setMatrixAt(K.n++, m4); }
+    for (const s of shots) { const K = KIND[s.look || s.kind]; if (K.n >= K.max) continue; dir4.copy(s.v).normalize(); if (s.look === 'boulder') q4.setFromAxisAngle(dir4.set(0.6, 0.3, 0.74), s.t * 7); else { q4.setFromUnitVectors(ZV, dir4); if (s.look === 'spear') q4.multiply(qz4.setFromAxisAngle(ZV, s.t * 14)); } sc4.setScalar(s.kind === 'shell' && !s.look ? 1 + Math.sin(s.t * 30) * 0.22 : 1); m4.compose(s.p, q4, sc4); K.mesh.setMatrixAt(K.n++, m4); }
     for (const k in KIND) { const K = KIND[k]; if (K.mesh.parent !== scene) scene.add(K.mesh); K.mesh.count = K.n; K.mesh.visible = K.n > 0; K.mesh.instanceMatrix.needsUpdate = true; } } // none in the air: not drawn at all
 
   // ---------- getting about: routes along the streets (as in Tornado Time!) ----------
@@ -84,7 +86,7 @@ export function createArmy(E) {
   function farRoad(min, near = null, maxD = 1e9, drive = false) { const t = E.town, S = E.ship.pos, RL = drive ? driveList(t.maze, t.roads) : t.roads; /* drive: a real road (for vehicles) */ for (let k = 0; k < 80; k++) { const c = RL[(Math.random() * RL.length) | 0], w = toWorld(c[0], c[1], t.cols, t.rows); if (Math.hypot(w.x - S.x, w.z - S.z) < min) continue; if (near && Math.hypot(w.x - near.x, w.z - near.z) > maxD) continue; return { c, w }; } const c = RL[(Math.random() * RL.length) | 0]; return { c, w: toWorld(c[0], c[1], t.cols, t.rows) }; }
 
   // ---------- soldiers ----------
-  function addSoldier(x, z) { const s = makeCharacter('vest', { skin: armySkin() }); s.scale.setScalar(0.25); s.position.set(x, 0, z); s.rotation.y = Math.random() * 6.28; const gun = new THREE.Mesh(gunGeo, gunMat); gun.position.set(0, -0.72, 0.25); s.userData.armR.add(gun);
+  function addSoldier(x, z) { const s = makeCharacter('vest', { skin: armySkin() }); s.scale.setScalar(0.25); s.position.set(x, 0, z); s.rotation.y = Math.random() * 6.28; if (!ownArmy()) { const gun = new THREE.Mesh(gunGeo, gunMat); gun.position.set(0, -0.72, 0.25); s.userData.armR.add(gun); } /* (the Stone Age and Mars arm their own) */
     Object.assign(s.userData, { cd: rnd(0.6, 2.6), soldier: true, home: s.position.clone() }); scene.add(s); soldiers.push(s); return s; }
   function addSquad(min) { const { w } = farRoad(min); for (let i = 0; i < 3; i++) addSoldier(w.x + (i - 1) * 0.5, w.z + rnd(-0.3, 0.3)); }
   function updateSoldiers(dt) { const S = E.ship, rk = ramp(), RANGE = 9.5 + 2.5 * rk, every = (1.9 - 0.75 * rk) * (1 + 0.4 * easy()), spread = (1.5 - 0.4 * rk) * (1 + 0.45 * easy()) * (E.blind > 0 ? 2.6 : 1);
@@ -92,15 +94,15 @@ export function createArmy(E) {
       if (d > 32) { if (!u.frz) { u.frz = true; s.updateMatrixWorld(true); s.updateMatrixWorld = noop; } continue; } if (u.frz) { u.frz = false; delete s.updateMatrixWorld; } // out of sight: hold still, matrices frozen
       if (u.stun > E.played) { animateWalk(s, dt, 0); continue; }
       if (d < RANGE && S.alive) { s.rotation.y = Math.atan2(dx, dz); animateWalk(s, dt, 0); u.armR.rotation.x = -2.25; u.armL.rotation.x = -2.05; u.cd -= dt; // feet planted, rifle up at the saucer
-        if (u.cd <= 0) { u.cd = every * rnd(0.7, 1.3); const from = s.position.clone().setY(0.5).addScaledVector(V(dx / d, 0, dz / d), 0.25), to = S.pos.clone().add(V(rnd(-1, 1) * spread, rnd(-0.5, 0.5) * spread, rnd(-1, 1) * spread)); shoot('bullet', from, to.sub(from).normalize().multiplyScalar(19), { dmg: 0.9 + 0.5 * rk, life: 1.6 }); if (Math.random() < 0.25 && seen(s.position)) sfx.throw(); } }
+        if (u.cd <= 0) { u.cd = every * rnd(0.7, 1.3); const from = s.position.clone().setY(0.5).addScaledVector(V(dx / d, 0, dz / d), 0.25), to = S.pos.clone().add(V(rnd(-1, 1) * spread, rnd(-0.5, 0.5) * spread, rnd(-1, 1) * spread)); const ek = eraSmall(); shoot('bullet', from, to.sub(from).normalize().multiplyScalar(19), { dmg: 0.9 + 0.5 * rk, life: 1.6, look: ek }); if (Math.random() < 0.25 && seen(s.position)) { if (ek === 'pew') sfx.pew(); else if (ek) sfx.sling(); else sfx.throw(); } } }
       else if (d < 24 && S.alive) { const sp = 1.15 * dt; s.position.x += dx / d * sp; s.position.z += dz / d * sp; s.rotation.y = Math.atan2(dx, dz); animateWalk(s, dt, 1); E.collide(s); } // closing in on foot
       else animateWalk(s, dt, 0); } }
 
   // ---------- tanks ----------
-  function addTank(min, wait = 0, near = null, maxD = 1e9) { const { c, w } = farRoad(min, near, maxD, true); const t = isPast() ? buildCannon() : makeTank(isFuture()); if (isFuture()) hoverize(futureTank(t), 0xff4fd8); t.position.set(w.x, 0, w.z); scene.add(t);
+  function addTank(min, wait = 0, near = null, maxD = 1e9) { const { c, w } = farRoad(min, near, maxD, true); const et = eraTank(), t = et || (isPast() ? buildCannon() : makeTank(isFuture())); if (!et && isFuture()) hoverize(futureTank(t), 0xff4fd8); t.position.set(w.x, 0, w.z); scene.add(t);
     const glow = new THREE.Mesh(glowGeo, new THREE.MeshBasicMaterial({ color: 0xff7a2a, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending })); glow.visible = false; glow.renderOrder = 6; scene.add(glow);
     tanks.push({ g: t, cell: c, path: [], cd: rnd(2.5, 4.5) + wait, repath: 0, charge: 0, glow, arrow: mkArrow('💣', '#ff7a5a') }); }
-  const muzzleOf = (t) => V(t.boss ? t.side * 0.3 : 0, 0.64, t.boss ? 1.8 : 1.25).applyMatrix4(t.g.userData.turret.matrixWorld);
+  const muzzleOf = (t) => { const mo = !t.boss && t.g.userData.muzzle; return (mo ? V(mo[0], mo[1], mo[2]) : V(t.boss ? t.side * 0.3 : 0, 0.64, t.boss ? 1.8 : 1.25)).applyMatrix4(t.g.userData.turret.matrixWorld); };
   function updateTanks(dt) { const S = E.ship, rk = ramp(), RANGE = 16 + 3 * rk;
     for (let i = tanks.length - 1; i >= 0; i--) { const t = tanks[i], p = t.g.position, dx = S.pos.x - p.x, dz = S.pos.z - p.z, d = Math.hypot(dx, dz);
       t.repath -= dt; if (t.repath <= 0) { t.repath = 2; t.path = d > (t.boss ? 8 : 13) ? roadPathTo(t.cell, S.pos.x, S.pos.z, false) : d < 5 && !t.boss ? roadPathTo(t.cell, S.pos.x, S.pos.z, true) : []; } if (!t.charge) followPath(t, t.boss ? (d > 20 ? 2.6 : 1.3) : 1.8, dt); /* (the boss hurries until it is in range) */
@@ -108,7 +110,7 @@ export function createArmy(E) {
       const tur = t.g.userData.turret, want = Math.atan2(dx, dz) - t.g.rotation.y; tur.rotation.y += Math.atan2(Math.sin(want - tur.rotation.y), Math.cos(want - tur.rotation.y)) * Math.min(1, dt * 4);
       t.cd -= dt; if (!t.charge && d < (t.boss ? 26 : RANGE) && t.cd <= 0 && S.alive) { t.charge = 0.8; t.glow.visible = true; } // the barrel glows first: that is the warning
       if (t.charge) { t.charge = Math.max(0, t.charge - dt); t.g.updateMatrixWorld(true); const mz = muzzleOf(t), k = 1 - t.charge / 0.8; t.glow.position.copy(mz); t.glow.scale.setScalar(0.25 + k * 0.5); t.glow.material.opacity = 0.4 + k * 0.55; t.glow.material.color.setHex(k > 0.7 ? 0xff3a2a : 0xff9a3a);
-        if (t.charge <= 0) { t.glow.visible = false; t.cd = t.boss ? rnd(1.8, 2.5) : (3.8 - 1.3 * rk) * rnd(0.85, 1.25); if (t.boss) t.side = -t.side; const sp = t.boss ? 14 : 10.5 + 3 * rk, aim = S.pos.clone().add(V(rnd(-0.6, 0.6), 0, rnd(-0.6, 0.6)).multiplyScalar(E.blind > 0 ? 4 : 1)); shoot('shell', mz, aim.sub(mz).normalize().multiplyScalar(sp), { dmg: t.boss ? 9 : 6 + 2.5 * rk, life: 3.2 }); fx.puff('flame', mz, 0.7); fx.puff('smoke', mz, 0.8); if (seen(p)) { sfx.blast(); E.jolt(0.12); } } }
+        if (t.charge <= 0) { t.glow.visible = false; t.cd = t.boss ? rnd(1.8, 2.5) : (3.8 - 1.3 * rk) * rnd(0.85, 1.25); if (t.boss) t.side = -t.side; const sp = t.boss ? 14 : 10.5 + 3 * rk, aim = S.pos.clone().add(V(rnd(-0.6, 0.6), 0, rnd(-0.6, 0.6)).multiplyScalar(E.blind > 0 ? 4 : 1)); const es = t.boss ? null : eraShot(), look = es === 'boulder' ? 'boulder' : es === 'laser' ? 'bolt' : null; shoot('shell', mz, aim.sub(mz).normalize().multiplyScalar(sp), { dmg: t.boss ? 9 : 6 + 2.5 * rk, life: 3.2, look }); if (look !== 'boulder') fx.puff('flame', mz, look ? 0.35 : 0.7); fx.puff('smoke', mz, 0.8); if (seen(p)) { if (look === 'boulder') sfx.thud(); else if (look) sfx.laser(); else sfx.blast(); E.jolt(0.12); } } }
       E.edgeArrow(t.arrow, p, d < 24 && S.alive); } }
   function tankBoom(q) { const at = q.clone().setY(0.6); fx.explode(at, 2.4); fx.shock(q, 5.5, 0xffb060, 0.5); fx.glow(q, 6, 0xffa040, 1, 0.5); fx.scorch(q, 2.4); fx.sparks(at, 26, { speed: 9, up: 8, life: 0.9 }); E.flash(0.18); E.jolt(0.6); sfx.boom();
     for (let k = 0; k < 4; k++) { const a = k * 1.57 + Math.random(), o = V(q.x + Math.cos(a) * 1.3, 0.5, q.z + Math.sin(a) * 1.3); E.after(0.09 + k * 0.07, () => fx.explode(o, 1.1)); } E.after(0.16, () => sfx.blast()); } // its ammunition cooks off in a ring of smaller blasts
@@ -252,7 +254,7 @@ export function createArmy(E) {
     if (launchers.length && !coachSeen('bu_launcher')) { const l = launchers.find((o) => o.mode === 'lock' && inView(o.g.position, 0.8)); if (l) return coach('bu_launcher', { mode: 'ok', title: '🚀 MISSILE TRUCK', text: 'The red line means it has locked on. When the missile comes, keep moving to shake it off. Zap the truck twice, or once while it is locking on.', at: () => (launchers.includes(l) ? toScreen(l.g.position, 0.8) : null) }); }
     return false; }
   // the old round's army goes, and lets go of its GPU buffers (the shared gun, glow and shot shapes stay)
-  const drop = (o) => { scene.remove(o); o.traverse((m) => { if (m.geometry && m.geometry !== gunGeo && m.geometry !== glowGeo) m.geometry.dispose(); if (m.material && !Array.isArray(m.material) && m.material !== gunMat) m.material.dispose(); }); };
+  const drop = (o) => { scene.remove(o); if (o.userData.eraShared) return; /* (an era model: its shapes are shared) */ o.traverse((m) => { if (m.geometry && m.geometry !== gunGeo && m.geometry !== glowGeo) m.geometry.dispose(); if (m.material && !Array.isArray(m.material) && m.material !== gunMat) m.material.dispose(); }); };
   function clear() { minis.clear();
     for (const s of soldiers) drop(s); soldiers = []; for (const t of tanks) { drop(t.g); scene.remove(t.glow); t.glow.material.dispose(); t.arrow.remove(); } tanks = []; boss = null;
     for (const s of ships) { drop(s.g); s.arrow.remove(); } ships = []; for (const l of launchers) { drop(l.g); scene.remove(l.line); l.line.material.dispose(); l.arrow.remove(); } launchers = [];

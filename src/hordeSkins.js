@@ -11,9 +11,9 @@ import * as THREE from 'three';
 import { makeFigure, SCULPT, crowdGeo, sculptCrowdShader } from './figure2.js';
 import { animateWalk } from './poster/characters.js';
 import { mergeParts } from './perf.js';
-import { getEquipped, townShare, townSkin, CHAR_SKINS, hhSet } from './skins.js';
+import { getEquipped, townShare, townSkin, CHAR_SKINS, hhSet, eraFolkSkin } from './skins.js';
 import { HORDE_SKINS } from './hordeSkinData.js';
-import { getEra } from './era.js';
+import { eraLook } from './eras/kits.js';
 
 const pick = (a) => a[(Math.random() * a.length) | 0];
 const OUTFITS = [[0x4f8fd6, 0x3b3f55, 0xf0c9a6, 0x4a2f1c], [0xff8a2a, 0x2c3148, 0xf0c9a6, 0x1f2740], [0x3a3d4a, 0x30333f, 0xf3d2b3, 0xf3d2b3], [0x2a2730, 0x3a5fa8, 0xf0c9a6, 0x7a3fa8], [0xd8f03a, 0x2c3148, 0xf0c9a6, 0x1f2740], [0x1e1b22, 0x3a4a6a, 0xf0c9a6, 0x3fbf4a], [0xc23b6b, 0x2f4f6a, 0xf0c9a6, 0xe85aa0], [0x9a3a4a, 0x2b3a2b, 0xe9c39e, 0x2a1a10]];
@@ -149,8 +149,8 @@ export function puffPair(id) { const p = hordeOf(id).puff, i = (Math.random() * 
 // the townsfolk outfits that would look like a horde being worn (Air Raid's townsfolk leave these off)
 export function hordeClashes() { return [pickNow(), ...wornIds(), baseLook, carryLook].filter(Boolean).map((k) => LOOKS[k]).filter((L) => L && L.clash).map((L) => L.clash); }
 // Air Raid's townsfolk outfit, leaving off any that would look like a horde being worn
-export function airTownSkin() { const bad = hordeClashes(); if (!bad.length) return townSkin(); const l = (getEquipped().npc || []).filter((id) => !bad.includes(String(id).split(':')[1] || id)), era = getEra();
-  const s = l.length && Math.random() < townShare(l.length) ? CHAR_SKINS[String(l[(Math.random() * l.length) | 0]).split(':')[1]] || null : null; return era === 'past' || era === 'future' ? s || CHAR_SKINS[era === 'past' ? 'cowpoke' : 'neon'] : s; }
+export function airTownSkin() { const bad = hordeClashes(); if (!bad.length) return townSkin(); const l = (getEquipped().npc || []).filter((id) => !bad.includes(String(id).split(':')[1] || id)), era = eraLook();
+  const s = l.length && Math.random() < townShare(l.length) ? CHAR_SKINS[String(l[(Math.random() * l.length) | 0]).split(':')[1]] || null : null; const own = eraFolkSkin(); if (own) return s || own; /* (the Stone Age's cave folk, Mars Colony's colonists) */ return era === 'past' || era === 'future' ? s || CHAR_SKINS[era === 'past' ? 'cowpoke' : 'neon'] : s; }
 // a full-size zombie in a horde's look (poster/characters.js makeCharacter's horde option): the matching townsfolk outfit's
 // shapes where there is one (Skeleton, Vampire, Mummy...), the horde's colours otherwise, and its eye glow
 export function hordeBody(id) { const L = LOOKS[id]; if (!L || id === 'classic') return null; const cs = L.clash && CHAR_SKINS[L.clash], c = L.cols();

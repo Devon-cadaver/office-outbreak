@@ -3,11 +3,14 @@
 // There is no server: the code IS the save. Format: DC1-<base64url of deflate-raw JSON>-<4-char check>. New progress keys
 // can be added to KEEP at any time; old codes still load (they just don't carry the new ones).
 import { KAIJU_IDS, FREE_KAIJU } from './kaiju/rigs.js';
+import { ERA_LIST } from './eras/list.js';
 // tester code: typed into LOAD A CODE it unlocks every monster and keeps everything else as it is
 const UNLOCK_ALL = 'MONSTERMASH';
 /* tester code: ALLSKINS gives you every skin in the shop (storms, characters, cars, crafts, hordes), keeping everything else */
 const UNLOCK_SKINS = 'ALLSKINS';
-const KEEP = /^(oo_coins|oo_coins_earned|oo_skins_owned|oo_skins_equip|oo_seen|tips_seen|prize_game(?:_[a-z]+)?|(?:ta|kj)_(?:level|last)(?:_past|_future)?|(?:ta|kj)_best_(?:past_|future_)?\d+|kj_unlocked|kj_pick)$/;
+/* the era part comes from the era list's save tags (past, future and any era added later; the Present has none) */
+const TAGS = ERA_LIST.map((m) => m.saveTag).filter(Boolean).join('|');
+const KEEP = new RegExp('^(oo_coins|oo_coins_earned|oo_skins_owned|oo_skins_equip|oo_seen|tips_seen|prize_game(?:_[a-z]+)?|(?:ta|kj)_(?:level|last)(?:_(?:' + TAGS + '))?|(?:ta|kj)_best_(?:(?:' + TAGS + ')_)?\\d+|kj_unlocked|kj_pick)$');
 
 const keys = () => { const out = []; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (KEEP.test(k)) out.push(k); } } catch { /* ignore */ } return out.sort(); };
 const b64 = (bytes) => { let s = ''; for (const b of bytes) s += String.fromCharCode(b); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };

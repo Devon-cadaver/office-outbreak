@@ -2,8 +2,11 @@
 import * as THREE from 'three';
 import { mergeParts } from '../perf.js';
 import { VSCULPT } from '../vehicle2.js';
-import { getEra } from '../progress.js';
+import { eraLook, eraId } from '../eras/kits.js'; /* (the era's look family, and the era itself where it has a model of its own) */
 import { sculptHornTruck, sculptGunship } from './unitLooks.js';
+import { setVPaint } from '../vehicle2.js';
+import { eraAnimate } from '../era.js';
+import { stonePlane, stoneShot } from '../eras/stoneLooks.js';
 
 const L = (c) => new THREE.MeshLambertMaterial({ color: c });
 const bx = new THREE.BoxGeometry(1, 1, 1);
@@ -12,7 +15,7 @@ const part = (g, mat, sx, sy, sz, x, y, z) => { const m = new THREE.Mesh(bx, mat
 // The storm cannon: an army truck with a great sonic horn on a turntable. userData.horn turns to aim (its mouth faces
 // +z), userData.glow lights up in the mouth as it charges.
 export function makeHornTruck() {
-  if (VSCULPT) return sculptHornTruck(getEra()); /* sculpted, in the look of the era being played (unitLooks.js) */
+  { const id = eraId(); if (VSCULPT || id === 'stone' || id === 'mars') return sculptHornTruck(id, eraLook()); } /* sculpted, in the look of the era being played (unitLooks.js): the Stone Age's bone horn on a beast, Mars Colony's siren rover */
   const g = new THREE.Group(), olive = L(0x4a5a32), light = L(0x5e6e40), dark = L(0x2a3020), tire = L(0x1a1a1c), warn = L(0xf0b428), glass = L(0x3a5a6a);
   part(g, olive, 0.95, 0.2, 2.3, 0, 0.42, 0); part(g, dark, 0.7, 0.16, 2.0, 0, 0.26, 0); // flatbed and chassis
   part(g, light, 0.9, 0.52, 0.62, 0, 0.78, 0.8); part(g, glass, 0.8, 0.22, 0.04, 0, 0.86, 1.12); part(g, olive, 0.9, 0.24, 0.3, 0, 0.56, 1.2); // cab, windscreen, bonnet
@@ -30,8 +33,28 @@ export function makeHornTruck() {
 
 // A gunship: a squat attack helicopter with freeze-rocket pods under stub wings. userData.props spin (the main rotor,
 // about y); userData.tail is the tail rotor.
+/* the Stone Age's gunship: a war-flier, a big crested flier in war paint with a rider and two boulders slung under it. Its wings flap (no
+   rotor: props is empty, the tail an empty pivot) */
+function stoneGunship() { const g = stonePlane(), body = g.children.find((c) => c.isMesh); if (body) setVPaint(body.material, { body: 0x6a4a8a, wing: 0xd85a3a, stripe: 0xf0b030 });
+  for (const x of [-0.42, 0.42]) { const b = stoneShot(); b.scale.setScalar(0.32); b.position.set(x, -0.34, 0.12); g.add(b); }
+  const tail = new THREE.Group(); tail.position.set(0, 0, -1.3); g.add(tail); g.userData.tail = tail; g.userData.strip = []; g.userData.eraShared = true; g.scale.setScalar(1.2); return eraAnimate(g); }
+/* Mars Colony's gunship: an armed drone. A dust-white pod with an orange band and a glass eye, four arms out to ducted rotors (props, spun
+   about y), a laser gun under the nose, rocket pods on the sides, a little tail fan (tail). Nothing here is shared, so a wreck can let go of it */
+export function marsGunship() { const g = new THREE.Group(), white = L(0xece6dc), dark = L(0x3a3236), orange = L(0xff7a2a), glow = new THREE.MeshBasicMaterial({ color: 0xff5a1a }), amber = new THREE.MeshBasicMaterial({ color: 0xffb84a });
+  const cyl = new THREE.CylinderGeometry(0.5, 0.5, 1, 10), ball = new THREE.SphereGeometry(0.5, 12, 8), ring = new THREE.TorusGeometry(0.5, 0.07, 5, 16).rotateX(Math.PI / 2);
+  const P = (par, geo, mat, sx, sy, sz, x, y, z, rx = 0, ry = 0) => { const m = new THREE.Mesh(geo, mat); m.scale.set(sx, sy, sz); m.position.set(x, y, z); m.rotation.set(rx, ry, 0); par.add(m); return m; };
+  P(g, cyl, white, 0.95, 0.42, 1.0, 0, 0, 0.05); P(g, ball, white, 0.9, 0.5, 0.95, 0, 0.18, 0.05); P(g, ring, orange, 0.98, 1.6, 1.02, 0, 0.0, 0.05); P(g, ball, L(0x5a7a9a), 0.36, 0.26, 0.24, 0, 0.06, 0.5);
+  for (const a of [Math.PI / 4, -Math.PI / 4]) P(g, bx, dark, 2.6, 0.07, 0.12, 0, 0.06, 0.05, 0, a);
+  const props = []; for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const x = sx * 0.92, z = 0.05 + sz * 0.92; P(g, ring, white, 0.78, 1.8, 0.78, x, 0.08, z); P(g, ring, orange, 0.8, 0.6, 0.8, x, 0.13, z);
+    const rot = new THREE.Group(); rot.position.set(x, 0.1, z); g.add(rot); P(rot, bx, dark, 0.66, 0.02, 0.08, 0, 0, 0); P(rot, bx, dark, 0.08, 0.02, 0.66, 0, 0, 0); props.push(rot); }
+  P(g, cyl, dark, 0.14, 0.7, 0.14, 0, -0.26, 0.45, Math.PI / 2); P(g, ball, glow, 0.15, 0.15, 0.15, 0, -0.26, 0.82); /* the laser gun */
+  for (const sx of [-1, 1]) { P(g, bx, dark, 0.18, 0.18, 0.5, sx * 0.55, -0.18, 0.1); P(g, bx, glow, 0.12, 0.12, 0.05, sx * 0.55, -0.18, 0.36); }
+  P(g, ball, amber, 0.1, 0.1, 0.1, 0, 0.45, 0.05); P(g, bx, dark, 0.08, 0.08, 0.55, 0, 0.05, -0.55);
+  const tail = new THREE.Group(); tail.position.set(0.06, 0.05, -0.82); g.add(tail); P(tail, bx, dark, 0.02, 0.42, 0.06, 0, 0, 0); P(tail, bx, dark, 0.02, 0.06, 0.42, 0, 0, 0);
+  mergeParts(g); g.userData.props = props; g.userData.tail = tail; g.userData.strip = []; g.scale.setScalar(0.95); return g; }
 export function makeGunship() {
-  if (VSCULPT) return sculptGunship(getEra());
+  { const id = eraId(); if (id === 'stone') return stoneGunship(); if (id === 'mars') return marsGunship(); }
+  if (VSCULPT) return sculptGunship(eraLook());
   const g = new THREE.Group(), body = L(0x6a7c8c), belly = L(0x3a4650), stripe = L(0xf0c020), dark = L(0x15191c), glass = L(0x6ab0c8), red = L(0xc23b3b), ice = new THREE.MeshBasicMaterial({ color: 0x9fe8ff });
   part(g, body, 0.62, 0.52, 1.5, 0, 0, 0.1); part(g, belly, 0.5, 0.2, 1.2, 0, -0.3, 0.1); part(g, glass, 0.5, 0.34, 0.5, 0, 0.08, 0.86); part(g, body, 0.4, 0.3, 0.3, 0, -0.06, 1.1); // fuselage, belly, canopy, nose
   part(g, body, 0.2, 0.2, 1.3, 0, 0.12, -1.25); part(g, red, 0.06, 0.55, 0.32, 0, 0.36, -1.82); part(g, body, 0.6, 0.05, 0.22, 0, 0.16, -1.8); // tail boom, fin, tailplane

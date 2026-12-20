@@ -18,6 +18,7 @@ import * as THREE from 'three';
 import { toWorld } from '../city.js';
 import { slide, optsOf } from '../town/drive.js';
 import { sfx } from '../audio.js';
+import { eraChaser, eraId } from '../era.js';
 export const MINIS = [
   { key: 'convoy', name: '🚙 THE CHASER CONVOY', short: 'THE CHASER CONVOY', hint: '🎯 CATCH AND SWALLOW ALL FOUR TRUCKS', intro: 'THEIR HARPOON SLOWS YOU DOWN.\nCATCH AND SWALLOW ALL FOUR TRUCKS!', time: 80, score: 8000 },
   { key: 'ring', name: '📢 THE CANNON RING', short: 'THE CANNON RING', hint: '🎯 STRIKE EACH ONE WHILE IT CHARGES', intro: 'THREE ARMORED CANNONS, FIRING IN TURN.\nSTRIKE EACH ONE WHILE IT CHARGES!', time: 80, score: 9000 },
@@ -33,7 +34,13 @@ const bx = new THREE.BoxGeometry(1, 1, 1), cy = new THREE.CylinderGeometry(0.5, 
 const P = (par, geo, mat, sx, sy, sz, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.scale.set(sx, sy, sz); m.position.set(x, y, z); par.add(m); return m; };
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rnd = (a, b) => a + Math.random() * (b - a);
 // a chase truck: armored, big tyres, a roll cage, a dish turning on the roof; the lead one has the harpoon gun and an orange stripe
-export function makeChaseTruck(lead) { const g = new THREE.Group(), body = L(lead ? 0x2a6a72 : 0x3a4a5a, 0x060a0c), dark = L(0x1c2026), tire = L(0x141416), glass = L(0x9fd8f0, 0x12303a), steel = L(0xa8b0ba), orange = L(0xff8a2a, 0x3a1a04);
+/* the Stone Age and Mars: the era's own storm chaser at truck size (a runner with its rider, a dune buggy), its wind pole or sensor mast as the dish;
+   the lead one carries a harpoon thrower of wood and bone, or a white launcher with a hot tip */
+function eraChaseTruck(lead) { const e = eraChaser(); if (!e) return null; const g = new THREE.Group(), st = eraId() === 'stone'; e.scale.multiplyScalar(st ? 1.3 : 1.35); g.add(e);
+  let gun = null; if (lead) { const a = L(st ? 0x6a4a2a : 0xece6dc), b = L(st ? 0xf0e6d0 : 0xff5a1a, st ? 0 : 0xff5a1a); gun = new THREE.Group(); gun.position.set(0, st ? 1.75 : 1.4, st ? -0.35 : -0.6); g.add(gun);
+    P(gun, cy, a, 0.26, 0.14, 0.26, 0, 0, 0); P(gun, cy, a, 0.1, 1.0, 0.1, 0, 0.12, 0.4).rotation.x = Math.PI / 2; P(gun, sp, b, 0.16, 0.16, 0.22, 0, 0.12, 0.95); }
+  g.userData = { dish: e.userData.mast || new THREE.Group(), gun, eraShared: true }; return g; }
+export function makeChaseTruck(lead) { { const e = eraChaseTruck(lead); if (e) return e; } const g = new THREE.Group(), body = L(lead ? 0x2a6a72 : 0x3a4a5a, 0x060a0c), dark = L(0x1c2026), tire = L(0x141416), glass = L(0x9fd8f0, 0x12303a), steel = L(0xa8b0ba), orange = L(0xff8a2a, 0x3a1a04);
   P(g, bx, dark, 0.95, 0.16, 2.1, 0, 0.36, 0); P(g, bx, body, 1.05, 0.42, 2.15, 0, 0.62, 0); P(g, bx, body, 1.0, 0.44, 0.95, 0, 1.02, 0.25); P(g, bx, glass, 0.9, 0.26, 0.04, 0, 1.06, 0.74); P(g, bx, steel, 1.1, 0.14, 0.12, 0, 0.5, 1.12); for (const z of [0.72, -0.7]) for (const x of [-0.55, 0.55]) P(g, cy, tire, 0.62, 0.26, 0.62, x, 0.31, z).rotation.z = Math.PI / 2;
   for (const s of [-1, 1]) { P(g, cy, steel, 0.05, 0.6, 0.05, s * 0.46, 1.1, -0.35); P(g, bx, lead ? orange : steel, 0.03, 0.12, 2.0, s * 0.535, 0.62, 0); } P(g, bx, steel, 0.97, 0.05, 0.05, 0, 1.4, -0.35);
   const dish = new THREE.Group(); dish.position.set(0, 1.28, 0.3); g.add(dish); P(dish, cy, dark, 0.05, 0.3, 0.05, 0, 0.15, 0); { const b = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 5, 0, 6.2832, 0, 1.1), new THREE.MeshLambertMaterial({ color: 0xd8dde4, side: THREE.DoubleSide })); b.rotation.x = Math.PI / 2 + 0.5; b.position.y = 0.38; dish.add(b); }
@@ -59,7 +66,7 @@ export function createMinis(E, A) { const { scene, fx, twisters } = E; let m = n
   const own = (o) => { scene.add(o); junk.push(o); return o; }, live = () => !!m && m.live, W = (c) => toWorld(c[0], c[1], E.cols, E.cols);
   const say = (pos, text, col = '#c8dcff') => { if (!m || E.played - m.sayT < 1.3) return; m.sayT = E.played; E.popup(pos, text, col); };
   const beaten = (pos) => { if (!live()) return; m.live = false; m.t = 0; if (E.miniDown) E.miniDown(pos); };
-  const drop = (o) => { scene.remove(o); o.traverse((q) => { if (q.isMesh) { if (q.geometry !== bx && q.geometry !== cy && q.geometry !== sp) q.geometry.dispose(); if (q.material.dispose) q.material.dispose(); } }); };
+  const drop = (o) => { scene.remove(o); if (o.userData.eraShared) return; /* (an era model: its shapes are shared) */ o.traverse((q) => { if (q.isMesh) { if (q.geometry !== bx && q.geometry !== cy && q.geometry !== sp) q.geometry.dispose(); if (q.material.dispose) q.material.dispose(); } }); };
   function clear() { if (m) { for (const o of m.objs) drop(o); for (const a of m.arrows) a.remove(); } for (const o of junk) { scene.remove(o); if (o.material) o.material.dispose(); } junk.length = 0; m = null; }
   // street squares between minR and maxR from the storm
   const spots = (minR, maxR, list = E.roadCells) => { const Pp = E.twObj.position, ok = []; for (const c of list) { const w = W(c), d = Math.hypot(w.x - Pp.x, w.z - Pp.z); if (d >= minR && d <= maxR) ok.push(c); } return ok.length ? ok : list.slice(); };

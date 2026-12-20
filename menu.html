@@ -60,7 +60,7 @@
     #radar .scope::before, .qr .scope::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(from 0deg, #c96aff00 0deg, #c96aff00 290deg, #c96affaa 360deg); animation: rdrSweep 4.5s linear infinite; }
     #radar .scope::after, .qr .scope::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent calc(50% - .5px), #c96aff55 0 calc(50% + .5px), transparent 0), linear-gradient(0deg, transparent calc(50% - .5px), #c96aff55 0 calc(50% + .5px), transparent 0); }
     @keyframes rdrSweep { to { transform: rotate(360deg); } } @media (prefers-reduced-motion: reduce) { #radar .scope::before { animation: none; } }
-    #quickBtn { --tag: #ffd24a; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 62%; height: 62%; min-width: 0; margin: 0; padding: 0 !important; border-radius: 50% !important; display: grid !important; place-content: center; justify-items: center; gap: calc(var(--S) * 0.006); text-align: center; background: #7dff3a !important; border: 3px solid #d8ffc0 !important; color: #120a1f; box-shadow: 0 0 26px #7dff3a, 0 6px 0 #3f9a1f !important; z-index: 1; transition: width .2s, height .2s; }
+    #quickBtn { --tag: #ffd24a; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 56%; height: 56%; min-width: 0; margin: 0; padding: 0 !important; border-radius: 50% !important; display: grid !important; place-content: center; justify-items: center; gap: calc(var(--S) * 0.006); text-align: center; background: #7dff3a !important; border: 3px solid #d8ffc0 !important; color: #120a1f; box-shadow: 0 0 26px #7dff3a, 0 6px 0 #3f9a1f !important; z-index: 1; transition: width .2s, height .2s; }
     #quickBtn:active { transform: translate(-50%, -50%) scale(.96); }
     #quickBtn.pop { animation: stopPop .26s cubic-bezier(.2, 1.4, .4, 1); } @keyframes stopPop { from { transform: translate(calc(-50% + var(--from, 40px)), -50%) scale(.84); opacity: .25; } } @media (prefers-reduced-motion: reduce) { #quickBtn.pop { animation: none; } }
     #quickBtn u { position: absolute; left: 50%; top: 0; transform: translate(-50%, -50%); text-decoration: none; font: 900 clamp(9px, calc(var(--S) * 0.034), 13px)/1 system-ui, 'Segoe UI', sans-serif; letter-spacing: 1px; padding: 3px 10px; border-radius: 99px; background: var(--tag); color: #1a0f2e; white-space: nowrap; box-shadow: 0 1px 4px #000a; z-index: 2; }
@@ -73,7 +73,7 @@
     #quickBtn.done { filter: grayscale(1); opacity: .72; }
     .rarrow { position: absolute; top: 50%; width: calc(var(--S) * 0.14); height: calc(var(--S) * 0.14); min-width: 0; margin: 0; padding: 0 !important; transform: translate(-50%, -50%); border-radius: 50% !important; background: #1c0e34f2 !important; border: 3px solid #c96aff !important; color: #fff; font-size: calc(var(--S) * 0.055) !important; line-height: 1; display: grid !important; place-content: center; box-shadow: 0 0 12px #c96aff !important; z-index: 2; }
     .rarrow:active { transform: translate(-50%, -50%) scale(.9); } #stopPrev { left: 4.5%; } #stopNext { left: 95.5%; }
-    .chg { position: absolute; left: 50%; top: 88.5%; transform: translate(-50%, -50%); min-width: 0; margin: 0; padding: 4px 12px !important; border-radius: 99px !important; background: #1c0e34f2 !important; border: 2px solid #c96aff !important; color: #e8d8ff; font: 900 clamp(9px, calc(var(--S) * 0.03), 12px)/1.15 system-ui, 'Segoe UI', sans-serif !important; letter-spacing: .5px; white-space: nowrap; box-shadow: 0 0 8px #c96aff88 !important; z-index: 2; }
+    .chg { position: absolute; left: 50%; top: 88.5%; transform: translate(-50%, -50%); min-width: 0; margin: 0; padding: 5px 14px !important; border-radius: 99px !important; background: #1c0e34f2 !important; border: 2px solid #c96aff !important; color: #e8d8ff; font: 900 clamp(11px, calc(var(--S) * 0.036), 14px)/1.15 system-ui, 'Segoe UI', sans-serif !important; letter-spacing: .5px; white-space: nowrap; box-shadow: 0 0 8px #c96aff88 !important; z-index: 2; }
     #radar #pbMenu { position: absolute; left: 50%; top: 102%; transform: translate(-50%, -50%); min-width: 0; margin: 0; padding: 3px 12px 3px 4px !important; border-radius: 30px !important; border: 3px solid #c96aff !important; background: #160a2a !important; box-shadow: 0 0 16px #c96aff99 !important; font-size: clamp(10px, calc(var(--S) * 0.036), 14px) !important; white-space: nowrap; z-index: 2; display: flex; align-items: center; gap: 6px; color: #fff; font-weight: 900; } #radar #pbMenu svg { width: calc(var(--S) * 0.115); height: calc(var(--S) * 0.115); }
     /* the six towns, once a game's towns are all beaten: a ring of them round the game */
     body.towns #quickBtn { width: 34%; height: 34%; } body.towns #quickBtn em, body.towns #quickBtn .seg, body.towns #quickBtn .star, body.towns .rarrow, body.towns .chg, body.towns #pbMenu { display: none !important; } body.towns #quickBtn i.ic { font-size: calc(var(--S) * 0.1); } body.towns #quickBtn b { font-size: clamp(9px, calc(var(--S) * 0.034), 13px); max-width: calc(var(--S) * 0.3); }
@@ -81,9 +81,9 @@
     @keyframes townIn { from { transform: translate(-50%, -50%) scale(.3); opacity: 0; } } .town b { font-size: calc(var(--S) * 0.058); color: #fff; line-height: 1; } .town.last { background: #7dff3a !important; border-color: #d8ffc0 !important; color: #120a1f; box-shadow: 0 0 16px #7dff3a !important; } .town.last b { color: #120a1f; }
     /* under the radar: the three round buttons that apply to every game, the row of small icons, one line of words, then the places to go */
     .under { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-top: calc(var(--S) * 0.1 + 6px); flex: none; width: 100%; }
-    .dials { display: flex; gap: 16px; justify-content: center; }
-    .dial { --k: #3af0ff; width: 70px; height: 70px; min-width: 0; margin: 0; padding: 0 !important; border-radius: 50% !important; background: #1c0e34f2 !important; border: 3px solid var(--k) !important; box-shadow: 0 0 12px var(--k), 0 4px 0 #3a1f5a !important; color: #fff; display: grid !important; place-content: center; justify-items: center; gap: 0; text-align: center; font: 900 9px/1.05 system-ui, 'Segoe UI', sans-serif !important; letter-spacing: .3px; }
-    .dial small { font-size: 8px; letter-spacing: 1.5px; color: var(--k); } .dial i { font-style: normal; font-size: 21px; line-height: 1.1; } .dial b { font-size: 8.5px; max-width: 60px; line-height: 1; } .dial.off { opacity: .32; } .dial:active { transform: scale(.94); }
+    .dials { display: flex; gap: 14px; justify-content: center; }
+    .dial { --k: #3af0ff; width: 92px; height: 92px; min-width: 0; margin: 0; padding: 0 !important; border-radius: 50% !important; background: #1c0e34f2 !important; border: 3px solid var(--k) !important; box-shadow: 0 0 12px var(--k), 0 4px 0 #3a1f5a !important; color: #fff; display: grid !important; place-content: center; justify-items: center; gap: 0; text-align: center; font: 900 9px/1.05 system-ui, 'Segoe UI', sans-serif !important; letter-spacing: .3px; }
+    .dial small { font-size: 11px; letter-spacing: 1.2px; color: var(--k); } .dial i { font-style: normal; font-size: 28px; line-height: 1.1; } .dial b { font-size: 12px; max-width: 82px; line-height: 1.05; } .dial.off { opacity: .32; } .dial:active { transform: scale(.94); }
     .pager { display: flex; gap: 6px; justify-content: center; } .pager button { width: 32px; height: 32px; min-width: 0; margin: 0; padding: 0 !important; border-radius: 50% !important; border: 2px solid #8a5ad0 !important; background: #1c0e34f2 !important; box-shadow: none !important; font-size: 16px !important; line-height: 1; display: grid !important; place-content: center; opacity: .8; }
     .pager button.on { border-color: #d8ffc0 !important; background: #7dff3a !important; opacity: 1; box-shadow: 0 0 10px #7dff3a !important; } .pager button img { width: 18px; height: 18px; display: block; }
     #menu .hint { margin: 0; font: 800 11px/1.25 system-ui, 'Segoe UI', sans-serif; letter-spacing: .4px; color: #ffd24a; text-shadow: 0 1px 3px #000, 0 0 8px #000; text-align: center; max-width: min(92vw, 380px); min-height: 14px; }
@@ -92,11 +92,11 @@
     .rbar .rb button { width: 54px; height: 54px; min-width: 0; margin: 0; padding: 0 !important; border-radius: 50% !important; display: grid !important; place-content: center; background: #1c0e34f2 !important; border: 3px solid var(--k, #c96aff) !important; color: #fff; box-shadow: 0 0 12px var(--k, #c96aff), 0 4px 0 #3a1f5a !important; } .rbar .rb button b { font-size: 25px; line-height: 1; }
     .rbar .rb small { display: block; font-size: 8.5px; color: #ffd24a; letter-spacing: 0; white-space: nowrap; min-height: 10px; }
     body.rdr #menu .credits { margin-top: auto; padding-top: 8px; }
-    @media (max-height: 700px) and (orientation: portrait) { #radar { --S: min(92vw, 380px, calc(100vh - var(--logoSmall) * 0.583 - 270px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px))); } .under { gap: 5px; } .dial { width: 58px; height: 58px; } .dial i { font-size: 19px; } .dial b { font-size: 7.5px; max-width: 50px; } .pager button { width: 28px; height: 28px; font-size: 14px !important; } .rbar .rb button { width: 46px; height: 46px; } .rbar .rb button b { font-size: 21px; } .rbar .rb small { display: none; } body.rdr #menu .credits { display: none; } }
+    @media (max-height: 700px) and (orientation: portrait) { #radar { --S: min(92vw, 380px, calc(100vh - var(--logoSmall) * 0.583 - 284px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px))); } .under { gap: 5px; } .dial { width: 76px; height: 76px; } .dial small { font-size: 10px; } .dial i { font-size: 23px; } .dial b { font-size: 10.5px; max-width: 68px; } .pager button { width: 28px; height: 28px; font-size: 14px !important; } .rbar .rb button { width: 46px; height: 46px; } .rbar .rb button b { font-size: 21px; } .rbar .rb small { display: none; } body.rdr #menu .credits { display: none; } }
     @media (orientation: landscape) and (max-height: 520px) {
       body.rdr.ready #logo { left: calc(12px + env(safe-area-inset-left, 0px)); top: 8px; transform: none; width: min(19vw, 180px); }
       body.rdr #menu { flex-direction: row !important; justify-content: center !important; align-items: center; gap: 22px !important; padding: 6px 12px !important; }
-      #radar { --S: min(calc(100vh - 70px), 44vw); margin: 0 0 22px; } .under { width: auto; margin: 0; gap: 5px; } .dial { width: 58px; height: 58px; } .dial i { font-size: 19px; } .dial b { font-size: 7.5px; max-width: 50px; } .pager button { width: 28px; height: 28px; font-size: 14px !important; } #menu .hint { max-width: 260px; } .rbar .rb button { width: 44px; height: 44px; } .rbar .rb button b { font-size: 20px; } .rbar .rb small { display: none; } body.rdr #menu .credits { display: none; }
+      #radar { --S: min(calc(100vh - 70px), 44vw); margin: 0 0 22px; } .under { width: auto; margin: 0; gap: 5px; } .dial { width: 74px; height: 74px; } .dial small { font-size: 10px; } .dial i { font-size: 22px; } .dial b { font-size: 10.5px; max-width: 66px; } .pager button { width: 28px; height: 28px; font-size: 14px !important; } #menu .hint { max-width: 260px; } .rbar .rb button { width: 44px; height: 44px; } .rbar .rb button b { font-size: 20px; } .rbar .rb small { display: none; } body.rdr #menu .credits { display: none; }
     }
     #menu { display: flex; background: transparent !important; justify-content: flex-start !important; padding-top: calc(var(--logoSmall) * 0.583 + 12px + env(safe-area-inset-top, 0px)); /* the buttons start below the logo */ padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); gap: 8px !important; z-index: 1; }
     #menu > * { opacity: 0; transform: translateY(24px) scale(.96); transition: opacity .35s, transform .45s cubic-bezier(.2, 1.4, .4, 1); }
@@ -121,12 +121,17 @@
     #quickBox .game.kj { border-color: #ff7a3a; } #quickBox .game.kj b { color: #ff9a5a; }
     .credits { order: 99; margin: auto 0 0 !important; max-width: min(88vw, 360px); font-size: 9.5px !important; line-height: 1.3; color: #a898c8; opacity: .8; text-align: center; }
       .exitBtn { order: 2; } .screen::after { order: 3; } /* EXIT sits last, under the sound buttons */
+    /* the red X in the top right: leave the game from the main menu in one tap */
+    #exitX { position: fixed; top: calc(10px + env(safe-area-inset-top, 0px)); right: calc(10px + env(safe-area-inset-right, 0px)); z-index: 40; width: 44px; height: 44px; min-width: 0; margin: 0; padding: 0 !important; border-radius: 50% !important; display: none !important; place-content: center; background: #e8283a !important; border: 3px solid #ffb0b8 !important; color: #fff; font: 900 22px/1 system-ui, 'Segoe UI', sans-serif !important; box-shadow: 0 0 12px #ff3a4a, 0 3px 0 #7a1020 !important; }
+    body.ready .ver { right: calc(62px + env(safe-area-inset-right, 0px)); top: calc(18px + env(safe-area-inset-top, 0px)); } /* the version tag moves left of the X */
+    body.ready #exitX { display: grid !important; } #exitX:active { transform: scale(.92); } body.towns #exitX, body:has(#quickBox:not(.hidden)) #exitX { display: none !important; }
   </style>
 </head>
 <body>
   <canvas id="scene"></canvas><div id="shade"></div><div id="flash"></div><div id="load"><i></i><i></i><i></i></div>
   <img id="logo" src="./logo.png" alt="My Little Disaster" width="1200" height="700">
   <div id="tap"><b>▶ TAP TO PLAY</b><small>🔊 Turn your sound on</small></div>
+  <button id="exitX" aria-label="Exit the game" title="Exit" onclick="exitGame()">✕</button>
   <div id="menu" class="screen">
     <div id="radar"><div class="scope"></div>
       <button id="quickBtn" aria-label="Play"></button>
@@ -191,7 +196,8 @@
     /* ONE GAME AT A TIME (Dec 18 2026): the stops of the radar, the three round buttons that apply to every game, the ring of towns and SETTINGS.
        The game pages read ?quick and go straight into a round where the player left off (progress.js quickLevel); ?streak, ?endless and ?daily start
        those rounds. A town picked from the ring is saved as the town last played, so ?quick opens it. */
-    import { TOWNS, ERAS, getEra, setEra, quickLevel, saveLast } from './src/progress.js';
+    import { TOWNS, ERAS, getEra, setEra, quickLevel, saveLast, eraMeta, eraNum, applyEraAdvance } from './src/progress.js';
+    try { applyEraAdvance(); } catch (e) { console.error(e); } /* an era just beaten: the next one is on the ERA button */
     import { SEASONS, seasonChoice, setSeason } from './src/season.js';
     import { progress } from './src/player.js';
     import { FUN, daily, streakBest, endlessBest, clockText } from './src/fun.js';
@@ -210,7 +216,7 @@
     const MODES = [{ k: 'normal', icon: '🏁', name: 'NORMAL', q: '?quick=1' },
       ...(FUN.streak ? [{ k: 'streak', icon: '🔥', name: 'TOWN STREAK', q: '?streak=1', sub: 'TOWN STREAK: beat town after town, each one harder. Lose one and the streak is over.' }] : []),
       ...(FUN.endless ? [{ k: 'endless', icon: '♾️', name: 'ENDLESS', q: '?endless=1', sub: 'ENDLESS: one round in the biggest town. The waves keep coming until you go down.' }] : [])];
-    const ERA_IC = { past: '🤠', present: '🏙️', future: '🚀' }, SEA_IC = { random: '🎲', none: '☀️', halloween: '🎃', christmas: '🎄', july4: '🎆' }, TAGS = { 'MAIN GAME': '#ffd24a', BONUS: '#ff7ae0', CHALLENGE: '#ff9a3a', 'ANY GAME': '#3af0ff' };
+    const ERA_IC = new Proxy({}, { get: (o, k) => eraMeta(k).icon }), SEA_IC = { random: '🎲', none: '☀️', halloween: '🎃', christmas: '🎄', july4: '🎆' }, TAGS = { 'MAIN GAME': '#ffd24a', BONUS: '#ff7ae0', CHALLENGE: '#ff9a3a', 'ANY GAME': '#3af0ff' };
     const bonusN = STOPS.filter((s) => s.k).length - 1, key = (s) => s.k || s.fun;
     let stop = 0, mode = 0, ring = false, swipeAt = -1e9; /* the menu opens on what was played last (someone new: the main game); the mode is NORMAL again every time */
     safe(() => { const i = STOPS.findIndex((s) => key(s) === localStorage.getItem('oo_menu_stop')); if (i >= 0) stop = i; });
@@ -229,9 +235,9 @@
       q.innerHTML = ring ? '<i class="ic">' + s.icon + '</i><b>' + s.name + '</b><span class="saved">PICK A TOWN</span>' : extra + '<u>' + s.tag + '</u><i class="ic">' + s.icon + '</i><b>' + s.name + '</b><span class="saved">' + line + '</span><em>▶ PLAY</em>';
       q.style.setProperty('--tag', TAGS[s.tag] || '#ffd24a'); q.classList.toggle('done', done); q.setAttribute('aria-label', s.name.replace('&#39;', "'") + '. ' + s.tag.toLowerCase() + '. ' + say + (ring ? 'Close the towns' : 'Play'));
       if (dir) { q.classList.remove('pop'); void q.offsetWidth; q.style.setProperty('--from', (dir * 46) + 'px'); q.classList.add('pop'); }
-      const c = $('changeBtn'); c.classList.toggle('hidden', !s.k || ring); if (s.k) c.textContent = s.chg;
+      const c = $('changeBtn'); c.classList.toggle('hidden', !s.k || ring); if (s.k) c.textContent = s.k === 'ar' ? (safe(() => localStorage.getItem('ar_craft'), '') === 'heli' ? '🚁 HELI' : '✈️ BOMBER') + ' · TAP FOR HELI OR BOMBER' : s.k === 'bu' ? (safe(() => localStorage.getItem('bu_craft'), '') === 'walker' ? '🦿 WALKER' : '🛸 SAUCER') + ' · TAP FOR SAUCER OR WALKER' : s.chg;
       const eraName = (ERAS.find(([k]) => k === era) || ['', era])[1], seaName = (SEASONS.find(([k]) => k === sea) || ['', sea])[1];
-      $('eraDial').innerHTML = '<small>ERA</small><i>' + (ERA_IC[era] || '🕰️') + '</i><b>' + eraName.toUpperCase() + '</b>'; $('eraDial').setAttribute('aria-label', 'Era: ' + eraName + '. Tap to change');
+      $('eraDial').innerHTML = '<small>ERA ' + (eraNum(era) || '') + '</small><i>' + (ERA_IC[era] || '🕰️') + '</i><b>' + eraName.toUpperCase() + '</b>'; $('eraDial').setAttribute('aria-label', 'Era: ' + eraName + '. Tap to change');
       $('seasonDial').innerHTML = '<small>SEASON</small><i>' + (SEA_IC[sea] || '🎲') + '</i><b>' + seaName.toUpperCase() + '</b>'; $('seasonDial').setAttribute('aria-label', 'Season: ' + seaName + '. Tap to change');
       $('modeDial').innerHTML = '<small>MODE</small><i>' + m.icon + '</i><b>' + m.name + '</b>'; $('modeDial').setAttribute('aria-label', 'Mode: ' + m.name + '. Tap to change'); $('modeDial').classList.toggle('off', s.fun === 'daily'); /* (the daily challenge is its own kind of round) */
       [...$('pager').children].forEach((b, i) => b.classList.toggle('on', i === stop));

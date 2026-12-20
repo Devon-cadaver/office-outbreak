@@ -2,7 +2,8 @@
 // Everything is worked out from the saves the games already keep (towns opened per game and era, skins owned) plus the
 // wins recorded since (progress.js markWon), so nothing new has to be earned twice. Shown from the main menu (a chip
 // with the emblem and level) and from each game's pause screen (the PLAYER button).
-import { ERAS, TOWNS, winsList } from './progress.js';
+import { ERAS, TOWNS, winsList, eraMeta, eraTagOf } from './progress.js';
+import { CLASSIC_ERAS } from './eras/list.js';
 import { SKINS, getOwned } from './skins.js';
 import { FUN, totalStars } from './fun.js';
 import { CINE, cineAllWatched } from './cine/prefs.js';
@@ -15,10 +16,10 @@ export const GAMES = [
   { k: 'bl', name: 'Blob Unleashed!', icon: '<img src="blob-icon.svg" alt="" class="blobIco" style="width:1.05em;height:1.05em;vertical-align:-0.18em">', word: 'BLOB', col: '#c9a6ff' },
   { k: 'hh', name: 'Horde Havoc!', icon: '🧠', word: 'HORDE', col: '#9dff5a' },
 ];
-const ERA_ICON = { past: '🤠', present: '🏙️', future: '🚀' };
+const ERA_ICON = new Proxy({}, { get: (_, e) => eraMeta(e).id === e ? eraMeta(e).icon || '🕰️' : '🕰️' }); /* each era's icon from eras/list.js */
 const N = TOWNS.length;
 const num = (k) => { try { return +localStorage.getItem(k) || 0; } catch { return 0; } };
-const openIn = (g, era) => num(g + '_level' + (era === 'present' ? '' : '_' + era)); // the furthest town opened in that game and era
+const openIn = (g, era) => num(g + '_level' + (eraTagOf(era) && '_' + eraTagOf(era))); // the furthest town opened in that game and era
 
 // beaten[g][era] = [true/false per town]: a town counts once it has been cleared (recorded) or the next one is open
 export function progress() { const wins = new Set(winsList()), out = {};
@@ -42,7 +43,7 @@ export function badges(S = stats()) { const { P } = S, B = [], add = (id, name, 
   for (const g of GAMES) { const p = P[g.k];
     add(g.k + '_win', g.name + ': First Town', g.icon, 'Clear a town in ' + g.name, g.col, ERAS.some(([e]) => anyTrue(p[e])));
     for (const [e, en] of ERAS) add(g.k + '_' + e, g.name + ': ' + en, ERA_ICON[e], 'Clear all ' + N + ' towns of ' + g.name + ' in the ' + en, g.col, allTrue(p[e]));
-    add(g.k + '_legend', g.name + ' Legend', '👑', 'Clear every town of ' + g.name + ' in all three eras', g.col, ERAS.every(([e]) => allTrue(p[e]))); }
+    add(g.k + '_legend', g.name + ' Legend', '👑', 'Clear every town of ' + g.name + ' in the ' + CLASSIC_ERAS.map((e) => eraMeta(e).name).join(', the ').replace(/, the ([^,]*)$/, ' and the $1'), g.col, CLASSIC_ERAS.every((e) => p[e] && allTrue(p[e]))); } /* (the three eras the game shipped with only, so a new era never re-locks a Legend) */
   for (const [e, en] of ERAS) add('era_' + e, en + ' Hero', ERA_ICON[e], 'Clear every town of every game in the ' + en, '#3af0ff', GAMES.every((g) => allTrue(P[g.k][e])));
   add('all4', 'Four Disasters', '🌀', 'Clear all ' + N + ' towns of every game (any era)', '#ff5ae0', GAMES.every((g) => champ(g.k)));
   add('everything', 'The End of the World', '☄️', 'Clear every town, in every era, in every game', '#ff3a2a', S.beaten === S.total);
