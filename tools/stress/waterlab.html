@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Town water lab (dev only)</title>
+<style>body{margin:0;background:#1c3a3a;font:13px sans-serif;color:#fff;overflow:hidden}#l{position:absolute;inset:0;pointer-events:none}#l div{position:absolute;text-shadow:0 1px 2px #000;white-space:nowrap;font-weight:bold}</style></head>
+<body><div id="l"></div>
+<script type="module">
+/* Dev-only look at src/town/water.js: a stand-in town (a winding river 3 cells wide with a road bridge, a round pond, a sea corner),
+   a stand-in tornado that drives across the river, the pond and the sea calling water.stir(..., 'storm') every frame, a smaller
+   rival storm circling in the sea, a giant foot wading, a saucer hovering over the pond and a splash every second.
+   ?era=past|future  &frozen=1  &lite=1  &t=<seconds> (jump there and hold a still)  &strip=1 (six moments of the river crossing in one
+   picture)  &level=<0..5> (use the real plan from src/town/plans.js when it exists). Not part of the game build. Sets window.__ready. */
+import * as THREE from 'three';
+import { buildWater, waterMask } from '/src/town/water.js';
+const q = new URLSearchParams(location.search), era = q.get('era') || 'now', frozen = q.get('frozen') === '1', lite = q.get('lite') === '1', strip = q.get('strip') === '1';
+const CELL = 3, W = innerWidth, H = innerHeight;
+const K = { EDGE: 0, FIELD: 1, GRASS: 2, PAVED: 3, ROAD: 4, RAIL: 5, WATER: 6, WOODS: 7, HOUSE: 8 };
+
+/* ---------- the stand-in plan ---------- */
+function standIn() {
+  const cols = 27, rows = 27, n = cols * rows, kind = new Uint8Array(n).fill(K.GRASS), bridge = new Uint8Array(n);
+  let s = 7; const rnd = () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+    const i = y * cols + x; if (x === 0 || y === 0 || x === cols - 1 || y === rows - 1) { kind[i] = K.EDGE; continue; }
+    const c = Math.round(12 + 3.5 * Math.sin(y * 0.33));
+    if (Math.abs(x - c) <= 1) kind[i] = K.WATER;
+    if ((x - 20.5) ** 2 + (y - 5.5) ** 2 < 2.4 * 2.4) kind[i] = K.WATER;
+    if ((x - 27) ** 2 + (y - 27) ** 2 < 8.5 * 8.5) kind[i] = K.WATER;
+  }
+  for (let x = 1; x < cols - 1; x++) { const i = 14 * cols + x; if (kind[i] === K.WATER) bridge[i] = 1; kind[i] = K.ROAD; }
+  for (let y = 1; y < 14; y++) { const i = y * cols + 6; kind[i] = K.ROAD; }
+  for (let i = 0; i < n; i++) if (kind[i] === K.GRASS && rnd() < 0.16) kind[i] = K.HOUSE;
+  return { cols, rows, kind, bridge, name: 'stand-in' };
+}
+let plan = standIn();
+if (q.get('level')) { try { const u = '/src/town/' + 'plans.js', m = await import(/* @vite-ignore */ u); const L = +q.get('level'); plan = m.makePlan(L, [21, 27, 33, 39, 47, 57][L], 1); } catch (e) { console.warn('no real plans yet', e.message); } }
+const { cols, rows } = plan, toW = (cx, cy) => ({ x: (cx - (cols - 1) / 2) * CELL, z: (cy - (rows - 1) / 2) * CELL });
+
+/* ---------- scene like the game ---------- */
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(W, H); r.setPixelRatio(1); document.body.prepend(r.domElement); r.autoClear = false;
+const sc = new THREE.Scene(); sc.background = new THREE.Color(0x1c3a3a); sc.fog = new THREE.Fog(0x1c3a3a, 70, 120);
+sc.add(new THREE.HemisphereLight(0xb8e0d8, 0x2a4448, 1.7)); const sun = new THREE.DirectionalLight(0xd0e8ff, 0.9); sun.position.set(-6, 10, 8); sc.add(sun);
+const town = new THREE.Group(); sc.add(town);
+
+/* the ground, with a sand/mud bank painted from the same mask the water uses */
+const P = 16, mask = waterMask(plan, P), GW = cols * P, GH = rows * P, gc = document.createElement('canvas'); gc.width = GW; gc.height = GH;
+const gx = gc.getContext('2d'), bank = document.createElement('canvas'); bank.width = GW; bank.height = GH; const bx = bank.getContext('2d');
+bx.fillStyle = '#000'; bx.fillRect(0, 0, GW, GH); bx.globalCompositeOperation = 'lighten'; for (let a = 0; a < 12; a++) bx.drawImage(mask, Math.round(Math.cos(a * 0.5236) * 6), Math.round(Math.sin(a * 0.5236) * 6)); bx.drawImage(mask, 0, 0);
+const pal = era === 'past' ? { g: [138, 106, 68], s: [176, 150, 104], road: [106, 79, 48] } : era === 'future' ? { g: [30, 60, 72], s: [60, 110, 120], road: [16, 24, 32] } : { g: [44, 82, 70], s: [150, 136, 100], road: [28, 38, 40] };
+if (frozen) { pal.g = [196, 210, 214]; pal.s = [226, 232, 236]; }
+const img = gx.createImageData(GW, GH), bd = bx.getImageData(0, 0, GW, GH).data, d = img.data;
+for (let py = 0; py < GH; py++) for (let px = 0; px < GW; px++) {
+  const j = (py * GW + px) * 4, k = plan.kind[((py / P) | 0) * cols + ((px / P) | 0)], b = bd[j] / 255, base = (k === K.ROAD || k === K.RAIL) && !plan.bridge[((py / P) | 0) * cols + ((px / P) | 0)] ? pal.road : pal.g;
+  for (let c = 0; c < 3; c++) d[j + c] = base[c] + (pal.s[c] - base[c]) * b; d[j + 3] = 255;
+}
+gx.putImageData(img, 0, 0);
+const gtex = new THREE.CanvasTexture(gc); gtex.colorSpace = THREE.SRGBColorSpace;
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(cols * CELL, rows * CELL).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ map: gtex })); ground.position.y = 0.008; town.add(ground);
+const under = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: frozen ? 0xc4d2d6 : 0x264846 })); under.position.y = -0.02; town.add(under);
+/* stand-in houses and the bridge deck */
+const box = new THREE.BoxGeometry(1, 1, 1), houseM = new THREE.MeshLambertMaterial({ color: era === 'past' ? 0x9a8260 : era === 'future' ? 0xc8d0d8 : 0x55707a }), roofM = new THREE.MeshLambertMaterial({ color: 0x3a2a30 }), deckM = new THREE.MeshLambertMaterial({ color: 0x5a6266 });
+for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+  const i = y * cols + x, p = toW(x, y);
+  if (plan.kind[i] === K.HOUSE) { const h = 1.4 + ((x * 7 + y * 13) % 5) * 0.4, m = new THREE.Mesh(box, houseM); m.scale.set(2, h, 2); m.position.set(p.x, h / 2, p.z); town.add(m); const rf = new THREE.Mesh(box, roofM); rf.scale.set(2.1, 0.25, 2.1); rf.position.set(p.x, h + 0.12, p.z); town.add(rf); }
+  if (plan.bridge[i]) { const m = new THREE.Mesh(box, deckM); m.scale.set(3.02, 0.3, 2.4); m.position.set(p.x, 0.5, p.z); town.add(m); for (const s of [-1.15, 1.15]) { const rl = new THREE.Mesh(box, roofM); rl.scale.set(3.02, 0.35, 0.12); rl.position.set(p.x, 0.82, p.z + s); town.add(rl); } }
+}
+
+const water = buildWater(town, plan, { cell: CELL, era, frozen, lite });
+
+/* ---------- movers ---------- */
+function funnel() {
+  const g = new THREE.Group(), pts = []; for (let i = 0; i <= 12; i++) { const h = i / 12; pts.push(new THREE.Vector2(0.16 + 0.95 * Math.pow(h, 1.7), h * 3.4)); }
+  const lat = new THREE.LatheGeometry(pts, 20);
+  [[0x55555f, 0.42, 1], [0x8b8b98, 0.25, 1.12]].forEach(([c, o, s]) => { const m = new THREE.Mesh(lat, new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, side: THREE.DoubleSide })); m.scale.set(s, 1, s); g.add(m); });
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 8), new THREE.MeshBasicMaterial({ color: 0x5a5a68, transparent: true, opacity: 0.8, depthWrite: false })); cap.scale.set(1.6, 0.35, 1.6); cap.position.y = 3.4; g.add(cap);
+  sc.add(g); return g;
+}
+const storm = funnel(), rival = funnel();
+const PATH = [[0, 4, 9], [7, 18, 9], [9.2, 20.5, 5.5], [10.5, 20.5, 5.5], [14.5, 21, 14], [18.5, 22, 22], [22, 22, 22], [24, 4, 9]];
+function stormAt(t, out) { t = t % 24; let i = 0; while (i < PATH.length - 2 && PATH[i + 1][0] <= t) i++; const [t0, x0, y0] = PATH[i], [t1, x1, y1] = PATH[i + 1], f = Math.min(1, (t - t0) / (t1 - t0)); const p = toW(x0 + (x1 - x0) * f, y0 + (y1 - y0) * f); out.x = p.x; out.z = p.z; out.r = 4 + 0.6 * Math.sin(t * 0.5); return out; }
+const foot = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.15, 2.4, 12), new THREE.MeshLambertMaterial({ color: 0x3a5a3a })); foot.position.y = 1; sc.add(foot);
+const saucer = new THREE.Group(); { const disc = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 8), new THREE.MeshLambertMaterial({ color: 0x9aa6b4 })); disc.scale.set(1.6, 0.35, 1.6); saucer.add(disc); const dome = new THREE.Mesh(new THREE.SphereGeometry(0.6, 12, 8), new THREE.MeshLambertMaterial({ color: 0x7affd8, emissive: 0x2a8a6a })); dome.position.y = 0.3; saucer.add(dome); } sc.add(saucer);
+const SPL = []; for (let i = 0; i < plan.kind.length; i++) if (plan.kind[i] === K.WATER) SPL.push(i);
+const sizes = [0.3, 1, 2, 4], st = { x: 0, z: 0, r: 0 };
+let T = 0, nextSplash = 1, ns = 0;
+function step(dt) {
+  T += dt;
+  stormAt(T, st); storm.position.set(st.x, 0, st.z); storm.scale.setScalar(st.r); storm.rotation.y -= dt * 4;
+  water.stir(st.x, st.z, st.r, 1, 'storm');
+  const ra = T * 0.7, rc = toW(22 + Math.cos(ra) * 2.2, 22 + Math.sin(ra) * 2.2); rival.position.set(rc.x, 0, rc.z); rival.scale.setScalar(2); rival.rotation.y -= dt * 5;
+  water.stir(rc.x, rc.z, 2, 1, 'storm');
+  const fa = 0.5 + 0.5 * Math.sin(T * 0.35), fc = toW(18.5 + fa * 7, 25 - fa * 7); foot.position.x = fc.x; foot.position.z = fc.z; water.stir(fc.x, fc.z, 1.3, 1, 'wade');
+  const ha = T * 0.6, hc = toW(20.5 + Math.cos(ha) * 0.8, 5.5 + Math.sin(ha) * 0.8); saucer.position.set(hc.x, 3.2, hc.z); water.stir(hc.x, hc.z, 2.6, 1, 'hover');
+  if (T >= nextSplash) { nextSplash += 1; const i = SPL[(ns * 37 + 11) % SPL.length], p = toW(i % cols, (i / cols) | 0); water.splash(p.x, p.z, sizes[ns % 4]); ns++; }
+  water.update(dt);
+}
+const cam = new THREE.PerspectiveCamera(45, W / H, 0.5, 300), DIST = 32, EL = 55 * Math.PI / 180;
+function look(x, z, aspect) { cam.aspect = aspect; cam.updateProjectionMatrix(); cam.position.set(x, DIST * Math.sin(EL), z + DIST * Math.cos(EL)); cam.lookAt(x, 0, z); }
+const lab = document.getElementById('l'), tag = (x, y, text) => { const e = document.createElement('div'); e.style.left = x + 'px'; e.style.top = y + 'px'; e.textContent = text; lab.appendChild(e); };
+const DT = 1 / 30;
+if (strip) {
+  const moments = [[2.0, 'calm, storm coming'], [3.4, 'storm reaches the river'], [4.4, 'over the river'], [5.3, 'still over'], [6.6, 'just left'], [8.2, 'calm again']];
+  const focus = toW(12.8, 9), tw = W / 3, th = H / 2;
+  r.setClearColor(0x1c3a3a); r.clear();
+  moments.forEach(([t, name], k) => {
+    while (T < t - 1e-6) step(DT);
+    const x = (k % 3) * tw, y = (k / 3 | 0) * th; r.setViewport(x, H - y - th, tw, th); r.setScissor(x, H - y - th, tw, th); r.setScissorTest(true);
+    look(focus.x, focus.z - 2, tw / th); r.clear(); r.render(sc, cam); tag(x + 8, y + 6, t.toFixed(1) + ' s: ' + name);
+  });
+  r.setScissorTest(false); window.__ready = true;
+} else if (q.get('t')) {
+  const t = +q.get('t'); while (T < t - 1e-6) step(DT);
+  look(st.x, st.z - 2, W / H); r.clear(); r.render(sc, cam); tag(8, 6, 'era ' + era + (frozen ? ', frozen' : '') + (lite ? ', lite' : '') + ', t ' + t + ' s'); window.__ready = true;
+} else {
+  let last = performance.now(), n = 0;
+  const loop = (now) => { step(Math.min(0.1, (now - last) / 1000)); last = now; look(st.x, st.z - 2, W / H); r.clear(); r.render(sc, cam); if (++n === 5) window.__ready = true; requestAnimationFrame(loop); };
+  requestAnimationFrame(loop);
+}
+window.__water = water; window.__info = () => r.info.render;
+</script></body></html>

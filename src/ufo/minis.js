@@ -16,6 +16,7 @@ import { VSCULPT } from '../vehicle2.js';
 import { sculptTank, SHIELD_PAINT } from '../ally/unitLooks.js';
 import { makeLauncher } from './models.js';
 import { toWorld } from '../city.js';
+import { driveList } from '../town/drive.js';
 export const MINIS = [
   { key: 'general', name: '⭐ THE GENERAL', short: 'THE GENERAL', hint: '🎯 RAYS BOUNCE OFF: BEAM HIM UP', intro: 'RAYS BOUNCE OFF HIS CAR.\nHOVER OVER IT AND BEAM HIM UP!', time: 75, hp: 1, score: 8000 },
   { key: 'shield', name: '🛡 THE SHIELD TANK', short: 'THE SHIELD TANK', hint: '🎯 ZAP ITS TWO GENERATORS FIRST', intro: 'TWO GENERATOR TRUCKS FEED ITS SHIELD.\nZAP THEM FIRST!', time: 80, hp: 6, score: 9000 },
@@ -107,7 +108,7 @@ export function createMinis(A) { const { E, scene, fx } = A;
   const aimLine = (l, a, b, w) => { l.position.copy(a); l.lookAt(b); l.scale.set(w, w, a.distanceTo(b)); };
   function clear() { if (m) { for (const o of m.objs) A.drop(o); for (const a of m.arrows) a.remove(); } for (const o of junk) { scene.remove(o); if (o.material) o.material.dispose(); if (o.geometry && o.geometry !== lineG && o.geometry !== sp) o.geometry.dispose(); } junk.length = 0; m = null; }
   // a street square between minR and maxR from `at` (never right under the saucer, never on top of one of `avoid`): every street is looked at, so one is found if there is one
-  const spot = (at, minR, maxR, avoid = []) => { const t = E.town, S = E.ship.pos, ok = []; for (const c of t.roads) { const w = toWorld(c[0], c[1], t.cols, t.rows), d = Math.hypot(w.x - at.x, w.z - at.z); if (d < minR || d > maxR || Math.hypot(w.x - S.x, w.z - S.z) < 9 || avoid.some((q) => Math.hypot(w.x - q.x, w.z - q.z) < 3.5)) continue; ok.push({ c, w }); } return ok.length ? ok[(Math.random() * ok.length) | 0] : A.farRoad(minR); };
+  const spot = (at, minR, maxR, avoid = []) => { const t = E.town, S = E.ship.pos, ok = []; for (const c of driveList(t.maze, t.roads)) { /* (real roads: these drive) */ const w = toWorld(c[0], c[1], t.cols, t.rows), d = Math.hypot(w.x - at.x, w.z - at.z); if (d < minR || d > maxR || Math.hypot(w.x - S.x, w.z - S.z) < 9 || avoid.some((q) => Math.hypot(w.x - q.x, w.z - q.z) < 3.5)) continue; ok.push({ c, w }); } return ok.length ? ok[(Math.random() * ok.length) | 0] : A.farRoad(minR, null, 1e9, true); };
   const gone = (g) => { const i = m.objs.indexOf(g); if (i >= 0) m.objs.splice(i, 1); A.drop(g); };
 
   // ---- THE GENERAL ----

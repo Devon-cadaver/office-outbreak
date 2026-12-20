@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Town features lab (dev only)</title>
+<style>body{margin:0;background:#1c3a3a;font:12px sans-serif;color:#fff;overflow:hidden}#l{position:absolute;inset:0;pointer-events:none}#l div{position:absolute;transform:translateX(-50%);text-align:center;text-shadow:0 1px 2px #000,0 0 3px #000;white-space:nowrap}#l b{font-size:14px}#l .bad{color:#ff7a7a}</style></head>
+<body><div id="l"></div>
+<script type="module">
+/* Dev-only look at src/town/features.js: one pad per feature at its typical size (the rectangle it was given is the lighter pad),
+   grey pegs (0.9 high, a person) and boxes (1.5 long, a car) for scale, the game's lights and its camera angle (55 degrees down).
+   ?era=now|past|future  page=N (12 a page)  only=<type> (one, large)  size=WxD (cells, with only)  face=N|E|S|W  lite=1
+   Prints "FEAT {...}" per feature to the console (bodies, props, meshes, tallest body, anything outside its rectangle).
+   Not part of the game build. Sets window.__ready when drawn. */
+import * as THREE from 'three';
+import { buildFeature, buildSmall, FEATURES, featCheck } from '/src/town/features.js';
+const q = new URLSearchParams(location.search), era = q.get('era') || 'now', only = q.get('only'), page = +(q.get('page') || 0), lite = q.get('lite') === '1', face = q.get('face') || 'S';
+const rng = (a) => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+/* a small stand-in for the town's facade textures (city.js makeTextures): white wall, rows of windows, some lit */
+const FAC = {}; const facade = (style) => { if (!FAC[style]) { const mk = () => { const c = document.createElement('canvas'); c.width = 64; c.height = 128; return [c, c.getContext('2d')]; };
+    const [wc, wg] = mk(), [ec, eg] = mk(), nr = rng(style.length * 77); wg.fillStyle = '#fff'; wg.fillRect(0, 0, 64, 128); eg.fillStyle = '#000'; eg.fillRect(0, 0, 64, 128);
+    for (let f = 0; f < 4; f++) for (let i = 0; i < (style === 'glass' ? 4 : 2); i++) { const n = style === 'glass' ? 4 : 2, w = 64 / n - 6, x = i * 64 / n + 3, y = f * 32 + 6, lit = nr() < 0.4;
+      wg.fillStyle = style === 'plank' ? '#3a2a1a' : '#2a2a2a'; wg.fillRect(x - 1, y - 1, w + 2, 22); wg.fillStyle = lit ? '#fff8c0' : '#34506e'; wg.fillRect(x, y, w, 20); if (lit) { eg.fillStyle = '#f6e94a'; eg.fillRect(x, y, w, 20); } }
+    if (style === 'plank') { wg.fillStyle = '#d6d6d6'; for (let c = 0; c < 8; c++) wg.fillRect(c * 8, 0, 1, 128); }
+    const t = (c) => { const x = new THREE.CanvasTexture(c); x.magFilter = THREE.NearestFilter; x.wrapS = x.wrapT = THREE.RepeatWrapping; return x; }; FAC[style] = [t(wc), t(ec)]; }
+  return [FAC[style][0].clone(), FAC[style][1].clone()]; };
+
+const W = innerWidth, H = innerHeight, ren = new THREE.WebGLRenderer({ antialias: true }); ren.setSize(W, H); ren.setPixelRatio(1); document.body.prepend(ren.domElement);
+const sc = new THREE.Scene(); sc.background = new THREE.Color(0x1c3a3a); sc.add(new THREE.HemisphereLight(0xb8e0d8, 0x2a4448, 1.7)); const sun = new THREE.DirectionalLight(0xd0e8ff, 0.9); sun.position.set(-6, 10, 8); sc.add(sun);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshLambertMaterial({ color: era === 'past' ? 0x5a5030 : 0x264846 })); ground.rotation.x = -Math.PI / 2; sc.add(ground);
+const all = [...Object.keys(FEATURES), 'industry', 'trailer'], list = only ? [only] : all.slice(page * 12, page * 12 + 12);
+const reports = [], tags = [], SX = 17, SZ = 16, scaleMat = new THREE.MeshLambertMaterial({ color: 0x9a9a9a }), carMat = new THREE.MeshLambertMaterial({ color: 0x7a3f8a });
+list.forEach((type, i) => { const col = only ? 0 : i % 4, row = only ? 0 : (i / 4) | 0, cx = only ? 0 : (col - 1.5) * SX, cz = only ? 0 : (row - 1) * SZ;
+  const small = type === 'industry' || type === 'trailer', f = FEATURES[type] || { solid: true, typ: [2, 2] };
+  let [w, d] = small ? [3, 1] : (only && q.get('size') ? q.get('size').split('x').map(Number) : f.typ);
+  const feat = { type, x: cx, z: cz, w: w * 3, d: d * 3, face, solid: f.solid, name: type };
+  const pad = new THREE.Mesh(new THREE.PlaneGeometry(feat.w, feat.d), new THREE.MeshLambertMaterial({ color: f.solid ? 0x46605c : type === 'reservoir' ? 0x2a5a7a : 0x3f6a44 })); pad.rotation.x = -Math.PI / 2; pad.position.set(cx, 0.01, cz); sc.add(pad);
+  const grid = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(feat.w, 0.01, feat.d)), new THREE.LineBasicMaterial({ color: 0xbfe6e8 })); grid.position.set(cx, 0.02, cz); sc.add(grid);
+  const fg = new THREE.Group(); sc.add(fg); const env = { group: fg, era, rng: rng(1234 + i * 7), lite, facade };
+  let res; if (small) { const bodies = []; for (let k = 0; k < 3; k++) bodies.push(buildSmall(type, cx + (k - 1) * 3, cz, face, env)); res = { bodies, props: [], live: null }; } else res = buildFeature(feat, env);
+  if (res.live && res.live.userData.tick) res.live.userData.tick(0.016);
+  const rep = featCheck(feat, res, fg); reports.push(rep); console.log('FEAT ' + JSON.stringify(rep));
+  const fz = cz + feat.d / 2 + 0.9; for (let k = 0; k < 3; k++) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.9, 8), scaleMat); p.position.set(cx - 3 + k * 0.6, 0.45, fz); sc.add(p); }
+  const car = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.5, 0.8), carMat); car.position.set(cx + 1.5, 0.25, fz); sc.add(car); const cab = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.35, 0.7), carMat); cab.position.set(cx + 1.4, 0.65, fz); sc.add(cab);
+  tags.push([new THREE.Vector3(cx, 0, cz + feat.d / 2 + 1.6), `<b>${type}</b> ${w}x${d}<br>${rep.bodies} bodies, ${rep.props} props, ${rep.meshes} meshes, h ${rep.tallest}` + (rep.out || rep.big || rep.bad.length || rep.stray ? `<br><span class="bad">OUT ${rep.out} BIG ${rep.big} ${rep.bad.join(' ')} stray ${rep.stray}</span>` : '')]); });
+/* the game's camera: orthographic, 55 degrees down, looking north; fitted round everything */
+const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 500), a = 55 * Math.PI / 180, box3 = new THREE.Box3(); for (const o of sc.children) if (o !== ground && !o.isLight) box3.expandByObject(o);
+box3.min.set(Math.max(box3.min.x, -60), 0, Math.max(box3.min.z, -40)); box3.max.set(Math.min(box3.max.x, 60), Math.min(box3.max.y, 14), Math.min(box3.max.z, 40));
+const ctr = box3.getCenter(new THREE.Vector3()); cam.position.set(ctr.x, ctr.y + Math.sin(a) * 120, ctr.z + Math.cos(a) * 120); cam.lookAt(ctr); cam.updateMatrixWorld();
+let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity; const inv = cam.matrixWorldInverse, v = new THREE.Vector3();
+for (const px of [box3.min.x, box3.max.x]) for (const py of [box3.min.y, box3.max.y]) for (const pz of [box3.min.z, box3.max.z + 2.5]) { v.set(px, py, pz).applyMatrix4(inv); x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y); }
+const asp = W / H, hh = Math.max((y1 - y0) / 2, (x1 - x0) / 2 / asp) * 1.04, mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+cam.left = mx - hh * asp; cam.right = mx + hh * asp; cam.top = my + hh; cam.bottom = my - hh; cam.updateProjectionMatrix();
+const lab = document.getElementById('l'); for (const [p, html] of tags) { const s = p.clone().project(cam), d = document.createElement('div'); d.style.left = ((s.x + 1) / 2 * W) + 'px'; d.style.top = ((1 - s.y) / 2 * H) + 'px'; d.innerHTML = html; lab.appendChild(d); }
+ren.render(sc, cam); window.__report = reports; window.__ready = true;
+</script></body></html>

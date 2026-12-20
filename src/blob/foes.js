@@ -154,11 +154,11 @@ export function createFoes(E) {
   function spot() {
     const c = blob.G.c, a = random() * PI * 2, d = 12 + 3.5 * blob.R; tmp.set(c.x + cos(a) * d, 0, c.z + sin(a) * d);
     if (lim) { tmp.x = max(-lim.x, min(lim.x, tmp.x)); tmp.z = max(-lim.z, min(lim.z, tmp.z)); }
-    E.collide(tmp, 0.8); return tmp;
+    E.collide(tmp, 0.8); if (E.wet && E.wet(tmp.x, tmp.z)) { const a2 = random() * PI * 2; tmp.set(c.x + cos(a2) * d, 0, c.z + sin(a2) * d); if (lim) { tmp.x = max(-lim.x, min(lim.x, tmp.x)); tmp.z = max(-lim.z, min(lim.z, tmp.z)); } E.collide(tmp, 0.8); } /* (never out on the water: one more try elsewhere, and wave() skips a wet one) */ return tmp;
   }
   function wave() {
     const mix = MIX[min(MIX.length - 1, lv - 1)], kind = mix[(random() * mix.length) | 0], F = FOE[kind], p = spot();
-    if (hypot(p.x - blob.G.c.x, p.z - blob.G.c.z) < 7) return; /* cornered at the edge of town: next time */
+    if (hypot(p.x - blob.G.c.x, p.z - blob.G.c.z) < 7 || (E.wet && !FOE[kind].fly && E.wet(p.x, p.z))) return; /* cornered at the edge of town: next time */
     const n = F.man ? (lv >= 4 ? 3 : 2) : kind === 'drone' ? (lv >= 3 ? 2 : 1) : 1;
     for (let i = 0; i < n; i++) add(kind, p.x + (random() - 0.5) * 0.9, p.z + (random() - 0.5) * 0.9);
   }

@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Town lab (dev only)</title>
+<style>body{margin:0;background:#16302f;overflow:hidden;font:12px monospace;color:#fff}#info{position:absolute;left:6px;top:4px;white-space:pre;text-shadow:0 1px 2px #000,0 0 3px #000;pointer-events:none}</style></head>
+<body><div id="info"></div>
+<script type="module">
+/* Dev-only picture of a designed town (src/town/index.js planTown + src/city.js buildCity + src/outskirts.js buildOutskirts), lit like the games.
+   ?level=0..5 (size 21 27 33 39 47 57)  &seed=n  &flip=0..7  &era=past|future  &season=none|halloween|christmas|july4
+   &view=top (straight down, whole town) | game (the game's angle, about 55 degrees down from 30 units; &at=x,y in cells) | low (a low look across the town)
+   &old=1: today's maze town of the same size, built the way the games build it, for comparison.
+   Writes the counts into the corner and window.__info; sets window.__ready when drawn. Not part of the game build. */
+const q = new URLSearchParams(location.search), level = Math.max(0, Math.min(5, +(q.get('level') || 0))), SIZES = [21, 27, 33, 39, 47, 57], size = SIZES[level];
+const seed = +(q.get('seed') || 1234), era = q.get('era'), view = q.get('view') || 'top', old = q.get('old') === '1';
+try { localStorage.setItem('dc_era', era === 'past' || era === 'future' ? era : 'present'); if (!q.get('season')) localStorage.setItem('oo_season', 'none'); } catch { /* ignore */ }
+const errs = []; addEventListener('error', (e) => errs.push(String(e.message)));
+const THREE = await import('three'); const { buildCity, generateMaze, mulberry32, toWorld, toCell, CELL } = await import('/src/city.js'); const { buildOutskirts } = await import('/src/outskirts.js');
+const W0 = innerWidth, H0 = innerHeight, r = new THREE.WebGLRenderer({ antialias: true }); r.setSize(W0, H0); r.setPixelRatio(1); document.body.prepend(r.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x16302f);
+const hemi = new THREE.HemisphereLight(0xb8e0d8, 0x2a4448, 1.7); scene.add(hemi); const sun = new THREE.DirectionalLight(0xd0e8ff, 0.9); sun.position.set(-6, 10, 8); scene.add(sun);
+/* today's maze town, exactly as src/ufo/town.js lays it out */
+function oldMaze(cols, rng, poiN, nuclear) { const rows = cols, maze = generateMaze(cols, rows, Math.floor(cols * rows * 0.12), rng);
+  const mid = (cols - 1) / 2; for (let i = 1; i < cols - 1; i++) { maze[mid][i] = false; maze[i][mid] = false; } maze.avenues = { row: mid, col: mid };
+  if (cols >= 33) for (const qq of [Math.round((cols - 1) / 4) | 1, Math.round((cols - 1) * 3 / 4) | 1]) for (let i = 1; i < cols - 1; i++) { maze[qq][i] = false; maze[i][qq] = false; }
+  const farFromMid = (x, y) => Math.abs(x - mid) + Math.abs(y - mid) > cols * 0.3;
+  let fy = rows - 4, fx0 = mid - 1; for (let k = 0; k < 60; k++) { const y = 3 + ((rng() * (rows - 7)) | 0), x = 2 + ((rng() * (cols - 7)) | 0); if (farFromMid(x + 1, y)) { fy = y; fx0 = x; break; } }
+  for (let x = fx0; x <= fx0 + 2; x++) maze[fy][x] = true; for (let x = fx0 - 1; x <= fx0 + 3; x++) maze[fy + 1][x] = false;
+  const near = (tx, ty) => { let best = null, bd = 1e9; for (let y = 2; y < rows - 2; y++) for (let x = 2; x < cols - 2; x++) { if (!maze[y][x] || (y === fy && x >= fx0 && x <= fx0 + 2)) continue; if (!(maze[y - 1][x] === false || maze[y + 1][x] === false || maze[y][x - 1] === false || maze[y][x + 1] === false)) continue; const d = Math.abs(x - tx) + Math.abs(y - ty); if (d < bd) { bd = d; best = [x, y]; } } return best; };
+  const extra = ['cemetery', 'weather', 'firestation', 'police', 'sewage', 'radio']; const want = ['power', 'water', ...(nuclear ? ['nuclear'] : []), ...extra].slice(0, poiN - 1);
+  const taken = [[fx0 + 1, fy]], cells = new Set([fy * cols + fx0, fy * cols + fx0 + 1, fy * cols + fx0 + 2]); const forced = new Map([[fy * cols + fx0, 'ferris'], [fy * cols + fx0 + 1, 'coaster'], [fy * cols + fx0 + 2, 'carousel']]);
+  for (const k of want) { let at = null; for (let sep = cols * 0.35; !at && sep >= 2; sep *= 0.8) for (let t = 0; t < 60 && !at; t++) { const x = 2 + ((rng() * (cols - 4)) | 0), y = 2 + ((rng() * (rows - 4)) | 0); if (Math.abs(x - mid) + Math.abs(y - mid) <= cols * 0.2) continue; const n = near(x, y); if (n && !cells.has(n[1] * cols + n[0]) && taken.every(([ax, ay]) => Math.abs(ax - n[0]) + Math.abs(ay - n[1]) > sep)) at = n; }
+    if (!at) continue; taken.push(at); cells.add(at[1] * cols + at[0]); forced.set(at[1] * cols + at[0], k); }
+  maze.forcedLandmarks = forced; return maze; }
+/* every building has ONE obstacle box centred on it (within 0.3; water and edge boxes aside); sizes tallied */
+function boxCheck(city) { const v = new THREE.Vector3(), boxes = city.obstacles.filter((o) => !o.water && !o.edge), sizes = {}; let one = 0, none = 0, multi = 0;
+  for (const b of city.buildings) { b.getWorldPosition(v); const near = boxes.filter((o) => Math.abs(o.x - v.x) <= 0.3 && Math.abs(o.z - v.z) <= 0.3); if (!near.length) none++; else if (near.length > 1) multi++; else one++;
+    const o = near[0]; if (o) { const k = (b.userData.feat || 'cell') + ' ' + o.hw.toFixed(2) + 'x' + o.hd.toFixed(2); sizes[k] = (sizes[k] || 0) + 1; } }
+  const top = Object.entries(sizes).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, n]) => k + ':' + n).join(' ');
+  return { one, none, multi, small: boxes.filter((o) => o.hw <= 0.31 && o.hd <= 0.31).length, sizes: top }; }
+/* the features helper's own check (src/town/features.js featCheck) on every feature of the plan, each built again on its own */
+async function featChecks(plan) { if (!plan) return []; const F = await import('/src/town/features.js'); if (!F.featCheck) return []; const out = [];
+  for (const ft of plan.feats || []) { const g = new THREE.Group(), c = toWorld(ft.x + (ft.w - 1) / 2, ft.y + (ft.h - 1) / 2, plan.cols, plan.rows), feat = { type: ft.type, x: c.x, z: c.z, w: ft.w * CELL, d: ft.h * CELL, face: ft.face, solid: ft.solid, name: ft.name };
+    try { const res = F.buildFeature(feat, { group: g, era: localStorage.getItem('dc_era') === 'past' ? 'past' : localStorage.getItem('dc_era') === 'future' ? 'future' : 'now', rng: mulberry32(7), lite: false, facade: () => null });
+      const ck = res ? F.featCheck(feat, res, g) : null; if (ck && (ck.bad.length || ck.out || ck.stray || ck.big)) out.push(ft.type + ' ' + JSON.stringify({ bad: ck.bad, out: ck.out, worst: ck.worst, stray: ck.stray, big: ck.big })); } catch (e) { out.push(ft.type + ' threw ' + e.message); }
+    g.traverse((m) => { if (m.geometry) m.geometry.dispose(); }); }
+  return out; }
+/* nothing stands in a dead end's turning circle or on a freeway ramp loop; level crossings counted (and what stands on them) */
+function spotCheck(city, maze) { const plan = maze && maze.plan; if (!plan) return { bad: [], crossings: 0 }; const bad = [], n = plan.cols, v = new THREE.Vector3();
+  const bulb = new Set((plan.bulbs || []).map(([x, y]) => y * n + x)), onRamp = (x, z) => (plan.ramps || []).some((r) => { const w = toWorld(r.x, r.y, plan.cols, plan.rows); return Math.hypot(x - w.x, z - w.z) < (r.r || 1) * CELL + 1.5; });
+  const at = (x, z, what) => { const { cx, cy } = toCell(x, z, plan.cols, plan.rows), i = cy * n + cx; if (bulb.has(i)) bad.push(what + ' in bulb ' + cx + ',' + cy); if (onRamp(x, z)) bad.push(what + ' on ramp ' + cx + ',' + cy); if (plan.kind[i] === 4 && plan.rank[i] === 3) bad.push(what + ' on freeway ' + cx + ',' + cy); };
+  for (const p of city.props) if (p.kind !== 'car' || true) at(p.x, p.z, p.kind); for (const b of city.buildings) { b.getWorldPosition(v); at(v.x, v.z, b.userData.feat || 'bld'); }
+  /* overOpen: no building's obstacle box may hold the centre of an open cell (field, grass, paved, road, rail) */
+  let overOpen = 0; const boxes = city.obstacles.filter((o) => !o.water && !o.edge);
+  for (const b of city.buildings) { b.getWorldPosition(v); const o = boxes.find((q) => Math.abs(q.x - v.x) <= 0.3 && Math.abs(q.z - v.z) <= 0.3); if (!o) continue;
+    for (let y = 0; y < plan.rows; y++) for (let x = 0; x < n; x++) { const k = plan.kind[y * n + x]; if (k < 1 || k > 5) continue; const w = toWorld(x, y, n, plan.rows); if (Math.abs(w.x - o.x) < o.hw && Math.abs(w.z - o.z) < o.hd) { overOpen++; bad.push('overOpen ' + (b.userData.feat || 'bld') + ' cell ' + x + ',' + y); } } }
+  let crossings = 0; for (let y = 1; y < plan.rows - 1; y++) for (let x = 1; x < n - 1; x++) { const i = y * n + x; if (plan.kind[i] !== 4) continue; const R = (a, b) => plan.kind[b * n + a] === 5; if ((R(x - 1, y) && R(x + 1, y)) || (R(x, y - 1) && R(x, y + 1))) { crossings++; if (plan.bridge[i]) bad.push('crossing is a bridge ' + x + ',' + y); } }
+  return { bad, crossings, overOpen }; }
+if (!q.get('batch')) {
+const poiN = [5, 6, 7, 8, 10, 10][level], t0 = performance.now(); let maze, plan = null, planErrs = [];
+if (old) maze = oldMaze(size, mulberry32(seed), poiN, level >= 3);
+else { const T = await import('/src/town/index.js'); const P = await import('/src/town/plans.js'); maze = T.planTown(level, size, seed, { poiN, nuclear: level >= 3, ...(q.get('flip') != null ? { flip: +q.get('flip') } : {}) }); plan = maze.plan; planErrs = P.checkPlan(P.makePlan(level, size, seed, q.get('flip') != null ? { flip: +q.get('flip') } : undefined)); }
+const t1 = performance.now(); const city = buildCity(scene, maze, 3 + (seed % 9973)); const t2 = performance.now(); const clr = (q.get('clear') || '').split(',').map(Number); if (plan && clr.length === 4 && clr.every(Number.isFinite)) plan.keepClear = [{ x: clr[0], z: clr[1], hw: clr[2], hd: clr[3] }]; buildOutskirts(scene, size, size, seed, plan);
+if (plan && plan.keepClear) for (const c of plan.keepClear) { const m = new THREE.Mesh(new THREE.PlaneGeometry(c.hw * 2, c.hd * 2), new THREE.MeshBasicMaterial({ color: 0xff00ff, wireframe: true })); m.rotation.x = -Math.PI / 2; m.position.set(c.x, 0.3, c.z); scene.add(m); } /* (the keep-clear rectangle, drawn as a magenta outline) */ const t3 = performance.now();
+city.season.light(hemi, sun, scene); city.detail.clouds.visible = false;
+for (let i = 0; i < 20; i++) city.updateRain(0.05); /* settle the water, rides and lamps */
+/* checks: body sizes, what each building stands on, floating or sunk bodies */
+const bad = []; const bb = new THREE.Box3(), sz = new THREE.Vector3(); scene.updateMatrixWorld(true);
+for (const b of city.buildings) { const p = b.getWorldPosition(new THREE.Vector3()), { cx, cy } = toCell(p.x, p.z, size, size); bb.setFromObject(b); bb.getSize(sz);
+  if (b.userData.feat && (sz.x > 8.45 || sz.z > 8.45)) bad.push('big body ' + b.userData.feat + ' ' + sz.x.toFixed(1) + 'x' + sz.z.toFixed(1));
+  if (Math.abs(bb.min.y) > 0.06) bad.push((b.userData.feat || 'bld') + ' bottom at ' + bb.min.y.toFixed(2) + ' (' + cx + ',' + cy + ')');
+  if (plan && b.userData.feat !== 'reservoir') { const k = plan.kind[cy * size + cx]; if (k === 4 || k === 5 || k === 6) bad.push((b.userData.feat || 'bld') + ' on ' + ['', '', '', '', 'road', 'rail', 'water'][k] + ' (' + cx + ',' + cy + ')'); } }
+const boxes = boxCheck(city), spots = spotCheck(city, maze); bad.push(...spots.bad); for (const fc of await featChecks(plan)) bad.push('featCheck ' + fc);
+const part = { bld: 0, prop: 0, haz: 0, outsk: 0, other: 0 }, owner = new Map(); for (const b of city.buildings) { const o = b.parent !== city.group ? b.parent : b; o.traverse((m) => owner.set(m, 'bld')); for (const e of b.userData.extras || []) e.traverse((m) => owner.set(m, 'bld')); } for (const p of city.props) p.g.traverse((m) => owner.set(m, 'prop')); for (const h of city.hazards) for (const pp of h.parts) pp.traverse((m) => owner.set(m, 'haz')); scene.traverse((m) => { if (!(m.isMesh || m.isLine || m.isPoints)) return; let o = m; while (o && o.name !== 'outskirts') o = o.parent; part[owner.get(m) || (o ? 'outsk' : 'other')]++; });
+const meshes = []; const mats = new Set(); scene.traverse((m) => { if (m.isMesh || m.isLine || m.isPoints) { meshes.push(m); for (const mt of [].concat(m.material)) mats.add(mt.uuid); } });
+/* camera */
+const W = size * CELL, half = W / 2; let cam;
+if (view === 'top') { const a = W0 / H0, ext = half + (+q.get('ext') || 10); cam = new THREE.OrthographicCamera(-ext * Math.max(1, a), ext * Math.max(1, a), ext * Math.max(1, 1 / a), -ext * Math.max(1, 1 / a), 1, 600); cam.position.set(0, 300, 0.001); cam.up.set(0, 0, -1); cam.lookAt(0, 0, 0); }
+else if (view === 'game') { const at = (q.get('at') || '').split(',').map(Number), tx = at.length === 2 && at.every(Number.isFinite) ? toWorld(at[0], at[1], size, size) : { x: 0, z: 0 }; const el = 55 * Math.PI / 180, yaw = Math.PI / 4, d = +(q.get('d') || 30);
+  cam = new THREE.PerspectiveCamera(40, W0 / H0, 0.5, 500); cam.position.set(tx.x + Math.sin(yaw) * Math.cos(el) * d, Math.sin(el) * d, tx.z + Math.cos(yaw) * Math.cos(el) * d); cam.lookAt(tx.x, 0, tx.z); scene.fog = new THREE.Fog(0x16302f, 60, 140); }
+else { const el = 14 * Math.PI / 180, yaw = +(q.get('yaw') || 35) * Math.PI / 180, d = half * 2.1; cam = new THREE.PerspectiveCamera(38, W0 / H0, 0.5, 900); cam.position.set(Math.sin(yaw) * Math.cos(el) * d, Math.sin(el) * d + 4, Math.cos(yaw) * Math.cos(el) * d); cam.lookAt(0, 2, 0); scene.fog = new THREE.Fog(0x16302f, d * 0.8, d * 2.6); }
+r.render(scene, cam); const calls = r.info.render.calls, tris = r.info.render.triangles;
+const info = { town: old ? 'old maze ' + size : plan.name + ' ' + size + ' flip ' + plan.flip, era: era || 'now', season: city.season.season, buildings: city.buildings.length, featBodies: city.buildings.filter((b) => b.userData.feat).length,
+  props: city.props.length, cars: city.cars.length, hazards: city.hazards.length, hazardTypes: [...new Set(city.hazards.map((h) => h.type))].join(' '), obstacles: city.obstacles.length, crossings: spots.crossings, overOpen: spots.overOpen, boxes: JSON.stringify(boxes), waterBoxes: city.obstacles.filter((o) => o.water).length, edgeBoxes: city.obstacles.filter((o) => o.edge).length,
+  meshes: meshes.length, parts: JSON.stringify(part), materials: mats.size, calls, tris, planMs: Math.round(t1 - t0), cityMs: Math.round(t2 - t1), outskirtsMs: Math.round(t3 - t2), water: !!city.water, planErrs: planErrs.length, planErrList: planErrs.slice(0, 3), bad: bad.length, badList: bad.slice(0, 8), errs };
+document.getElementById('info').textContent = Object.entries(info).filter(([k]) => k !== 'badList' && k !== 'errs' && k !== 'planErrList').map(([k, v]) => k + ': ' + v).join('\n') + (bad.length ? '\n' + bad.slice(0, 6).join('\n') : '');
+if (plan && q.get('mini') !== '0') { const { paintMiniMap } = await import('/src/town/index.js'); const mc = document.createElement('canvas'); mc.width = mc.height = size * 4; mc.style.cssText = 'position:absolute;right:6px;bottom:6px;border:1px solid #000'; paintMiniMap(mc.getContext('2d'), maze, 4); document.body.appendChild(mc); } /* the mini map the games will draw */
+window.__info = info; window.__ready = true;
+} else { /* ?batch=1 [&levels=0,1,..&eras=present,past,future&seasons=none,christmas]: every town in every era, counted, drawn once from above, thrown away; no picture */
+  const T = await import('/src/town/index.js'), { forceSeason } = await import('/src/season.js'), out = [];
+  const levels = (q.get('levels') || '0,1,2,3,4,5').split(',').map(Number), eras = (q.get('eras') || 'present,past,future').split(','), seasons = (q.get('seasons') || 'none').split(',');
+  for (const lv of levels) for (const er of eras) for (const se of seasons) { localStorage.setItem('dc_era', er); forceSeason(se); const sz = SIZES[lv], sc = new THREE.Scene(), e0 = errs.length;
+    sc.add(new THREE.HemisphereLight(0xb8e0d8, 0x2a4448, 1.7)); const t0 = performance.now(); let maze = null, city = null, t1 = 0, t2 = 0;
+    try { maze = T.planTown(lv, sz, seed + lv, { poiN: [5, 6, 7, 8, 10, 10][lv], nuclear: lv >= 3 }); t1 = performance.now(); city = buildCity(sc, maze, 3 + (seed % 9973)); t2 = performance.now(); buildOutskirts(sc, sz, sz, seed, maze.plan); for (let i = 0; i < 10; i++) city.updateRain(0.05); } catch (e) { errs.push(lv + ' ' + er + ' ' + se + ': ' + (e && e.stack || e)); }
+    const ms = Math.round(performance.now() - t0); const bx = city ? boxCheck(city) : null, sp = city ? spotCheck(city, maze) : { bad: [], crossings: 0 }, fcs = maze ? await featChecks(maze.plan) : []; let meshes = 0; const mats = new Set(); sc.traverse((m) => { if (m.isMesh || m.isLine || m.isPoints) { meshes++; for (const mt of [].concat(m.material)) mats.add(mt.uuid); } });
+    const ext = sz * CELL / 2 + 10, cam = new THREE.OrthographicCamera(-ext, ext, ext, -ext, 1, 600); cam.position.set(0, 300, 0.001); cam.up.set(0, 0, -1); cam.lookAt(0, 0, 0); r.render(sc, cam);
+    if (city) out.push({ level: lv, era: er, season: se, buildings: city.buildings.length, featBodies: city.buildings.filter((b) => b.userData.feat).length, props: city.props.length, hazards: city.hazards.length, obstacles: city.obstacles.length, boxOne: bx.one, boxNone: bx.none, boxMulti: bx.multi, treeBoxes: bx.small, crossings: sp.crossings, overOpen: sp.overOpen, spotBad: sp.bad.length, spotBadList: sp.bad.slice(0, 3), featBad: fcs.length, featBadList: fcs.slice(0, 3), meshes, materials: mats.size, calls: r.info.render.calls, planMs: Math.round(t1 - t0), cityMs: Math.round(t2 - t1), totalMs: ms, water: !!city.water, errs: errs.length - e0 });
+    sc.traverse((m) => { if (m.geometry) m.geometry.dispose(); for (const mt of [].concat(m.material || [])) { if (mt.map) mt.map.dispose(); if (mt.emissiveMap) mt.emissiveMap.dispose(); mt.dispose(); } }); }
+  forceSeason(null); document.getElementById('info').textContent = out.map((o) => JSON.stringify(o)).join('\n'); window.__info = { batch: out, errs }; window.__ready = true; }
+</script></body></html>

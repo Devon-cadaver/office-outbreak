@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Town ground painter (dev only)</title>
+<style>body{margin:0;background:#1b1526;font:13px sans-serif;color:#fff}#info{padding:6px 10px;white-space:pre}#out{display:block;margin:0 10px 10px}</style></head>
+<body><div id="info">painting...</div><canvas id="out"></canvas>
+<script type="module">
+/* Dev-only picture of src/town/ground.js: the painted ground of a plan town (plain 2D canvas, no WebGL).
+   ?level=0..5 &seed=N &flip=N &era=past|future &winter=1 &P=16|32|64 (the whole town at that many px per cell)
+   &crop=x,y,w,h (cells: that part at the real 64 px per cell) &stub=1 (a small stand-in plan, no plans.js)
+   The town is always painted at the game's 64 px per cell (the time shown is for that), then shown scaled or cropped.
+   Not part of the game build. Sets window.__ready (and window.__info) when drawn. */
+import { paintGround } from '/src/town/ground.js';
+const q = new URLSearchParams(location.search), level = +(q.get('level') || 0), seed = +(q.get('seed') || 1), flip = q.has('flip') ? +q.get('flip') : 0;
+const era = q.get('era') || 'now', winter = q.get('winter') === '1', SIZES = [21, 27, 33, 39, 47, 57];
+function stubPlan() { /* a small stand-in with each kind of thing in it */
+  const N = 21, n = N * N, kind = new Uint8Array(n).fill(1), rank = new Uint8Array(n), conn = new Uint8Array(n), bridge = new Uint8Array(n), I = (x, y) => y * N + x;
+  for (let i = 0; i < N; i++) { kind[I(i, 0)] = kind[I(i, N - 1)] = kind[I(0, i)] = kind[I(N - 1, i)] = 0; }
+  const road = (x0, y0, x1, y1, r) => { const dx = Math.sign(x1 - x0), dy = Math.sign(y1 - y0); let x = x0, y = y0; for (;;) { kind[I(x, y)] = 4; rank[I(x, y)] = Math.max(rank[I(x, y)], r); if (x === x1 && y === y1) break; x += dx; y += dy; } };
+  for (let y = 1; y < N - 1; y++) kind[I(3, y)] = 6;
+  road(1, 10, 19, 10, 2); road(10, 4, 10, 17, 1); road(6, 6, 14, 6, 1); road(6, 6, 6, 14, 1); road(14, 1, 14, 9, 1); road(1, 17, 19, 17, 3); road(16, 10, 16, 13, 1);
+  for (let x = 1; x < N - 1; x++) if (kind[I(x, 2)] !== 4) kind[I(x, 2)] = 5;
+  bridge[I(3, 10)] = 1; bridge[I(3, 17)] = 1; bridge[I(3, 2)] = 1;
+  for (let y = 1; y < N - 1; y++) for (let x = 1; x < N - 1; x++) { const i = I(x, y); if (kind[i] !== 1) continue; let near = false; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (kind[I(x + a, y + b)] === 4 && rank[I(x + a, y + b)] < 3) near = true; if (near && x > 4 && y > 3 && y < 16) kind[i] = x === 9 || x === 11 ? 9 : 8; }
+  for (let y = 12; y <= 14; y++) for (let x = 12; x <= 14; x++) kind[I(x, y)] = 2; kind[I(8, 8)] = 3;
+  for (let y = 1; y < N - 1; y++) for (let x = 1; x < N - 1; x++) { const i = I(x, y); if (kind[i] === 4) { if (kind[I(x + 1, y)] === 4) { conn[i] |= 2; conn[I(x + 1, y)] |= 8; } if (kind[I(x, y + 1)] === 4) { conn[i] |= 4; conn[I(x, y + 1)] |= 1; } }
+    if (kind[i] === 5) { if (kind[I(x + 1, y)] === 5) { conn[i] |= 2; conn[I(x + 1, y)] |= 8; } } }
+  return { level: 0, cols: N, rows: N, seed: 1, name: 'stub', kind, rank, conn, bridge, zone: new Uint8Array(n), zones: [], feats: [{ type: 'pitch', x: 12, y: 12, w: 3, h: 3, solid: false }], pois: [], fair: null, diags: [], bulbs: [[16, 13]], ramps: [], exits: [{ x: 1, y: 10, dir: 'W' }, { x: 19, y: 10, dir: 'E' }, { x: 1, y: 17, dir: 'W' }, { x: 19, y: 17, dir: 'E' }, { x: 1, y: 2, dir: 'W' }, { x: 19, y: 2, dir: 'E' }], start: { x: 10, y: 10 }, parking: [], flip: 0 };
+}
+async function sweep() { /* ?sweep=1: every town, all 8 flips (seed = flip + 1), the eras in turn: errors, gaps (any pixel left unpainted), road joins
+     that are not road-coloured at the shared edge, worst paint time. Shows a list instead of a picture. */
+  const { makePlan } = await import('/src/town/plans.js'); const out = [], lv = q.has('level') ? [level] : [0, 1, 2, 3, 4, 5]; let worst = 0, worstAt = '';
+  for (const L of lv) for (let f = 0; f < 8; f++) for (const E of (q.get('eras') === 'all' ? ['now', 'past', 'future'] : [['now', 'past', 'future'][f % 3]])) { const wi = f === 3, tag = 'L' + L + ' flip ' + f + ' ' + E + (wi ? ' winter' : '');
+    try { const plan = makePlan(L, SIZES[L], f + 1, { flip: f }), P = 64, cv = document.createElement('canvas'); cv.width = plan.cols * P; cv.height = plan.rows * P; const g = cv.getContext('2d');
+      const t0 = performance.now(); paintGround(g, plan, P, { era: E, rng: Math.random, level: L, winter: wi }); const ms = performance.now() - t0; if (ms > worst) { worst = ms; worstAt = tag; }
+      const sm = document.createElement('canvas'); sm.width = plan.cols * 4; sm.height = plan.rows * 4; const sg = sm.getContext('2d'); sg.drawImage(cv, 0, 0, sm.width, sm.height); const d = sg.getImageData(0, 0, sm.width, sm.height).data; let holes = 0; for (let i = 3; i < d.length; i += 4) if (d[i] < 250) holes++;
+      let badJ = 0, pairs = 0; const notes = [];
+      if (E === 'now') { const c = plan.cols, rk = (r) => ['#3a4c52', '#3a4c52', '#37494f', '#2c393e'][r] || '#3a4c52', hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+        for (let i = 0; i < plan.kind.length; i++) { if (plan.kind[i] !== 4 || plan.bridge[i]) continue; const x = i % c, y = (i / c) | 0;
+          for (const [b, dx, dy] of [[2, 1, 0], [4, 0, 1]]) { if (!(plan.conn[i] & b)) continue; const j = i + dx + dy * c; if (plan.bridge[j]) continue; pairs++;
+            const px = dx ? (x + 1) * P : x * P + P / 2 + 8, py = dy ? (y + 1) * P : y * P + P / 2 + 8, p = g.getImageData(px - (dx ? 1 : 0), py - (dy ? 1 : 0), 1, 1).data, want = hex(rk(Math.max(plan.rank[i], plan.rank[j])));
+            const dist = Math.abs(p[0] - want[0]) + Math.abs(p[1] - want[1]) + Math.abs(p[2] - want[2]); if (dist > 60) { badJ++; if (notes.length < 4) notes.push(x + ',' + y + (dx ? 'E' : 'S') + ' rgb ' + p[0] + ',' + p[1] + ',' + p[2]); } } } }
+      let arms = 0, miss = 0; const mnotes = [];
+      if (E !== 'past') { /* every street / main road arm meeting a junction must have zebra white at the shared edge */
+        const c = plan.cols, K = plan.kind, cn = plan.conn, ring = (x, y) => !x || !y || x === c - 1 || y === plan.rows - 1, cntb = (m) => (m & 1) + ((m >> 1) & 1) + ((m >> 2) & 1) + ((m >> 3) & 1);
+        const diag = new Set(); for (const dd of plan.diags || []) for (const [x, y] of dd.cells) diag.add(y * c + x);
+        const isX = (x, y) => K[y * c + x] === 4 && ((K[y * c + x - 1] === 5 && K[y * c + x + 1] === 5) || (K[(y - 1) * c + x] === 5 && K[(y + 1) * c + x] === 5));
+        for (let i = 0; i < K.length; i++) { const x = i % c, y = (i / c) | 0; if (K[i] !== 4 || ring(x, y) || plan.bridge[i] || plan.rank[i] >= 3 || diag.has(i) || isX(x, y)) continue; const a = cn[i], d = cntb(a); if (!d || d >= 3) continue;
+          for (const [b, dx, dy] of [[1, 0, -1], [2, 1, 0], [4, 0, 1], [8, -1, 0]]) { if (!(a & b)) continue; const j = i + dx + dy * c; if (K[j] !== 4 || ring(j % c, (j / c) | 0) || plan.bridge[j] || cntb(cn[j]) < 3 || isX(j % c, (j / c) | 0)) continue; arms++;
+            const half = (plan.rank[i] === 2 ? 26 : 19) - 2, ex = x * P + P / 2 + dx * P / 2, ey = y * P + P / 2 + dy * P / 2, rx = dx ? (dx > 0 ? ex - 8 : ex + 1) : ex - half, ry = dy ? (dy > 0 ? ey - 8 : ey + 1) : ey - half;
+            const px = g.getImageData(rx, ry, dx ? 7 : 2 * half, dx ? 2 * half : 7).data; let wh = 0; for (let k = 0; k < px.length; k += 4) if (px[k] > 195 && px[k + 1] > 195 && px[k + 2] > 195) wh++;
+            if (wh < 20) { miss++; if (mnotes.length < 5) mnotes.push(x + ',' + y + '>' + 'NESW'[[1, 2, 4, 8].indexOf(b)]); } } } }
+      let hwyCells = 0, hwyBad = 0; const hnotes = [];
+      { /* nothing painted across a highway's own lanes: scan across every rank 3 carriageway (and the highway band through junctions); a zebra or bar shows
+           as 4+ white runs or a white run longer than 8 px across the lanes */
+        const c = plan.cols, K = plan.kind, cn = plan.conn, rkk = plan.rank, ring = (x, y) => !x || !y || x === c - 1 || y === plan.rows - 1;
+        for (let i = 0; i < K.length; i++) { const x = i % c, y = (i / c) | 0; if (K[i] !== 4 || ring(x, y) || plan.bridge[i]) continue; const a = cn[i], r3 = (b, j) => (a & b) && rkk[j] >= 3;
+          const hz = (rkk[i] >= 3 && a === 10) || (r3(8, i - 1) && r3(2, i + 1)), vt = (rkk[i] >= 3 && a === 5) || (r3(1, i - c) && r3(4, i + c)); if (!hz && !vt) continue; hwyCells++;
+          const d = g.getImageData(x * P, y * P, P, P).data, wh = (u, v) => { const k = (v * P + u) * 4; return d[k] > 195 && d[k + 1] > 195 && d[k + 2] > 195; }; let bad = false;
+          for (let t = 2; t < P - 2 && !bad; t += 2) { let runs = 0, run = 0, mx = 0; for (let o = 5; o < P - 5; o++) { const w = hz ? wh(t, o) : wh(o, t); if (w) { if (!run) runs++; run++; mx = Math.max(mx, run); } else run = 0; } if (runs >= 4 || mx > 8) bad = true; }
+          if (bad) { hwyBad++; if (hnotes.length < 5) hnotes.push(x + ',' + y); } } }
+      window.__hwy = (window.__hwy || [0, 0]); window.__hwy[0] += hwyCells; window.__hwy[1] += hwyBad;
+      out.push(tag + ': ' + ms.toFixed(0) + ' ms, unpainted ' + holes + ', highway cells ' + hwyCells + ' painted across ' + hwyBad + ' ' + hnotes.join(' ') + (E === 'now' ? ', road joins ' + pairs + ' off-colour ' + badJ + ' ' + notes.join(' ') : '') + (E !== 'past' ? ', zebra arms ' + arms + ' missing ' + miss + ' ' + mnotes.join(' ') : ''));
+      window.__zeb = (window.__zeb || [0, 0]); window.__zeb[0] += arms; window.__zeb[1] += miss;
+    } catch (e) { out.push(tag + ': ERROR ' + (e && e.stack || e).toString().slice(0, 300)); } }
+  const info = out.join('\n') + '\nworst ' + worst.toFixed(0) + ' ms at ' + worstAt + '\nzebra arms checked ' + (window.__zeb || [0])[0] + ', missing ' + (window.__zeb || [0, 0])[1] + '\nhighway cells scanned ' + (window.__hwy || [0])[0] + ', painted across ' + (window.__hwy || [0, 0])[1]; document.getElementById('info').textContent = info; window.__info = info; window.__ready = true;
+}
+(async () => {
+  if (q.get('sweep') === '1') return sweep();
+  let plan;
+  if (q.get('stub') === '1') plan = stubPlan();
+  else { const { makePlan } = await import('/src/town/plans.js'); plan = makePlan(level, +(q.get('size') || SIZES[level]), seed, { flip }); }
+  const P = 64, cv = document.createElement('canvas'); cv.width = plan.cols * P; cv.height = plan.rows * P; const g = cv.getContext('2d');
+  const rng = ((a) => () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; })(seed * 7 + level);
+  const t0 = performance.now(), res = paintGround(g, plan, P, { era, rng, level, winter }), ms = performance.now() - t0;
+  let t2 = 0; { const c2 = document.createElement('canvas'); c2.width = cv.width; c2.height = cv.height; const a = performance.now(); paintGround(c2.getContext('2d'), plan, P, { era, rng, level, winter }); t2 = performance.now() - a; } /* a second, warm run */
+  const out = document.getElementById('out'), og = out.getContext('2d');
+  if (q.get('crop')) { const [x, y, w, h] = q.get('crop').split(',').map(Number); out.width = w * P; out.height = h * P; og.drawImage(cv, x * P, y * P, w * P, h * P, 0, 0, w * P, h * P); }
+  else { const S = +(q.get('P') || 16); out.width = plan.cols * S; out.height = plan.rows * S; og.imageSmoothingQuality = 'high'; og.drawImage(cv, 0, 0, out.width, out.height); }
+  const info = plan.name + '  level ' + plan.level + '  ' + plan.cols + 'x' + plan.rows + '  seed ' + seed + ' flip ' + plan.flip + '  era ' + era + (winter ? ' winter' : '') + '  paint ' + ms.toFixed(0) + ' ms (warm ' + t2.toFixed(0) + ' ms, inside ' + (res.ms || 0).toFixed(0) + ' ms)  base ' + res.base;
+  let probe = ''; if (q.get('probe')) { const v = q.get('probe').split(',').map(Number); for (let k = 0; k + 1 < v.length; k += 2) probe += ' [' + v[k] + ',' + v[k + 1] + ']=' + Array.from(g.getImageData(v[k], v[k + 1], 1, 1).data).join(','); } /* &probe=px,py,...: canvas pixels */
+  document.getElementById('info').textContent = info + probe; window.__info = info + probe; window.__ready = true;
+})().catch((e) => { document.getElementById('info').textContent = 'ERROR ' + (e && e.stack || e); window.__info = 'ERROR ' + e; window.__ready = true; console.error(e); });
+</script></body></html>

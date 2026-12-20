@@ -42,6 +42,7 @@ import { FXQ_NAMES, fxQuality } from '../air/skinFx.js';
 import { createFoes } from '../ally/foes.js';
 import { createPreviews } from '../livePreview.js';
 import { buildTown, POI } from './town.js';
+import { paintMiniMap } from '../town/index.js';
 import { createArmy, ARMY_FIRST } from './army.js';
 import { makeShip, makeBeam, makeRay } from './models.js';
 import { endCard, endClear } from '../endFx.js';
@@ -51,6 +52,7 @@ import { goalBtn } from '../goalBtn.js';
 import { ufoSkin, craftPreview, craftSkinKey, craftSkinName, pauseCraftSkins, craftSkinButton, unlockCraftBonus, craftPrize, walkerPal, dressWalker } from '../craftSkins.js';
 import { makeWalker, walkerTick, aimLight, WALK_Y } from './walker.js';
 import { createTraffic, laneOff, wreck, wreckTick } from '../vehicleHits.js';
+import { follow, roadsOf, optsOf, driveList, LANE } from '../town/drive.js';
 import { skyKnock, blastTop } from '../skyCars.js';
 import { hordeLook, hordeBody, airTownSkin } from '../hordeSkins.js'; // (airTownSkin: townsfolk leave off an outfit the hordes worn borrow)
 
@@ -132,40 +134,47 @@ function addPerson(x, z, o = {}) { let c = !o.kind ? poolP.pop() : null; // a to
   if (!c) { c = o.kind === 'zombie' ? makeCharacter(['worker', 'suit', 'hoodie', 'plaid'][(Math.random() * 4) | 0], { zombie: true, horde: hordeBodyNow() }) : o.kind === 'convict' ? makeCharacter('worker', { skin: { outfit: { shirt: 0xff7a1a, pants: 0xff7a1a, tie: null } } }) : makeCharacter(OUTFITS[(Math.random() * 8) | 0], { skin: airTownSkin(), look: Math.random() }); }
   c.scale.setScalar(0.25); c.rotation.set(0, Math.random() * 6.28, 0); c.position.set(x, 0, z); delete c.updateMatrixWorld; c.visible = true;
   Object.assign(c.userData, { home: c.position.clone(), goal: null, wait: Math.random() * 3, frz: false, far: false, stun: 0, kind: o.kind || null, zombie: o.kind === 'zombie' }); scene.add(c); people.push(c); return c; }
-function roadPathTo(cell, wx, wz, away) { let target = toCell(wx, wz, T.cols, T.rows);
-  if (away) { let best = null, bd = -1; for (let k = 0; k < 12; k++) { const c = T.roads[(Math.random() * T.roads.length) | 0]; const w = toWorld(c[0], c[1], T.cols, T.rows); const d = Math.hypot(w.x - wx, w.z - wz); if (d > bd) { bd = d; best = c; } } target = { cx: best[0], cy: best[1] }; }
-  if (T.maze[target.cy]?.[target.cx] !== false) { let best = null, bd = 1e9; for (const c of T.roads) { const d = Math.abs(c[0] - target.cx) + Math.abs(c[1] - target.cy); if (d < bd) { bd = d; best = c; } } target = { cx: best[0], cy: best[1] }; }
-  return findPath(T.maze, { cx: cell[0], cy: cell[1] }, target).slice(0, 14); }
+function roadPathTo(cell, wx, wz, away) { let target = toCell(wx, wz, T.cols, T.rows); const R = roadsOf(T.maze), RC = driveList(T.maze, T.roads); /* (only real roads when the town marks them: maze.drive) */
+  if (away) { let best = null, bd = -1; for (let k = 0; k < 12; k++) { const c = RC[(Math.random() * RC.length) | 0]; const w = toWorld(c[0], c[1], T.cols, T.rows); const d = Math.hypot(w.x - wx, w.z - wz); if (d > bd) { bd = d; best = c; } } target = { cx: best[0], cy: best[1] }; }
+  if (R[target.cy]?.[target.cx] !== false) { let best = null, bd = 1e9; for (const c of RC) { const d = Math.abs(c[0] - target.cx) + Math.abs(c[1] - target.cy); if (d < bd) { bd = d; best = c; } } target = { cx: best[0], cy: best[1] }; }
+  return findPath(R, { cx: cell[0], cy: cell[1] }, target).slice(0, 14); }
 const traffic = createTraffic(), LO = { x: 0, z: 0 }; /* cars and tanks don't drive through each other (vehicleHits.js) */
-function followPath(o, speed, dt, lane = false) { if (!o.path.length) return false; const [cx, cy] = o.path[0], w = toWorld(cx, cy, T.cols, T.rows); if (lane && o.cell) { const c = toWorld(o.cell[0], o.cell[1], T.cols, T.rows); laneOff(c.x, c.z, w.x, w.z, LO); w.x += LO.x; w.z += LO.z; } /* on the right-hand side of the street */ const g = o.g, dx = w.x - g.position.x, dz = w.z - g.position.z, d = Math.hypot(dx, dz);
-  if (d < 0.25) { o.cell = o.path.shift(); return true; } const st = Math.min(d, speed * dt); g.position.x += dx / d * st; g.position.z += dz / d * st; const want = Math.atan2(dx, dz); let dr = want - g.rotation.y; dr = Math.atan2(Math.sin(dr), Math.cos(dr)); g.rotation.y += dr * Math.min(1, dt * 8); return true; }
+/* along the path on smooth lines through the cells: round the corners in lane, never snapping (src/town/drive.js) */
+function followPath(o, speed, dt, lane = false) { return follow(o, speed, dt, optsOf(T.maze, T.cols, T.rows, lane ? LANE : 0)); }
 function buildWorld() {
   if (T) { scene.remove(T.city.group); twisters.clear(); fx.clear(); poiFx.clear(); rays.clear(); for (const p of people) scene.remove(p); for (const o of drivers) scene.remove(o.g);
     disposeTree(T.city.group); for (const c of [...people, ...poolP, ...lifted.map((l) => l.c)]) disposeTree(c); for (const o of drivers) disposeTree(o.g); }
   for (const l of lifted) scene.remove(l.c); lifted.length = 0; army.clear(); foes.clear(); for (const b of blasts) b.remove(); blasts.length = 0; sinking.length = 0;
   forceSeason(seasonChoice() !== 'random' ? seasonChoice() : level >= 5 ? 'none' : ['none', 'halloween', 'christmas', 'july4'][(Math.random() * 4) | 0]); /* Random leaves the two biggest towns plain: they are busy enough */
-  T = buildTown(scene, { size: L().size, pois: L().pois, nuclear: level >= 3, hemi, sun }); twisters.setBounds(T.lim);
+  T = buildTown(scene, { size: L().size, pois: L().pois, nuclear: level >= 3, hemi, sun, level }); twisters.setBounds(T.lim);
   buildings = T.buildings; totalB = buildings.length; bDone = 0; pois = T.pois;
   // which buildings stand in each cell (what the automatic ray looks for round the saucer)
-  bGrid.clear(); for (const x of buildings) { const c = toCell(x.pos.x, x.pos.z, T.cols, T.rows), k = c.cy * T.cols + c.cx; let l = bGrid.get(k); if (!l) bGrid.set(k, (l = [])); l.push(x); }
+  bGrid.clear(); for (const x of buildings) for (const k of cellsOf(x)) { let l = bGrid.get(k); if (!l) bGrid.set(k, (l = [])); l.push(x); } /* (a big building: under every cell it covers) */
   // the solid ones (BLD): taller than the saucer's underside in this town. bAt: the tallest on each street square. bx, bz: half its walls' size
   { const top = flyY() - BLD.under - BLD.margin; bAt = new Array(T.cols * T.rows).fill(null); rtKey = -1;
-    for (const x of buildings) { x.solid = x.h > top; x.bx = Math.max(0.5, (x.box.max.x - x.box.min.x) / 2); x.bz = Math.max(0.5, (x.box.max.z - x.box.min.z) / 2); if (!x.solid) continue; const c = toCell(x.pos.x, x.pos.z, T.cols, T.rows); if (c.cx < 0 || c.cy < 0 || c.cx >= T.cols || c.cy >= T.rows) continue; const k = c.cy * T.cols + c.cx; if (!bAt[k] || bAt[k].h < x.h) bAt[k] = x; } }
+    for (const x of buildings) { x.solid = x.h > top; x.bx = Math.max(0.5, (x.box.max.x - x.box.min.x) / 2); x.bz = Math.max(0.5, (x.box.max.z - x.box.min.z) / 2); if (!x.solid) continue; for (const k of cellsOf(x)) if (!bAt[k] || bAt[k].h < x.h) bAt[k] = x; } }
   // each big target's box, for tapping it
   for (const k in pois) { const P = pois[k], box = new THREE.Box3(); for (const hz of P.hz) for (const p of hz.parts || []) box.expandByObject(p); if (box.isEmpty() || box.getSize(V3()).length() > 40) box.setFromCenterAndSize(P.center.clone().setY(1.2), V3(3, 2.4, 3)); P.box = box; }
   // people: small crowds out on the streets (more than in Tornado Time!: here they are what keeps you flying)
   people = []; poolP.length = 0; const rng = T.rng, big = T.cols / 21, groups = Math.min(150, Math.round(46 * Math.pow(big, 1.5)));
   for (let g = 0; g < groups; g++) { const [x, y] = T.roads[(rng() * T.roads.length) | 0]; const w = toWorld(x, y, T.cols, T.rows); if (Math.hypot(w.x, w.z) < 6) continue; const n = 2 + ((rng() * 3) | 0); for (let i = 0; i < n; i++) addPerson(w.x + (rng() - 0.5) * 1.6, w.z + (rng() - 0.5) * 1.6); }
   // traffic
-  drivers = []; traffic.clear(); for (let i = 0; i < 6 + 2 * (level - 1); i++) { const [x, y] = T.roads[(rng() * T.roads.length) | 0], w = toWorld(x, y, T.cols, T.rows); if (Math.hypot(w.x, w.z) < 5) continue; const c = makeCar(...skinnedCarArgs([0xc23b3b, 0x4f8fd6, 0xe8d54a, 0xd8dde0, 0x3a8a5a][(rng() * 5) | 0])); mergeParts(c); /* a dozen pieces become three draws */ c.scale.setScalar(0.8); c.position.set(w.x, 0, w.z); scene.add(c); drivers.push({ g: c, cell: [x, y], path: [], speed: 3 + rng() * 1.5 }); }
+  drivers = []; traffic.clear(); const RD = driveList(T.maze, T.roads); for (let i = 0; i < 6 + 2 * (level - 1); i++) { const [x, y] = RD[(rng() * RD.length) | 0], w = toWorld(x, y, T.cols, T.rows); if (Math.hypot(w.x, w.z) < 5) continue; const c = makeCar(...skinnedCarArgs([0xc23b3b, 0x4f8fd6, 0xe8d54a, 0xd8dde0, 0x3a8a5a][(rng() * 5) | 0])); mergeParts(c); /* a dozen pieces become three draws */ c.scale.setScalar(0.8); c.position.set(w.x, 0, w.z); scene.add(c); drivers.push({ g: c, cell: [x, y], path: [], speed: 3 + rng() * 1.5 }); }
 }
 // people bump into buildings (a grid of the obstacles, rebuilt when one is knocked down)
 let obsGrid = null, obsN = -1; const OG = 6;
-function obstaclesNear(x, z) { const list = T.city.obstacles; if (list.length !== obsN || !obsGrid) { obsN = list.length; obsGrid = new Map(); for (const o of list) { const k = Math.floor(o.x / OG) + ',' + Math.floor(o.z / OG); let b = obsGrid.get(k); if (!b) obsGrid.set(k, (b = [])); b.push(o); } }
-  const gx = Math.floor(x / OG), gz = Math.floor(z / OG), out = []; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const b = obsGrid.get((gx + i) + ',' + (gz + j)); if (b) out.push(...b); } return out; }
+function obstaclesNear(x, z) { const list = T.city.obstacles; if (list.length !== obsN || !obsGrid) { obsN = list.length; obsGrid = new Map(); for (const o of list) { const x0 = Math.floor((o.x - o.hw) / OG), x1 = Math.floor((o.x + o.hw) / OG), z0 = Math.floor((o.z - o.hd) / OG), z1 = Math.floor((o.z + o.hd) / OG); for (let gx = x0; gx <= x1; gx++) for (let gz = z0; gz <= z1; gz++) { const k = gx + ',' + gz; let b = obsGrid.get(k); if (!b) obsGrid.set(k, (b = [])); b.push(o); } } }
+  const gx = Math.floor(x / OG), gz = Math.floor(z / OG), out = []; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const b = obsGrid.get((gx + i) + ',' + (gz + j)); if (b) for (const o of b) if (!out.includes(o)) out.push(o); } return out; }
 function collidePerson(c) { const p = c.position, r = 0.15; for (const o of obstaclesNear(p.x, p.z)) { const dx = p.x - o.x, dz = p.z - o.z; if (Math.abs(dx) > o.hw + r || Math.abs(dz) > o.hd + r) continue; const qx = o.hw + r - Math.abs(dx), qz = o.hd + r - Math.abs(dz); if (qx < qz) p.x += Math.sign(dx || 1) * qx; else p.z += Math.sign(dz || 1) * qz; }
   const b = T.lim; p.x = Math.max(-b.x - 1, Math.min(b.x + 1, p.x)); p.z = Math.max(-b.z - 1, Math.min(b.z + 1, p.z)); }
-const dropObstacle = (p) => { const i = T.city.obstacles.findIndex((o) => Math.abs(o.x - p.x) < 0.3 && Math.abs(o.z - p.z) < 0.3); if (i >= 0) T.city.obstacles.splice(i, 1); };
+const dropObstacle = (p) => { const i = T.city.obstacles.findIndex((o) => !o.water && !o.edge && Math.abs(o.x - p.x) < 0.3 && Math.abs(o.z - p.z) < 0.3); if (i >= 0) T.city.obstacles.splice(i, 1); };
+/* the cells a building covers (one for an ordinary building; a big one of the designed towns covers up to 3 x 3), as cell indexes */
+function cellsOf(x) { const out = [], cols = T.cols, rows = T.rows, a = toCell(x.box.min.x + 0.2, x.box.min.z + 0.2, cols, rows), b = toCell(x.box.max.x - 0.2, x.box.max.z - 0.2, cols, rows);
+  if (!x.foot) { const c = toCell(x.pos.x, x.pos.z, cols, rows); if (c.cx >= 0 && c.cy >= 0 && c.cx < cols && c.cy < rows) out.push(c.cy * cols + c.cx); return out; }
+  for (let cy = Math.max(0, a.cy); cy <= Math.min(rows - 1, b.cy); cy++) for (let cx = Math.max(0, a.cx); cx <= Math.min(cols - 1, b.cx); cx++) out.push(cy * cols + cx); return out; }
+/* how far a point is from a building, as the old centre distance reads: a big building (userData.foot) is measured to its walls, plus the old half width (1.15) */
+const bDist = (x, px, pz) => (x.foot ? Math.hypot(Math.max(0, Math.abs(px - x.pos.x) - x.foot.hw), Math.max(0, Math.abs(pz - x.pos.z) - x.foot.hd)) + 1.15 : Math.hypot(x.pos.x - px, x.pos.z - pz));
+const wsplash = (x, z, size) => !!(T && T.water && T.water.splash(x, z, size)); /* a splash where it lands, when that is water (src/town/water.js) */
 
 // ---------- screen helpers, score, popups, banners, game-time timers ----------
 const toScreen = (p, y = 0) => { const v = V3(p.x, y, p.z).project(CF.view(cam)); return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight, on: Math.abs(v.x) < 0.86 && v.y > -0.8 && v.y < 0.62 && v.z < 1 }; };
@@ -313,7 +322,7 @@ function walkerLook(dt) { const u = ship.body.userData, sp = Math.hypot(ship.vel
   if (state === 'play') for (const p of steps) { stats.steps = (stats.steps || 0) + 1; stomp(p); } }
 // a foot comes down: whatever building it lands on takes a hit (as the kaiju's do); dust and a thud
 function stomp(p) { if (WALK()) shows.foot(p); fx.sparks(V3(p.x, 0.2, p.z), 5, { c: [0xb8a888, 0x8a7a68], speed: 2, up: 1.5, life: 0.5 }); if (toScreen(p).on) { sfx.stomp ? sfx.stomp(2) : sfx.pop(); jolt(0.06); }
-  if (!T) return; const cols = T.cols, c = toCell(p.x, p.z, cols, T.rows); for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const l = bGrid.get((c.cy + j) * cols + c.cx + i); if (l) for (const x of l) { if (x.done) continue; const b = x.box; if (p.x > b.min.x - 0.7 && p.x < b.max.x + 0.7 && p.z > b.min.z - 0.7 && p.z < b.max.z + 0.7) { hitBuilding(x, p.clone().setY(Math.min(x.h, 1.5))); stats.stomps = (stats.stomps || 0) + 1; } } } }
+  if (!T) return; wsplash(p.x, p.z, 1.2); const cols = T.cols, c = toCell(p.x, p.z, cols, T.rows), seen = new Set(); for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const l = bGrid.get((c.cy + j) * cols + c.cx + i); if (l) for (const x of l) { if (x.done || seen.has(x)) continue; seen.add(x); const b = x.box; if (p.x > b.min.x - 0.7 && p.x < b.max.x + 0.7 && p.z > b.min.z - 0.7 && p.z < b.max.z + 0.7) { hitBuilding(x, p.clone().setY(Math.min(x.h, 1.5))); stats.stomps = (stats.stomps || 0) + 1; } } } }
 // the searchlight: anyone (or any car, or soldier) standing in it for WALK_HOLD seconds is beamed up
 const inLight = (q) => { const f = ship.face, dx = q.x - ship.x, dz = q.z - ship.z, along = dx * Math.sin(f) + dz * Math.cos(f), lat = Math.abs(dx * Math.cos(f) - dz * Math.sin(f)); return along > 0.4 && along < WALK_REACH + 0.6 && lat < 0.5 + along * 0.2; };
 function walkerBeam(dt) { const u = ship.body.userData; let n = 0;
@@ -424,7 +433,7 @@ function swShot(tgt, to) { if (sw >= 3) { const k = sw - 3; if (swN[k] > 0) { sw
 function fireAt(tgt, o = {}) { if (tgt.ok && !tgt.ok()) return false; if (!o.auto && tgt.kind === 'poi') autoGun(poiNeed(tgt.k)); shotLv = o.auto ? 0 : sw; /* (the gun this shot is: a big target needs one of its E level) */ /* already gone (a waiting shot drops it) */ if (!o.auto) { if (rayCd > 0 || !inReach(tgt)) return false; rayCd = RAY_CD; stats.shots = (stats.shots || 0) + 1; } else stats.auto = (stats.auto || 0) + 1;
   const from = eyePos(), to = tgt.pos.clone(); rays.fire(from, to); (WALK() || sk.hit(to)); shows.shot(spotNear(to), !!o.auto, AIR_K.has(tgt.kind) || to.y > 4.5, to);
   // where every ray lands (taps and automatic shots alike)
-  fx.flash(to, o.auto ? 0.6 : 0.9, 0xff9af0); fx.sparks(to, o.auto ? 7 : 12, { c: [0xffffff, 0xff5ae0], speed: 6, up: 4, life: 0.45 }); fx.glow(to, o.auto ? 1.4 : 2, 0xff3ad0, 0.4, 0.7);
+  if (to.y < 0.6) wsplash(to.x, to.z, o.auto ? 0.8 : 1.4); /* (a shot into a river or the sea throws up water) */ fx.flash(to, o.auto ? 0.6 : 0.9, 0xff9af0); fx.sparks(to, o.auto ? 7 : 12, { c: [0xffffff, 0xff5ae0], speed: 6, up: 4, life: 0.45 }); fx.glow(to, o.auto ? 1.4 : 2, 0xff3ad0, 0.4, 0.7);
   if (o.auto) sfx.rayLite(); else { sfx.ray(); sfx.zap(0.6); jolt(0.08); /* (every shot has its laser sound: a pew for each automatic one) */ ship.vel.addScaledVector(V3(ship.x - to.x, 0, ship.z - to.z).normalize(), 0.6); } // a little kick back
   tgt.hit(); if (!o.auto) swShot(tgt, to); return true; }
 // the ray's own shots: the nearest standing building the saucer is over or right beside, every AUTO_CD (free). Aimed at the
@@ -443,8 +452,8 @@ function hitBuilding(x, at) { if (x.done) return; x.hp--;
   if (x.hp > 0) { fx.ignite(V3(x.pos.x, Math.min(x.h * 0.7, 4), x.pos.z), 0.7, 5); fx.puff('smoke', at, 0.8); fx.sparks(at, 10, { speed: 5, up: 3, life: 0.5 }); popup(x.pos.clone().setY(x.h * 0.6), 'CRACKED! ' + x.hp + ' MORE', '#ffd24a'); sfx.crunch(); jolt(0.12); }
   else crumble(x, V3(ship.x, 0, ship.z));
   // the ray's splash: anything else right where it lands takes a hit too
-  for (const y of buildings) if (y !== x && !y.done && Math.hypot(y.pos.x - at.x, y.pos.z - at.z) < 1.1) { y.hp--; if (y.hp <= 0) crumble(y, at); }
-  if (fireBoost) for (const y of buildings) if (!y.done && y.burnT == null && Math.hypot(y.pos.x - at.x, y.pos.z - at.z) < 2.6) ignite(y);
+  for (const y of buildings) if (y !== x && !y.done && bDist(y, at.x, at.z) < 1.1) { y.hp--; if (y.hp <= 0) crumble(y, at); }
+  if (fireBoost) for (const y of buildings) if (!y.done && y.burnT == null && bDist(y, at.x, at.z) < 2.6) ignite(y);
   if (T.city.knock(at.x, at.z, 1.2, 0, 0)) T.freeKnocked(); }
 const free = (o) => T.free(o);
 // a building comes down: it cracks, then bursts into pieces of itself, and the people inside run out into the street
@@ -454,18 +463,22 @@ function crumble(x, from, label = '') { addPower(EP.building);
   fx.puff('smoke', V3(x.pos.x, 0.8, x.pos.z), 1.2 + x.h * 0.15); for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.28 + Math.random(); fx.dust({ x: x.pos.x + Math.cos(a) * 1.1, y: 0, z: x.pos.z + Math.sin(a) * 1.1 }, 0.8 + x.h * 0.12, Math.cos(a) * 2, Math.sin(a) * 2); }
   jolt(Math.min(0.45, 0.1 + x.h * 0.05)); award(x.pts, x.pos, label); sfx.crunch(x.h > 5); if (x.h > 5) { sfx.boom(); flashT = Math.max(flashT, 0.08); }
   spill(x.pos, 1 + (x.h > 3 ? 1 : 0) + (Math.random() < 0.4 ? 1 : 0)); }
+/* the water under the craft: the saucer's downdraught ripples it (stronger low and fast, and with the beam on), the walker wades; baby twisters of a skin stir it as storms */
+function waterTick() { const W = T && T.water; if (!W || !ship.alive) return; const sp = Math.min(1, Math.hypot(ship.vel.x, ship.vel.z) / SPEED);
+  if (WALK()) W.stir(ship.x, ship.z, 2.2, 0.5 + 0.5 * sp, 'wade'); else W.stir(ship.x, ship.z, beamOn ? 2.6 : 2.0, Math.min(1, (beamOn ? 0.7 : 0.4) + 0.3 * sp + Math.max(0, 5 - ship.y) * 0.1), 'hover');
+  for (const b of twisters.babies || []) if (b.g && b.g.parent) W.stir(b.g.position.x, b.g.position.z, Math.max(0.6, b.g.scale.x * 2.2), 0.7, 'storm'); }
 // people pour out of a building that comes down (a few at a time, so the town never fills up)
 function spill(at, n) { if (people.length > 520) return; for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, r = 1.4 + Math.random() * 1.2, c = addPerson(at.x + Math.cos(a) * r, at.z + Math.sin(a) * r); collidePerson(c); c.userData.stun = played + 0.4; } }
 // a blast on the ground: the buildings in it come down, the army in it is done for, people are knocked off their feet
 function blast(c, r, o = {}) { let n = 0; if (!T) return 0;
-  for (const x of buildings) { if (x.done) continue; if (Math.hypot(x.pos.x - c.x, x.pos.z - c.z) < r + 0.9) { crumble(x, o.from || c, o.label); n++; } }
+  wsplash(c.x, c.z, Math.min(4, 1 + r * 0.5)); for (const x of buildings) { if (x.done) continue; if (bDist(x, c.x, c.z) < r + 0.9) { crumble(x, o.from || c, o.label); n++; } }
   army.hitArea(c, r); foes.hitAt(c, r); for (const p of people) if (Math.hypot(p.position.x - c.x, p.position.z - c.z) < r + 1.5) p.userData.stun = played + 2;
   for (let i = drivers.length - 1; i >= 0; i--) { const q = drivers[i].g.position; if (Math.hypot(q.x - c.x, q.z - c.z) < r + 0.5) { const d = drivers[i]; drivers.splice(i, 1); blowCar(d.g, q.clone()); } }
   for (const q of skyKnock(T.city, twisters, fx, c.x, c.z, r + 0.5, blastTop(c.y, r))) { stats.cars = (stats.cars || 0) + 1; award(80, q, 'BOOM'); } /* (the Future's flying cars, where the blast is big enough to reach them) */
   if (T.city.knock(c.x, c.z, r, 0, 0)) T.freeKnocked(); return n; }
 function blowCar(g, q) { twisters.scatter([g], q, 6); fx.explode(q.clone().setY(0.4), 1); fx.ignite(q.clone().setY(0.2), 0.7, 5); award(80, q, 'BOOM'); }
 // the army's own shells and rockets that miss the saucer land in town, and what they hit counts for you
-function groundHit(p, kind) { if (state !== 'play') return; let nb = null, nd = kind === 'bullet' ? 0 : 1.6; for (const x of buildings) { if (x.done) continue; const d = Math.hypot(x.pos.x - p.x, x.pos.z - p.z); if (d < nd) { nd = d; nb = x; } }
+function groundHit(p, kind) { if (state !== 'play') return; let nb = null, nd = kind === 'bullet' ? 0 : 1.6; for (const x of buildings) { if (x.done) continue; const d = bDist(x, p.x, p.z); if (d < nd) { nd = d; nb = x; } } if (!nb) wsplash(p.x, p.z, kind === 'bullet' ? 0.3 : 1.5);
   if (nb && --nb.hp <= 0) { crumble(nb, p, 'FRIENDLY FIRE!'); stats.friendly = (stats.friendly || 0) + 1; }
   for (const c of people) if (Math.hypot(c.position.x - p.x, c.position.z - p.z) < 1.2) c.userData.stun = played + 1.5; if (T.city.knock(p.x, p.z, 1, 0, 0)) T.freeKnocked(); }
 // after the fire station goes, a ray sets things alight; a building that burns out comes down, and the fire spreads
@@ -500,7 +513,7 @@ function setupPoiHud() {
   for (const k of poiOrder) { const a = document.createElement('div'); a.className = 'poiArrow ready'; a.innerHTML = '<i>➤</i><em>' + POI[k].icon + '</em>'; document.body.appendChild(a); pois[k].arrow = a; pois[k].chip = $('poi_' + k); pois[k].chip.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); goToPoi(k); }); }
   addPoiMarks();
   const c = document.createElement('canvas'); c.width = T.cols * 4; c.height = T.rows * 4; const g = c.getContext('2d'); g.fillStyle = '#24403c'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#8fb0aa';
-  for (let y = 0; y < T.rows; y++) for (let x = 0; x < T.cols; x++) if (!T.maze[y][x]) g.fillRect(x * 4, y * 4, 4, 4); mapBase = c; mapT = 0;
+  if (T.plan) paintMiniMap(g, T.maze, 4); /* a designed town: water, fields, roads and buildings told apart */ else for (let y = 0; y < T.rows; y++) for (let x = 0; x < T.cols; x++) if (!T.maze[y][x]) g.fillRect(x * 4, y * 4, 4, 4); mapBase = c; mapT = 0;
 }
 const poiGoal = () => Math.max(1, Math.ceil(poiOrder.length * 0.6)), poisDone = () => poiOrder.filter((k) => pois[k].done).length; // the big targets a town needs taken out
 const poiNeed = (k) => Math.max(2, Math.min(5, POI[k].hp - 1)); // the E level of gun a big target takes: the tougher the target, the bigger the gun
@@ -531,7 +544,7 @@ function wreckPoi(k) { addPower(EP.poi);
 const NUKE_R = 20, blasts = [];
 function goNuke(c, R0 = NUKE_R, look = null) { /* look: the skin's nuke (shows.nukeBody): its shockwave in the skin's colours, no orange mushroom */ const at = V3(c.x, 0, c.z); let done = 0; if (R0 !== NUKE_R) { flashT = Math.max(flashT, 0.8); jolt(1); sfx.boom(); }
   blasts.push(nukeBlast(scene, at, R0, { kind: 'nuke', secs: 1.8, look, onRadius: (r) => { if (r - done < 1.2) return; done = r;
-    for (const x of buildings) if (!x.done && Math.hypot(x.pos.x - at.x, x.pos.z - at.z) < r) crumble(x, at);
+    for (const x of buildings) if (!x.done && bDist(x, at.x, at.z) - (x.foot ? 1.15 : 0) < r) crumble(x, at); if (T && T.water) { T.water.splash(at.x + (Math.random() - 0.5) * r, at.z + (Math.random() - 0.5) * r, 4); T.water.stir(at.x, at.z, r, 1, 'storm'); }
     army.hitArea(at, r); foes.hitAt(at, r); for (const p of people) if (Math.hypot(p.position.x - at.x, p.position.z - at.z) < r) p.userData.stun = played + 6;
     for (let i = drivers.length - 1; i >= 0; i--) { const q = drivers[i].g.position; if (Math.hypot(q.x - at.x, q.z - at.z) < r) { const d = drivers[i]; drivers.splice(i, 1); blowCar(d.g, q.clone()); } } for (const q of skyKnock(T.city, twisters, fx, at.x, at.z, r)) { stats.cars = (stats.cars || 0) + 1; award(80, q, 'BOOM'); } } })); }
 function lights(v) { for (const x of buildings) for (const m of x.b.userData.fade || []) if (m.emissiveIntensity != null) { if (m.userData.glow0 == null) m.userData.glow0 = m.emissiveIntensity; m.emissiveIntensity = m.userData.glow0 * v; } setBakedGlow(v); }
@@ -866,7 +879,7 @@ function update(dt) {
   if (cardUp && !coachBusy()) { cardUp = false; curCard = null; cardShutAt = played; } /* a first-time card has just been closed */
   coachBU(); if (played > 30) tip('bu_map', '🗺️ Tap the minimap to fly across town. Green dots are people.');
   /* the beam comes down by itself once people have stayed in the circle under the saucer for a second, and stays on while there are people about */ { let near = false; if (ship.alive && state === 'play') for (const c of people) if (Math.hypot(c.position.x - ship.x, c.position.z - ship.z) < PULL_R * 0.8) { near = true; break; } if (!near && ship.alive && state === 'play') for (const d of drivers) if (Math.hypot(d.g.position.x - ship.x, d.g.position.z - ship.z) < PULL_R * 0.8) { near = true; break; } /* (a car counts too) */ if (!near && ship.alive && state === 'play') { const q = army.minis.beamSpot(); if (q && Math.hypot(q.x - ship.x, q.z - ship.z) < PULL_R * 0.8) near = true; } /* (and the General's) */ hoverT = near ? hoverT + dt : 0; autoBeamT = hoverT >= AUTO_BEAM ? 0.45 : Math.max(0, autoBeamT - dt); }
-  beamOn = (beamHeld || autoBeamT > 0) && ship.alive; if (WALK() && ship.alive) walkerBeam(dt); if (swapIn > 0) { ship.vel.set(0, 0, 0); ship.center.set(ship.x, ship.y, ship.z); } else fly(dt); shoveTick(dt); shipLook(dt); (WALK() || sk.tick(dt, ship)); shows.tick(dt); swapTick(dt); /* (while the new skin swoops in, it isn't steered) */
+  beamOn = (beamHeld || autoBeamT > 0) && ship.alive; if (WALK() && ship.alive) walkerBeam(dt); if (swapIn > 0) { ship.vel.set(0, 0, 0); ship.center.set(ship.x, ship.y, ship.z); } else fly(dt); shoveTick(dt); shipLook(dt); (WALK() || sk.tick(dt, ship)); shows.tick(dt); swapTick(dt); waterTick(dt); /* (while the new skin swoops in, it isn't steered) */
   boostT -= dt; nukeT = Math.max(0, nukeT - dt); blindT = Math.max(0, blindT - dt); rayCd -= dt;
   /* (flying costs nothing now: power, the E bar, is the only health) */
   const sx = ship.x, sz = ship.z, bl = ship.y - 0.42 * SHIP_SCALE; beam.g.position.set(sx, bl, sz); beam.update(dt, bl, GRAB_R, beamOn);

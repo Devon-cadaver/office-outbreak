@@ -43,6 +43,8 @@ import { createPoiFx } from './poiFx.js';
 import { buildOutskirts } from '../outskirts.js';
 import { createPreviews } from '../livePreview.js';
 import { createTraffic, laneOff, wreck, wreckTick } from '../vehicleHits.js';
+import { follow, roadsOf, optsOf, LANE } from '../town/drive.js';
+import { planTown, oldTowns, paintMiniMap } from '../town/index.js';
 import { skyKnock, blastTop } from '../skyCars.js';
 
 const $ = (id) => document.getElementById(id);
@@ -71,7 +73,7 @@ const twisters = createTwisters(scene, { onToss: (kind, p, who, vel, o) => storm
 stampVersion($('taStart'));
 const poiFx = createPoiFx(scene, fx, { jolt, popup, flash: (v) => { flashT = Math.max(flashT, v); },
   // the nearest buildings still standing, for the power plant's lightning to jump to (some of them catch fire)
-  arcTargets: (c, r, n) => buildings.filter((x) => !x.done).map((x) => [Math.hypot(x.pos.x - c.x, x.pos.z - c.z), x]).filter((e) => e[0] < r && e[0] > 2).sort((a, b) => a[0] - b[0]).slice(0, n).map(([, x]) => ({ pos: new THREE.Vector3(x.pos.x, Math.min(x.h, 6), x.pos.z), hit: () => { if (!x.done && x.burnT == null && Math.random() < 0.4) ignite(x); } })) }); // each big target goes up in its own way
+  arcTargets: (c, r, n) => buildings.filter((x) => !x.done).map((x) => [bDist(x, c.x, c.z), x]).filter((e) => e[0] < r && e[0] > 2).sort((a, b) => a[0] - b[0]).slice(0, n).map(([, x]) => ({ pos: new THREE.Vector3(x.pos.x, Math.min(x.h, 6), x.pos.z), hit: () => { if (!x.done && x.burnT == null && Math.random() < 0.4) ignite(x); } })) }); // each big target goes up in its own way
 
 // ---------- tuning ----------
 const S0 = 0.42, MAX_S = 3; // tornado scale at size 1, and the final size (3x)
@@ -103,19 +105,17 @@ const rankOf = (s) => Math.min(5, Math.floor(((s - 1) / (MAX_S - 1)) * 5 + 0.02)
 
 // ---------- world ----------
 let cols, rows, maze, city, buildings = [], people = [], cars = [], pois = {}, hMax = 3, massTarget = 1, totalB = 1;
-let roadCells = [], drivers = [], soldiers = [], tanks = [], shots = [];
+let roadCells = [], driveCells = [], drivers = [], soldiers = [], tanks = [], shots = [];
 function roadPathTo(cell, wx, wz, away) {
   // a route along the streets toward (or away from) a point
-  let target = toCell(wx, wz, cols, rows); if (away) { let best = null, bd = -1; for (let k = 0; k < 12; k++) { const c = roadCells[(Math.random() * roadCells.length) | 0]; const w = toWorld(c[0], c[1], cols, rows); const d = Math.hypot(w.x - wx, w.z - wz); if (d > bd) { bd = d; best = c; } } target = { cx: best[0], cy: best[1] }; }
-  if (maze[target.cy]?.[target.cx] !== false) { let best = null, bd = 1e9; for (const c of roadCells) { const d = Math.abs(c[0] - target.cx) + Math.abs(c[1] - target.cy); if (d < bd) { bd = d; best = c; } } target = { cx: best[0], cy: best[1] }; }
-  return findPath(maze, { cx: cell[0], cy: cell[1] }, target).slice(0, 14);
+  const R = roadsOf(maze), RC = driveCells.length ? driveCells : roadCells; /* (only real roads when the town marks them: maze.drive) */
+  let target = toCell(wx, wz, cols, rows); if (away) { let best = null, bd = -1; for (let k = 0; k < 12; k++) { const c = RC[(Math.random() * RC.length) | 0]; const w = toWorld(c[0], c[1], cols, rows); const d = Math.hypot(w.x - wx, w.z - wz); if (d > bd) { bd = d; best = c; } } target = { cx: best[0], cy: best[1] }; }
+  if (R[target.cy]?.[target.cx] !== false) { let best = null, bd = 1e9; for (const c of RC) { const d = Math.abs(c[0] - target.cx) + Math.abs(c[1] - target.cy); if (d < bd) { bd = d; best = c; } } target = { cx: best[0], cy: best[1] }; }
+  return findPath(R, { cx: cell[0], cy: cell[1] }, target).slice(0, 14);
 }
 const traffic = createTraffic(), LO = { x: 0, z: 0 }; /* cars, vans and tanks don't drive through each other (vehicleHits.js) */
-function followPath(o, speed, dt, lane = false) {
-  if (!o.path.length) return false; const [cx, cy] = o.path[0]; const w = toWorld(cx, cy, cols, rows); const g = o.g;
-  if (lane && o.cell) { const c = toWorld(o.cell[0], o.cell[1], cols, rows); laneOff(c.x, c.z, w.x, w.z, LO); w.x += LO.x; w.z += LO.z; } /* on the right-hand side of the street */ const dx = w.x - g.position.x, dz = w.z - g.position.z, d = Math.hypot(dx, dz);
-  if (d < 0.25) { o.cell = o.path.shift(); return true; } const st = Math.min(d, speed * dt); g.position.x += dx / d * st; g.position.z += dz / d * st; const want = Math.atan2(dx, dz); let dr = want - g.rotation.y; dr = Math.atan2(Math.sin(dr), Math.cos(dr)); g.rotation.y += dr * Math.min(1, dt * 8); return true;
-}
+/* along the path on smooth lines through the cells: round the corners in lane, never snapping (src/town/drive.js); lane: on the right-hand side of the street (cars), else down the middle (tanks) */
+function followPath(o, speed, dt, lane = false) { return follow(o, speed, dt, optsOf(maze, cols, rows, lane ? LANE : 0)); }
 const tracerGeo = new THREE.BoxGeometry(0.05, 0.05, 0.5), tracerMat = new THREE.MeshBasicMaterial({ color: 0xffe27a }), shellGeo = new THREE.SphereGeometry(0.12, 8, 6), shellMat = new THREE.MeshBasicMaterial({ color: 0xffb04a });
 function fireAt(from, big) {
   // shots fly at the storm and burst against it; a tornado shrugs off bullets and shells alike
@@ -128,7 +128,8 @@ function buildWorld() {
   if (city) { scene.remove(city.group); twisters.clear(); fx.clear(); poiFx.clear(); for (const p of people) scene.remove(p); }
   for (const b of swept) scene.remove(b.m); swept.length = 0; sweptN.person = sweptN.car = 0;
   cols = rows = L().size; const seed = (Math.random() * 1e6) | 0; const rng = mulberry32(seed); const big = cols / 21; forceSeason(seasonFor());
-  maze = generateMaze(cols, rows, Math.floor(cols * rows * 0.12), rng);
+  if (!oldTowns()) maze = planTown((level - 1) % 6, cols, seed, { poiN: L().pois, nuclear: level >= 3 }); /* one of the six designed towns (src/town); ?town=old: the old street maze below */
+  else { maze = generateMaze(cols, rows, Math.floor(cols * rows * 0.12), rng);
   const mid = (cols - 1) / 2; for (let i = 1; i < cols - 1; i++) { maze[mid][i] = false; maze[i][mid] = false; } maze.avenues = { row: mid, col: mid };
   if (cols >= 33) for (const q of [Math.round((cols - 1) / 4) | 1, Math.round((cols - 1) * 3 / 4) | 1]) for (let i = 1; i < cols - 1; i++) { maze[q][i] = false; maze[i][q] = false; }
   // the fairground: three rides side by side on the south side, facing an open street
@@ -143,32 +144,32 @@ function buildWorld() {
   for (const k of want) { let at = null; // as far from the others as the map allows, never right on top of the storm's start
     for (let sep = cols * 0.35; !at && sep >= 2; sep *= 0.8) for (let t = 0; t < 60 && !at; t++) { const x = 2 + ((rng() * (cols - 4)) | 0), y = 2 + ((rng() * (rows - 4)) | 0); if (Math.abs(x - mid) + Math.abs(y - mid) <= cols * 0.2) continue; const n = near(x, y); if (n && !cells.has(n[1] * cols + n[0]) && taken.every(([ax, ay]) => Math.abs(ax - n[0]) + Math.abs(ay - n[1]) > sep)) at = n; }
     if (!at) continue; taken.push(at); cells.add(at[1] * cols + at[0]); forced.set(at[1] * cols + at[0], k); }
-  maze.forcedLandmarks = forced;
+  maze.forcedLandmarks = forced; }
   twisters.setBounds(toWorld(cols - 1, rows - 1, cols, rows));
-  hemi.intensity = 1.7; sun.intensity = 0.9; city = buildCity(scene, maze, 3 + (seed % 9973)); buildOutskirts(scene, cols, rows, seed); city.season.light(hemi, sun, scene); city.detail.clouds.visible = false; city.detail.clouds.material.opacity = 0;
+  hemi.intensity = 1.7; sun.intensity = 0.9; city = buildCity(scene, maze, 3 + (seed % 9973)); buildOutskirts(scene, cols, rows, seed, maze.plan); twisters.setWater(city.water || null); city.season.light(hemi, sun, scene); city.detail.clouds.visible = false; city.detail.clouds.material.opacity = 0;
   // targets
   pois = {}; for (const hz of city.hazards) { const k = ['ferris', 'coaster', 'carousel'].includes(hz.type) ? 'fair' : POI[hz.type] ? hz.type : null; if (k) (pois[k] = pois[k] || { hz: [], done: false }).hz.push(hz); }
   for (const k in pois) { const c = new THREE.Vector3(); for (const hz of pois[k].hz) c.add(hz.pos); pois[k].center = c.divideScalar(Math.max(1, pois[k].hz.length)); pois[k].reach = k === 'fair' ? 4.2 : 1.6; }
   // buildings
-  buildings = city.buildings.map((b) => { const obj = b.parent !== city.group ? b.parent : b; const wp = b.getWorldPosition(new THREE.Vector3()); const h = b.userData.h || 2; return { b, obj, pos: wp, h, pts: Math.round((obj === b ? 70 : 55) * h), done: false, shake: 0 }; });
+  buildings = city.buildings.map((b) => { const obj = b.parent !== city.group ? b.parent : b; const wp = b.getWorldPosition(new THREE.Vector3()); const h = b.userData.h || 2, foot = b.userData.foot || null, n = cellsOf(foot); return { b, obj, pos: wp, h, foot, cells: n, pts: Math.round((obj === b ? 70 : 55) * h) * n, done: false, shake: 0 }; }); /* (a big building covering several cells is worth them all) */
   hMax = Math.max(3.2, ...buildings.map((x) => x.h)); totalB = buildings.length;
   // fewer draw calls: each house's pieces and each shop's trim merge into a few meshes (this mode never fades buildings)
   { const anim = new Set(city.season.anim.map((a) => a.m)); for (const x of buildings) { if (x.obj !== x.b) mergeStatic(x.obj, x.obj.children.filter((m) => !anim.has(m)));
     else { const ex = x.b.userData.extras || []; const map = mergeStatic(city.group, ex.filter((m) => !anim.has(m))); if (map.size) { const o = []; for (const e of ex) { const m = map.get(e) || e; if (!o.includes(m)) o.push(m); } x.b.userData.extras = o; } } } }
   freezeCity();
   // people: small crowds out on the streets
-  people = []; const roads = []; for (let y = 1; y < rows - 1; y++) for (let x = 1; x < cols - 1; x++) if (!maze[y][x]) roads.push([x, y]);
+  people = []; const open = []; for (let y = 1; y < rows - 1; y++) for (let x = 1; x < cols - 1; x++) if (!maze[y][x]) open.push([x, y]); const roads = maze.spawn && maze.spawn.length ? maze.spawn.slice() : open; /* (a designed town: people and soldiers on its streets, squares and greens, never in a field, on the railway or the highway) */
   const groups = Math.min(80, Math.round(44 * Math.pow(big, 1.3)));
   for (let g = 0; g < groups; g++) { const [x, y] = roads[(rng() * roads.length) | 0]; const w = toWorld(x, y, cols, rows); if (Math.hypot(w.x, w.z) < 6) continue; const n = 2 + ((rng() * 3) | 0);
     for (let i = 0; i < n; i++) { const c = makeCharacter(['worker', 'pink', 'plaid', 'hivis', 'suit', 'hoodie', 'punk', 'vest'][(rng() * 8) | 0], { skin: townSkin(), look: Math.random() }); c.scale.setScalar(0.25); c.position.set(w.x + (rng() - 0.5) * 1.6, 0, w.z + (rng() - 0.5) * 1.6); c.rotation.y = rng() * 6.28; c.userData.home = c.position.clone(); c.userData.goal = null; c.userData.wait = rng() * 3; scene.add(c); people.push(c); } }
   cars = city.cars.slice();
   // traffic, army squads and tanks
-  roadCells = roads; for (const o of [...drivers, ...soldiers, ...tanks]) scene.remove(o.g || o); drivers = []; soldiers = []; tanks = []; traffic.clear(); for (const s of shots) scene.remove(s.m); shots = [];
-  const farRoad = (min) => { for (let k = 0; k < 60; k++) { const [x, y] = roads[(rng() * roads.length) | 0]; const w = toWorld(x, y, cols, rows); if (Math.hypot(w.x, w.z) > min) return [x, y]; } return roads[0]; };
-  for (let i = 0; i < 9 + 3 * (level - 1); i++) { const [x, y] = farRoad(5); const c = makeCar(...skinnedCarArgs([0xc23b3b, 0x4f8fd6, 0xe8d54a, 0xd8dde0, 0x3a8a5a][(rng() * 5) | 0])); c.scale.setScalar(0.8); const w = toWorld(x, y, cols, rows); c.position.set(w.x, 0, w.z); scene.add(c); drivers.push({ g: c, cell: [x, y], path: [], speed: 3 + rng() * 1.5 }); }
+  roadCells = roads; driveCells = maze.drive ? open.filter(([x, y]) => maze.drive[y]?.[x] === false) : roads; if (!driveCells.length) driveCells = roads; /* (vehicles keep to real roads when the town marks them) */ for (const o of [...drivers, ...soldiers, ...tanks]) scene.remove(o.g || o); drivers = []; soldiers = []; tanks = []; traffic.clear(); for (const s of shots) scene.remove(s.m); shots = [];
+  const farRoad = (min, list = roads) => { for (let k = 0; k < 60; k++) { const [x, y] = list[(rng() * list.length) | 0]; const w = toWorld(x, y, cols, rows); if (Math.hypot(w.x, w.z) > min) return [x, y]; } return list[0]; };
+  for (let i = 0; i < 9 + 3 * (level - 1); i++) { const [x, y] = farRoad(5, driveCells); const c = makeCar(...skinnedCarArgs([0xc23b3b, 0x4f8fd6, 0xe8d54a, 0xd8dde0, 0x3a8a5a][(rng() * 5) | 0])); c.scale.setScalar(0.8); const w = toWorld(x, y, cols, rows); c.position.set(w.x, 0, w.z); scene.add(c); drivers.push({ g: c, cell: [x, y], path: [], speed: 3 + rng() * 1.5 }); }
   for (let sq = 0; sq < 5 + 2 * (level - 1); sq++) { const [x, y] = farRoad(12); const w = toWorld(x, y, cols, rows); for (let i = 0; i < 3; i++) { const s = makeCharacter('vest', { skin: armySkin() }); s.scale.setScalar(0.25); s.position.set(w.x + (i - 1) * 0.5, 0, w.z + (rng() - 0.5) * 0.6); const gun = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 0.6), new THREE.MeshLambertMaterial({ color: 0x22262a })); gun.position.set(0, -0.72, 0.25); s.userData.armR.add(gun); s.userData.cd = rng() * 2; scene.add(s); soldiers.push(s); } }
-  for (let i = 0; i < 3 + (level - 1); i++) { const [x, y] = farRoad(16); const t = isPast() ? buildCannon() : makeTank(isFuture()); if (isFuture()) hoverize(futureTank(t), 0xff4fd8); const w = toWorld(x, y, cols, rows); t.position.set(w.x, 0, w.z); scene.add(t); tanks.push({ g: t, cell: [x, y], path: [], cd: 2 + rng() * 2, repath: 0 }); }
-  massTarget = buildings.reduce((s, x) => s + x.h, 0) * 0.42 * Math.sqrt(1 / big) + 12; // bigger towns: a smaller share grows you to full size
+  for (let i = 0; i < 3 + (level - 1); i++) { const [x, y] = farRoad(16, driveCells); const t = isPast() ? buildCannon() : makeTank(isFuture()); if (isFuture()) hoverize(futureTank(t), 0xff4fd8); const w = toWorld(x, y, cols, rows); t.position.set(w.x, 0, w.z); scene.add(t); tanks.push({ g: t, cell: [x, y], path: [], cd: 2 + rng() * 2, repath: 0 }); }
+  massTarget = buildings.reduce((s, x) => s + x.h * x.cells, 0) * 0.42 * Math.sqrt(1 / big) + 12; // bigger towns: a smaller share grows you to full size
 }
 
 // ---------- frame cost: the static town is sorted into chunks (8x8 cells). A chunk's positions are worked out once and
@@ -181,7 +182,7 @@ function freezeCity() {
   const mark = (o) => { while (o && o.parent && o.parent !== cg) o = o.parent; if (o && o.parent === cg) keep.add(o); };
   liveDeco = city.season.anim.filter((a) => a.bob || a.wave).map((a) => a.m); for (const r of rides) for (const o of [r.wheel, r.platform, ...(r.cars || [])]) if (o) mark(o); for (const s of spinners) mark(s.obj);
   const map = new Map(), bb = new THREE.Box3(), sz = new THREE.Vector3(), ctr = new THREE.Vector3(), span = CHUNK * CELL, ox = cols * CELL / 2, oz = rows * CELL / 2;
-  for (const o of cg.children.slice()) { if (keep.has(o) || o.isLight || o.isPoints) continue; bb.setFromObject(o); if (bb.isEmpty()) { if (!o.isLine) continue; o.getWorldPosition(ctr); bb.setFromCenterAndSize(ctr, sz.set(0.1, 0.1, 0.1)); }
+  for (const o of cg.children.slice()) { if (keep.has(o) || o.isLight || o.isPoints || (o.userData && o.userData.live)) continue; /* (live: the water, the moving parts of big buildings: never chunked or baked) */ bb.setFromObject(o); if (bb.isEmpty()) { if (!o.isLine) continue; o.getWorldPosition(ctr); bb.setFromCenterAndSize(ctr, sz.set(0.1, 0.1, 0.1)); }
     bb.getSize(sz); if (Math.max(sz.x, sz.z) > span * 1.5) continue; bb.getCenter(ctr);
     const key = Math.floor((ctr.x + ox) / span) + ',' + Math.floor((ctr.z + oz) / span); let ch = map.get(key); if (!ch) { ch = new THREE.Group(); ch.isChunk = true; ch.box = new THREE.Box3(); map.set(key, ch); cg.add(ch); } ch.add(o); ch.box.union(bb); }
   // the scenery nothing ever moves (roads, trees, lamps, fences...) is baked into a few meshes per chunk: thousands of
@@ -253,7 +254,10 @@ const swept = [], sweptN = { person: 0, car: 0 }, SWEPT_MAX = { person: 40, car:
 const pullR = (kind) => (kind === 'car' ? reach() * 3.2 + 1.5 : reach() * 4.2 + 2); /* how far the wind reaches */
 const catchRate = (d, kind) => { const k = 1 - d / pullR(kind); return k <= 0 ? 0 : kind === 'car' ? 0.25 + 3 * k * k : 0.4 + 5 * k * k; }; /* chances a second */
 const canSweep = (kind) => sweptN[kind] < SWEPT_MAX[kind] && !!twObj && state === 'play';
-function obsH(o) { if (o.h === undefined) { const b = buildings.find((x) => Math.abs(x.pos.x - o.x) < 0.3 && Math.abs(x.pos.z - o.z) < 0.3); o.h = b ? b.h : o.hw > 1 ? 3 : 0.8; } return o.h; } /* how tall a wall is: fly higher and you're over it */
+/* a building's ground distance from a point: to its walls for a big building (plus the 1.15 every hit test already allows for a one-cell building's half width), to its middle otherwise */
+const cellsOf = (f) => (f ? Math.max(1, Math.round((2 * f.hw + 0.6) / CELL) * Math.round((2 * f.hd + 0.6) / CELL)) : 1);
+function bDist(x, px, pz) { const f = x.foot; if (!f) return Math.hypot(x.pos.x - px, x.pos.z - pz); return Math.hypot(Math.max(0, Math.abs(px - x.pos.x) - f.hw), Math.max(0, Math.abs(pz - x.pos.z) - f.hd)) + 1.15; }
+function obsH(o) { if (o.h === undefined) { const b = buildings.find((x) => Math.abs(x.pos.x - o.x) < 0.3 && Math.abs(x.pos.z - o.z) < 0.3); o.h = b ? b.h : o.hw > 1 ? 3 : Math.abs(o.hw - 0.3) < 0.02 && Math.abs(o.hd - 0.3) < 0.02 ? 1.6 : 0.8; } return o.h; } /* how tall a wall is: fly higher and you're over it */
 const YELLS = ['WHEEE!', 'AAAH!', 'MOMMY!', 'NOT AGAIN!', 'HELP!', 'I CAN FLY!'], BONKS = ['BONK!', 'SPLAT!', 'OOF!', 'THWACK!'], CRUNCHES = ['CRUNCH!', 'CLANG!', 'SMASH!'];
 function sweep(m, kind) { scene.attach(m); const u = m.userData || {}; if (u.frz) { u.frz = false; delete m.updateMatrixWorld; } if (kind === 'person') { u.far = false; m.visible = true; u.panic = true; }
   const P = m.position, dx = twObj.position.x - P.x, dz = twObj.position.z - P.z, d = Math.hypot(dx, dz) || 1, car = kind === 'car';
@@ -263,6 +267,7 @@ function bonk(b, P, imp) { if (bonkT > 0) return; bonkT = 0.3; const car = b.kin
 // people: arms up, legs kicking, all of it flapping about
 function flail(b) { const u = b.u, t = b.t * 20 + b.ph; if (!u.armL) return; u.armL.rotation.x = -2.6 + Math.sin(t) * 0.9; u.armR.rotation.x = -2.6 + Math.sin(t + 2.1) * 0.9; u.armL.rotation.z = 0.5 + Math.sin(t * 0.7) * 0.4; u.armR.rotation.z = -0.5 - Math.sin(t * 0.8) * 0.4; if (u.legL) { u.legL.rotation.x = Math.sin(t * 0.85) * 1.1; u.legR.rotation.x = -Math.sin(t * 0.85 + 0.6) * 1.1; } }
 function settle(b) { const m = b.m, u = b.u, P = m.position; P.y = 0; m.rotation.set(0, m.rotation.y, 0);
+  const W = city && city.water; if (W && W.over(P.x, P.z)) { if (b.kind === 'car') { W.splash(P.x, P.z, 1); scene.remove(m); return; } /* a car that comes down in the river sinks */ ashore(P); } /* a person swims to the nearest bank */
   if (b.kind === 'car') { cars.push(m); return; } /* (it stays where it landed, a wreck in the road) */
   if (u.armL) { u.armL.rotation.set(0, 0, 0); u.armR.rotation.set(0, 0, 0); } if (u.legL) { u.legL.rotation.x = 0; u.legR.rotation.x = 0; } u.home = P.clone(); u.goal = null; u.wait = 0.5 + Math.random(); people.push(m); }
 function takeUp(b, a) { const m = b.m, u = b.u, P = m.position; twisters.suck(m, tw, { a });
@@ -283,10 +288,13 @@ function sweptTick(dt) { bonkT -= dt; const live = state === 'play' && !!twObj, 
       if (qx < qz) { P.x += sx * qx; imp = -v.x * sx; if (imp > 0) v.x = sx * imp * 0.5; } else { P.z += sz * qz; imp = -v.z * sz; if (imp > 0) v.z = sz * imp * 0.5; }
       if (imp > 0) { v.y += imp * 0.3; b.w.set((Math.random() - 0.5) * 16, (Math.random() - 0.5) * 10, (Math.random() - 0.5) * 16); if (imp > 3) bonk(b, P, imp); } } /* it bounces off, spinning */
     const floor = car ? 0.16 : 0.03, onFloor = P.y <= floor;
+    if (onFloor && v.y < -1.5 && city.water && city.water.splash(P.x, P.z, car ? 1.3 : 0.4)) { v.y = 0; v.x *= 0.3; v.z *= 0.3; } /* down in the water: a splash, no bounce */
     if (onFloor) { P.y = floor; if (v.y < -3) { v.y = -v.y * (car ? 0.3 : 0.42); if (Math.random() < 0.5) fx.dust(P.clone(), car ? 0.5 : 0.3); if (car && -v.y > 2) sfx.crunch(); } else v.y = Math.max(0, v.y);
       const f = Math.pow(car ? 0.25 : 0.15, dt); v.x *= f; v.z *= f; b.w.multiplyScalar(Math.pow(0.3, dt)); if (car && hs > 2 && Math.random() < dt * 10) fx.dust(P.clone(), 0.3); } /* bounces, then tumbles and skids along */
     m.rotation.x += b.w.x * dt; m.rotation.y += b.w.y * dt; m.rotation.z += b.w.z * dt; if (!car) flail(b);
     if (b.free && onFloor && Math.abs(v.y) < 0.5 && hs < 1.5) { b.down += dt; if (b.down > (car ? 0.6 : 1.2)) { swept.splice(i, 1); sweptN[b.kind]--; settle(b); } } } }
+/* the nearest dry street or green to a point (somebody dropped in the water climbs out there) */
+function ashore(P) { let best = null, bd = 1e9; for (const c of roadCells) { const w = toWorld(c[0], c[1], cols, rows), d = (w.x - P.x) ** 2 + (w.z - P.z) ** 2; if (d < bd) { bd = d; best = w; } } if (best) { const d = Math.sqrt(bd) || 1, k = Math.max(0, (d - 1) / d); P.x += (best.x - P.x) * Math.min(1, k + 0.0001); P.z += (best.z - P.z) * Math.min(1, k + 0.0001); } }
 function collidePerson(c) { const p = c.position, r = 0.15; for (const o of obstaclesNear(p.x, p.z)) { const dx = p.x - o.x, dz = p.z - o.z; if (Math.abs(dx) > o.hw + r || Math.abs(dz) > o.hd + r) continue; const qx = o.hw + r - Math.abs(dx), qz = o.hd + r - Math.abs(dz); if (qx < qz) p.x += Math.sign(dx || 1) * qx; else p.z += Math.sign(dz || 1) * qz; } }
 const maxH = (s) => 3.2 + ((s - 1) / (MAX_S - 1)) * (hMax - 3.2 + 0.1);
 
@@ -367,8 +375,8 @@ function updatePlanes(dt, px, pz, R) {
 // its pictures, an extra seeding plane joins the hunt for the rest of the level. ----------
 let chaser = null, chaserT = 25, extraSeeders = 0, chasersCaught = 0, chasersLost = 0;
 function spawnChaser() {
-  const far = []; for (const c of roadCells) { const w = toWorld(c[0], c[1], cols, rows); const d = Math.hypot(w.x - twObj.position.x, w.z - twObj.position.z); if (d > 22 && d < 40) far.push(c); }
-  const cell = (far.length ? far : roadCells)[(Math.random() * (far.length || roadCells.length)) | 0]; const w = toWorld(cell[0], cell[1], cols, rows);
+  const far = []; for (const c of driveCells) { const w = toWorld(c[0], c[1], cols, rows); const d = Math.hypot(w.x - twObj.position.x, w.z - twObj.position.z); if (d > 22 && d < 40) far.push(c); }
+  const cell = (far.length ? far : driveCells)[(Math.random() * (far.length || driveCells.length)) | 0]; const w = toWorld(cell[0], cell[1], cols, rows);
   const g = isPast() ? buildChaserCoach() : makeChaser(); if (isFuture()) hoverize(g); g.position.set(w.x, 0, w.z); scene.add(g); const arrow = document.createElement('div'); arrow.className = 'planeArrow chaserArrow'; arrow.textContent = '📷'; document.body.appendChild(arrow);
   const bar = document.createElement('div'); bar.className = 'photoBar'; bar.innerHTML = '<i></i>'; document.body.appendChild(bar);
   chaser = { g, cell, path: [], repath: 0, mode: 'approach', shots: 0, fleeT: 0, arrow, bar, flashT: 0 }; banner('📷 STORM CHASER!'); sfx.whoosh();
@@ -403,7 +411,7 @@ function restSetup() { if (restG) scene.remove(restG); restG = null; restB = nul
 function restMark(on, px = 0, pz = 0, dt = 0) {
   if (!on) { if (restG) restG.visible = false; if (restArrow) restArrow.style.display = 'none'; restB = null; return; }
   if (!restSaid) { restWait += dt; if (restWait > 1.8) { restSaid = true; banner('🎯 ALL TARGETS DOWN! WRECK THE REST!'); } } /* (a moment after the last target's own banner, so it does not wipe that out) */
-  restT -= dt; if (restT <= 0 || !restB || restB.done) { restT = 0.3; let best = null, bd = 1e9; for (const x of buildings) { if (x.done) continue; const d = Math.hypot(x.pos.x - px, x.pos.z - pz); if (d < bd) { bd = d; best = x; } }
+  restT -= dt; if (restT <= 0 || !restB || restB.done) { restT = 0.3; let best = null, bd = 1e9; for (const x of buildings) { if (x.done) continue; const d = bDist(x, px, pz); if (d < bd) { bd = d; best = x; } }
     if (best && restB && !restB.done && best !== restB && bd > Math.hypot(restB.pos.x - px, restB.pos.z - pz) * 0.8) best = restB; /* it does not hop to another building unless that one is clearly nearer */ restB = best; }
   if (!restB) { if (restG) restG.visible = false; restArrow.style.display = 'none'; return; }
   if (!restG) { restG = new THREE.Group(); const ring = new THREE.Mesh(new THREE.RingGeometry(1.5, 1.8, 36), new THREE.MeshBasicMaterial({ color: 0xffd24a, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.12; restG.add(ring);
@@ -422,7 +430,7 @@ function setupPoiHud() {
   for (const k of poiOrder) { const a = document.createElement('div'); a.className = 'poiArrow'; a.innerHTML = '<i>➤</i><em>' + POI[k].icon + '</em>'; document.body.appendChild(a); pois[k].arrow = a; pois[k].chip = $('poi_' + k); pois[k].chip.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); goToPoi(k); }); }
   addPoiMarks(); restSetup();
   const c = document.createElement('canvas'); c.width = cols * 4; c.height = rows * 4; const g = c.getContext('2d'); g.fillStyle = '#24403c'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#8fb0aa';
-  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) if (!maze[y][x]) g.fillRect(x * 4, y * 4, 4, 4); mapBase = c; mapT = 0;
+  if (maze.plan) paintMiniMap(g, maze, 4); else for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) if (!maze[y][x]) g.fillRect(x * 4, y * 4, 4, 4); mapBase = c; mapT = 0;
 }
 const mapScale = (px) => (px / 2) / (Math.hypot(cols, rows) * CELL / 2); // the whole town fits inside the circle
 function drawMini() {
@@ -458,7 +466,7 @@ function updateChaser(dt, px, pz, R) {
     if (c.shots >= 3 || d < R + 3.2) { c.mode = 'flee'; c.repath = 0; banner(c.shots >= 3 ? '📷 GOT THE SHOT! CATCH IT!' : '📷 CHASER BOLTING!'); }
   } else { // flee: race off along the streets, a touch faster than the storm
     // head for the road farthest from the storm and stick with it; only re-plan when the storm closes in or it arrives
-    c.fleeT += dt; if (!c.path.length || (c.repath <= 0 && d < 7)) { c.repath = 2; let best = null, bd = -1; for (const rc of roadCells) { const w = toWorld(rc[0], rc[1], cols, rows); const dd = Math.hypot(w.x - px, w.z - pz) - Math.hypot(w.x - p.x, w.z - p.z) * 0.35; if (dd > bd) { bd = dd; best = rc; } } c.path = findPath(maze, { cx: c.cell[0], cy: c.cell[1] }, { cx: best[0], cy: best[1] }); }
+    c.fleeT += dt; if (!c.path.length || (c.repath <= 0 && d < 7)) { c.repath = 2; let best = null, bd = -1; for (const rc of driveCells) { const w = toWorld(rc[0], rc[1], cols, rows); const dd = Math.hypot(w.x - px, w.z - pz) - Math.hypot(w.x - p.x, w.z - p.z) * 0.35; if (dd > bd) { bd = dd; best = rc; } } c.path = findPath(roadsOf(maze), { cx: c.cell[0], cy: c.cell[1] }, { cx: best[0], cy: best[1] }); }
     followPath(c, stormSpeed * 1.12, dt, true);
     if (c.fleeT > 4 && d > 26 + sizeShown * 4) { if (c.shots >= 1.5) { chasersLost++; extraSeeders++; banner('📷 IT GOT AWAY! +1 SEEDER'); seedT = Math.min(seedT, 2); } else banner('📷 CHASER LEFT'); removeChaser(); return; }
   }
@@ -469,7 +477,7 @@ function updateChaser(dt, px, pz, R) {
 function clearPlanes() { foes.clear(); clearHunters(); setPlaneEngine(0); removeChaser(); chaserT = 25; extraSeeders = 0; chasersCaught = 0; chasersLost = 0; for (const pl of planes) { scene.remove(pl.g); scene.remove(pl.zone); pl.arrow.remove(); } planes = []; for (const s of sprayDrops) scene.remove(s.m); sprayDrops.length = 0; seedT = SEED().first; seededT = 0; }
 function wreckBuilding(x, quiet = false, into = tw, how = undefined) { // how: for a building knocked apart with no storm (see tear() in tornado.js)
   free(x.obj); if (MODE === 'endless') crewFor(x); x.done = true; bDone++; { const i = city.obstacles.findIndex((o) => Math.abs(o.x - x.pos.x) < 0.3 && Math.abs(o.z - x.pos.z) < 0.3); if (i >= 0) city.obstacles.splice(i, 1); } const size3 = new THREE.Box3().setFromObject(x.obj).getSize(new THREE.Vector3()); const ex = x.obj === x.b ? (x.b.userData.extras || []).filter((m) => m.parent) : []; // its cornice, shopfront, whatever is on the roof: broken up along with it
-  if (x.b.userData.edges) x.b.userData.edges.visible = false; twisters.tear(x.obj, x.pos, size3, into, [], ex, how); award(x.pts, x.pos); grow(x.h); sfx.crunch(x.h > 5); if (!quiet) sfx.boom();
+  if (x.b.userData.edges) x.b.userData.edges.visible = false; twisters.tear(x.obj, x.pos, size3, into, [], ex, how); award(x.pts, x.pos); grow(x.h * (x.cells || 1)); sfx.crunch(x.h > 5); if (!quiet) sfx.boom();
   if (!quiet) jolt(Math.min(0.5, 0.12 + x.h * 0.05));
   if (x.h > 5 && !quiet) { fx.explode(new THREE.Vector3(x.pos.x, 1, x.pos.z), 1.4); flashT = 0.12; jolt(0.7); }
 }
@@ -499,7 +507,7 @@ function wreckPoi(k) {
   else if (k === 'cemetery') { banner('THE DEAD RISE!'); for (let i = 0; i < 10; i++) spawnWalker(c, true); } // zombies shamble straight at the storm
   else if (k === 'weather') { banner('RADAR DOWN! NO AIRCRAFT'); radarDown = true; for (const pl of planes) pl.life = 0; } // the planes can't find you any more
   else if (k === 'radio') { banner('OFF THE AIR! NO CHASERS'); radioDown = true; if (chaser) { chaser.shots = 0; chaser.mode = 'flee'; chaser.fleeT = 4; chaser.path = []; } }
-  else if (k === 'firestation') { banner('NO FIRE CREWS! FIRES SPREAD'); fireBoost = true; buildings.filter((x) => !x.done && x.burnT == null).map((x) => [Math.hypot(x.pos.x - c.x, x.pos.z - c.z), x]).filter((e) => e[0] < 10).sort((a, b) => a[0] - b[0]).slice(0, 6).forEach((e) => ignite(e[1])); } // lightning fires get bigger, burn faster and jump between buildings
+  else if (k === 'firestation') { banner('NO FIRE CREWS! FIRES SPREAD'); fireBoost = true; buildings.filter((x) => !x.done && x.burnT == null).map((x) => [bDist(x, c.x, c.z), x]).filter((e) => e[0] < 10).sort((a, b) => a[0] - b[0]).slice(0, 6).forEach((e) => ignite(e[1])); } // lightning fires get bigger, burn faster and jump between buildings
   else if (k === 'police') { banner('JAILBREAK!'); for (let i = 0; i < 12; i++) spawnWalker(c, false); }
   else if (k === 'sewage') { banner('STINK STORM!'); tint(0x8a6a32); stink = true; } // people gag on the smell and can barely run
   else if (k === 'nuclear') { banner('☢️ MELTDOWN!'); flashT = 1.2; sfx.boom(); setTimeout(() => sfx.blast(), 250); goNuke(c); } // a nuclear blast, then the Nukular Nado
@@ -517,7 +525,7 @@ const NUKE_R = 22, NUKULAR_SECS = 30; const blasts = []; let nukeT = 0, nukeSave
 function goNuke(c) {
   const at = new THREE.Vector3(c.x, 0, c.z); let done = 0;
   blasts.push(nukeBlast(scene, at, NUKE_R, { kind: 'nuke', secs: 1.8, onRadius: (r) => { if (r - done < 1.2) return; done = r;
-    for (const x of buildings) if (!x.done && Math.hypot(x.pos.x - at.x, x.pos.z - at.z) < r) wreckBuilding(x, true);
+    for (const x of buildings) if (!x.done && bDist(x, at.x, at.z) < r) wreckBuilding(x, true);
     for (let i = people.length - 1; i >= 0; i--) { const q = people[i]; if (Math.hypot(q.position.x - at.x, q.position.z - at.z) < r) { people.splice(i, 1); scene.remove(q); fx.puff('flame', q.position.clone().setY(0.3), 0.4); peopleN++; award(25, q.position); grow(0.12); } }
     for (let i = drivers.length - 1; i >= 0; i--) { const q = drivers[i].g.position; if (Math.hypot(q.x - at.x, q.z - at.z) < r) { const o = drivers[i]; drivers.splice(i, 1); blowCar(o.g, q.clone()); } }
     for (let i = cars.length - 1; i >= 0; i--) { const q = cars[i].getWorldPosition(new THREE.Vector3()); if (Math.hypot(q.x - at.x, q.z - at.z) < r) { const o = cars[i]; cars.splice(i, 1); blowCar(o, q); } } for (const q of skyKnock(city, twisters, fx, at.x, at.z, r)) { carsN++; award(80, q, 'BOOM'); } } }));
@@ -609,7 +617,7 @@ function crashPlane(pl, i, dt) { const g = pl.g, C = pl.crash, S = SEED(); C.t +
   if (C.left <= 0 || out) { if (!out) fx.explode(new THREE.Vector3(p.x, 0.5, p.z), 1.5); scene.remove(pl.zone); pl.arrow.remove(); planes.splice(i, 1); }
 }
 function crashDamage(p, r, dir) { const from = p.clone().addScaledVector(dir, -2);
-  for (const x of buildings) { if (x.done) continue; const d = Math.hypot(x.pos.x - p.x, x.pos.z - p.z); if (d < r + 1.15) { wreckBuilding(x, true, null, { collapse: true, from, power: 1.5 }); sfx.crunch(x.h > 5); } else if (d < r + 3.2 && x.burnT == null && Math.random() < 0.3) ignite(x); } // what it hits is smashed; what's next door catches fire
+  for (const x of buildings) { if (x.done) continue; const d = bDist(x, p.x, p.z); if (d < r + 1.15) { wreckBuilding(x, true, null, { collapse: true, from, power: 1.5 }); sfx.crunch(x.h > 5); } else if (d < r + 3.2 && x.burnT == null && Math.random() < 0.3) ignite(x); } // what it hits is smashed; what's next door catches fire
   for (let i = people.length - 1; i >= 0; i--) { const c = people[i]; if (Math.hypot(c.position.x - p.x, c.position.z - p.z) < r) { people.splice(i, 1); delete c.updateMatrixWorld; twisters.scatter([c], from, 6); peopleN++; award(25, c.position); } }
   for (let i = tanks.length - 1; i >= 0; i--) { const t = tanks[i], q = t.g.position; if (Math.hypot(q.x - p.x, q.z - p.z) < r + 0.4) { tanks.splice(i, 1); free(t.g); twisters.scatter([t.g], from, 5); fx.explode(q.clone().setY(0.6), 1); award(200, q, 'TANK'); } }
   for (let i = soldiers.length - 1; i >= 0; i--) { const s = soldiers[i]; if (Math.hypot(s.position.x - p.x, s.position.z - p.z) < r) { soldiers.splice(i, 1); delete s.updateMatrixWorld; twisters.scatter([s], from, 6); award(40, s.position, 'SOLDIER'); } }
@@ -618,7 +626,7 @@ function crashDamage(p, r, dir) { const from = p.clone().addScaledVector(dir, -2
 function blowChaser(g, p) { // the chaser's truck goes up: a fireball, burning wreckage thrown about, a fire where it stood, the buildings beside it alight
   fx.explode(p.clone().setY(0.6), 1.7); fx.ignite(new THREE.Vector3(p.x, 0.15, p.z), 0.9, 8); fx.scorch(p, 1.8, 24); jolt(0.7); flashT = Math.max(flashT, 0.2); sfx.boom(); setTimeout(() => sfx.blast(), 140);
   twisters.tear(g, p, new THREE.Box3().setFromObject(g).getSize(new THREE.Vector3()), null, [], [], { collapse: true, now: true, power: 1.5, push: new THREE.Vector3(0, 3, 0) });
-  for (const x of buildings) if (!x.done && x.burnT == null && Math.hypot(x.pos.x - p.x, x.pos.z - p.z) < 2.6 && Math.random() < 0.5) ignite(x); }
+  for (const x of buildings) if (!x.done && x.burnT == null && bDist(x, p.x, p.z) < 2.6 && Math.random() < 0.5) ignite(x); }
 function zapChaser() { // struck by lightning: it blows up where it stands
   const c = chaser, g = c.g, p = g.position.clone(); boltTo(p.clone().setY(0.9)); chasersCaught++; g.userData.flash.visible = false; c.g = null; c.arrow.remove(); c.bar.remove(); chaser = null;
   blowChaser(g, p); award(500, p, 'CHASER DESTROYED'); grow(1); speedBurst(2.2, twObj.position); banner('📷 CHASER DESTROYED!'); }
@@ -809,7 +817,7 @@ function startBoss() { if (!foes.spawnBoss()) return; /* (a rogue twister still 
 function bossDown() { if (!boss) return; boss = null; bossBar(null); bossBeat = true; score += BOSS.score; banner('👑 THE MAELSTROM IS YOURS!\n+' + BOSS.score); flashT = Math.max(flashT, 0.5); }
 function bossTick(dt) { if (!foes.boss) { boss = null; bossBar(null); return; } boss.left -= dt; bossBar(BOSS.name, foes.bossFrac(), boss.left); if (boss.left <= 0) { boss = null; bossBar(null); foes.dropBoss(); banner('THE MAELSTROM BLEW ITSELF OUT'); sfx.over(); } }
 const events = makeEvents([
-  { run() { banner('☄️ METEOR SHOWER!'); sfx.wave(); meteorShower(scene, 5, () => { const P = twObj.position, l = buildings.filter((x) => !x.done && Math.hypot(x.pos.x - P.x, x.pos.z - P.z) < 16); if (!l.length) return null; const x = l[(Math.random() * l.length) | 0]; return { x: x.pos.x, z: x.pos.z }; }, (x, z) => { if (state !== 'play') return; const b = buildings.find((q) => !q.done && Math.abs(q.pos.x - x) < 0.4 && Math.abs(q.pos.z - z) < 0.4), at = new THREE.Vector3(x, 0.6, z); fx.explode(at, 1.5); if (b) wreckBuilding(b, false, null, { collapse: true, power: 0.9 }); }); } },
+  { run() { banner('☄️ METEOR SHOWER!'); sfx.wave(); meteorShower(scene, 5, () => { const P = twObj.position, l = buildings.filter((x) => !x.done && bDist(x, P.x, P.z) < 16); if (!l.length) return null; const x = l[(Math.random() * l.length) | 0]; return { x: x.pos.x, z: x.pos.z }; }, (x, z) => { if (state !== 'play') return; const b = buildings.find((q) => !q.done && Math.abs(q.pos.x - x) < 0.4 && Math.abs(q.pos.z - z) < 0.4), at = new THREE.Vector3(x, 0.6, z); fx.explode(at, 1.5); if (b) wreckBuilding(b, false, null, { collapse: true, power: 0.9 }); }); } },
   { run() { grow(massTarget * 0.06); boostT = Math.max(boostT, 4); banner('⚡ SUPERCELL!\n+SIZE AND A BURST OF SPEED'); popup(twObj.position, '+SIZE', '#7dff3a'); sfx.power(); } },
 ]);
 // ---------- ENDLESS (fun.js, rebuild.js): The Sprawl with no clock and no goal. crewFor(x): building x is coming down; a crew will
@@ -817,7 +825,7 @@ const events = makeEvents([
 // it harder (the storm does not shrink by itself). It cannot bank size past F5, so the enemies can always shrink it; shrunk to
 // nothing for ten seconds, it blows itself out ----------
 const waves = makeWaves({ every: 45 }); let dyingT = 0, dyingSaid = 0;
-const rebuilder = makeRebuilder({ scene, fx, delay: 60, build: 4, max: 3, busy: (x) => !!twObj && Math.hypot(x.pos.x - twObj.position.x, x.pos.z - twObj.position.z) < 3 + sizeShown * 2.4,
+const rebuilder = makeRebuilder({ scene, fx, delay: 60, build: 4, max: 3, busy: (x) => !!twObj && bDist(x, twObj.position.x, twObj.position.z) < 3 + sizeShown * 2.4,
   done(x, G) { city.group.attach(G); x.done = false; x.obj = x.b = G; if (x.rw) { x.rw = false; totalB++; } else bDone = Math.max(0, bDone - 1); if (x.ob0 && !city.obstacles.includes(x.ob0)) city.obstacles.push(x.ob0); if (toScreen(x.pos).on) popup(x.pos, '🏗️ REBUILT', '#ffd24a'); } });
 function crewFor(x) { x.ob0 = city.obstacles.find((o) => Math.abs(o.x - x.pos.x) < 0.3 && Math.abs(o.z - x.pos.z) < 0.3) || null; return rebuilder.wrecked(x, played); }
 function endlessTick(dt) {
@@ -828,7 +836,7 @@ function endlessTick(dt) {
     if (dyingT >= 10) { banner('THE STORM BLEW ITSELF OUT'); sfx.over(); finish(); } } else dyingT = 0; }
 const foes = createFoes({ foeK: () => RK.foe, bossDown: () => bossDown(), miniDown: () => mbDown(), miniOn: () => !!mb, absorbed: () => { absorbed = true; }, speedBurst: (s) => speedBurst(s, twObj.position), scene, fx, twisters, S0, MAX_S, maxH, rankOf, popup, banner, award, grow, jolt, boltTo, edgeArrow, toScreen, rivalWreck, crashDamage, coach, coachSeen, flash: (v) => { flashT = Math.max(flashT, v); },
   get twObj() { return twObj; }, get tw() { return tw; }, get size() { return sizeShown; }, get level() { return level; }, get played() { return played; }, get cols() { return cols; }, get massTarget() { return massTarget; },
-  get buildings() { return buildings; }, get people() { return people; }, get roadCells() { return roadCells; }, get pois() { return pois; }, get poiOrder() { return poiOrder; }, get radarDown() { return radarDown; } });
+  get buildings() { return buildings; }, get people() { return people; }, get roadCells() { return roadCells; }, get driveCells() { return driveCells; }, get maze() { return maze; }, get water() { return city && city.water; }, get pois() { return pois; }, get poiOrder() { return poiOrder; }, get radarDown() { return radarDown; } });
 
 const stormId = () => new URLSearchParams(location.search).get('storm') || equippedTornado(); /* ?storm=ID: for looking at a storm you do not own (prototypes) */
 // ---------- PROTOTYPE (Nov 2026): what a storm's creatures do once they are out of it. Each lasts a few seconds, then is gone ----------
@@ -905,7 +913,7 @@ function stormToss(kind, p, who, vel, o = null) {
     for (let i = people.length - 1; i >= 0; i--) { const c = people[i]; if (c.userData.zombie || Math.hypot(c.position.x - p.x, c.position.z - p.z) > r) continue; people.splice(i, 1); delete c.updateMatrixWorld; twisters.scatter([c], at, 5); peopleN++; award(25, c.position, n++ ? '' : label); grow(0.12); }
     for (let i = drivers.length - 1; i >= 0; i--) { const q = drivers[i].g.position; if (Math.hypot(q.x - p.x, q.z - p.z) < r) { const d = drivers[i]; drivers.splice(i, 1); blowCar(d.g, q.clone()); } }
     if (city.knock(p.x, p.z, r, 0, 0)) freeKnocked(); return n; };
-  const light = (r) => { let nb = null, nd = r; for (const x of buildings) { if (x.done || x.burnT != null) continue; const d = Math.hypot(x.pos.x - p.x, x.pos.z - p.z); if (d < nd) { nd = d; nb = x; } } if (nb) ignite(nb); };
+  const light = (r) => { let nb = null, nd = r; for (const x of buildings) { if (x.done || x.burnT != null) continue; const d = bDist(x, p.x, p.z); if (d < nd) { nd = d; nb = x; } } if (nb) ignite(nb); };
   const up = (y) => at.clone().setY(y), splat = (cols, soft = true, n = 16) => fx.spray(up(0.2), n, { soft, a: 0.95, c: cols, speed: 4, up: [2, 6], life: 0.9, size: soft ? 0.5 : 0.22, grav: 13, shape: soft ? 1 : 3, stretch: soft ? 0 : 3 });
   const thud = () => { if (near && played - tossSfx > 0.25) { tossSfx = played; sfx.hit(); } };
   switch (kind) {
@@ -924,11 +932,11 @@ function stormToss(kind, p, who, vel, o = null) {
     case 'star': hit(1, 'ZAP!'); fx.sparks(up(0.3), 16, { c: [0xffffff, 0x7ab8ff], speed: 6, up: 5 }); fx.glow(at, 2.2, 0xffb05a, 0.4, 0.7); break;
     case 'error': hit(1.2, ['ERROR', '404', 'NaN', 'CRASH'][(Math.random() * 4) | 0]); for (const c of [0xff2a4a, 0x2aff6a, 0x2a6aff]) fx.sparks(up(0.3), 7, { c: [0xffffff, c], speed: 6, up: 5 }); thud(); break;
     case 'meteor': { fx.explode(up(0.4), 1.3); fx.scorch(at, 1.6, 22); jolt(0.5); if (near) sfx.blast(); hit(1.6, 'SMASH!'); light(2.4); // the building under it is flattened (it counts as yours)
-      const from = at.clone().addScaledVector(new THREE.Vector3(vel.x, 0, vel.z).normalize(), -2); let nb = null, nd = 1.9; for (const x of buildings) { if (x.done || x.h > maxH(sizeShown)) continue; const d = Math.hypot(x.pos.x - p.x, x.pos.z - p.z); if (d < nd) { nd = d; nb = x; } } if (nb) wreckBuilding(nb, true, null, { collapse: true, from, power: 1.4 }); break; }
+      const from = at.clone().addScaledVector(new THREE.Vector3(vel.x, 0, vel.z).normalize(), -2); let nb = null, nd = 1.9; for (const x of buildings) { if (x.done || x.h > maxH(sizeShown)) continue; const d = bDist(x, p.x, p.z); if (d < nd) { nd = d; nb = x; } } if (nb) wreckBuilding(nb, true, null, { collapse: true, from, power: 1.4 }); break; }
     case 'mallow': { splat([0xffffff, 0xffe8f0]); fx.pool(at, 1.5, 0xf4ece0, 9, 0.7); let n = 0; for (const c of people) if (!c.userData.zombie && Math.hypot(c.position.x - p.x, c.position.z - p.z) < 2.2) { c.userData.stuck = played + 7; n++; } if (n) popup(at, 'STUCK!', '#ffe8f0'); if (o) { o.scale.setScalar(0.8); const c = addCritter('duck', o, at, { life: 3.5, dir: Math.atan2(vel.x, vel.z), max: 3, label: 'SQUISH!', hop: 0.7, rad: 0.8 }); if (c) { c.s0 = o.scale.y; c.k0 = 0; } } thud(); break; }
     case 'ghost': { fx.glow(at, 3, 0x7dffb0, 0.8, 0.7); fx.spray(up(0.4), 14, { c: [0xffffff, 0x7dffb0], speed: 2, up: [1, 4], life: 1, size: 0.5, grav: -1, shape: 0, stretch: 0 }); let n = 0; for (const c of people) if (!c.userData.zombie && Math.hypot(c.position.x - p.x, c.position.z - p.z) < 3) { c.userData.lure = played + 8; n++; } if (n) popup(at, 'POSSESSED!', '#b8ffd8'); if (near && played - tossSfx > 1.5) { tossSfx = played; sfx.ghost(); } if (o) addCritter('ghost', o, at, { life: 9, max: 4 }); break; } /* and then it roams */
     case 'zombie': { for (let i = 0; i < 3; i++) fx.dust(at, 1.1, 0, 0, 0x6a7a4a); if (hunters.length < 12) spawnHunter(at, o && o.userData.hs); thud(); break; }
-    case 'anvil': { hit(1.3, 'CLANG!'); for (let i = 0; i < 4; i++) fx.dust(at, 1.3); jolt(0.35); if (near) sfx.crunch(); let nb = null, nd = 1.6; for (const x of buildings) { if (x.done || x.h > maxH(sizeShown)) continue; const d = Math.hypot(x.pos.x - p.x, x.pos.z - p.z); if (d < nd) { nd = d; nb = x; } } if (nb) wreckBuilding(nb, true, null, { collapse: true, from: new THREE.Vector3(at.x + 1, 0, at.z), power: 1.4 }); break; }
+    case 'anvil': { hit(1.3, 'CLANG!'); for (let i = 0; i < 4; i++) fx.dust(at, 1.3); jolt(0.35); if (near) sfx.crunch(); let nb = null, nd = 1.6; for (const x of buildings) { if (x.done || x.h > maxH(sizeShown)) continue; const d = bDist(x, p.x, p.z); if (d < nd) { nd = d; nb = x; } } if (nb) wreckBuilding(nb, true, null, { collapse: true, from: new THREE.Vector3(at.x + 1, 0, at.z), power: 1.4 }); break; }
     case 'word': hit(1.2, ['POW!', 'BAM!', 'ZAP!', 'WHAM!'][(Math.random() * 4) | 0]); fx.sparks(up(0.3), 18, { c: [0xffe100, 0xff3b30, 0xffffff], speed: 7, up: 6 }); thud(); break;
     case 'hat': case 'paper': hit(1.1, kind === 'hat' ? 'SEE HERE!' : 'EXTRA! EXTRA!'); for (let i = 0; i < 8; i++) fx.bit(up(0.4), 1.2, 0xe6e6ea, 5); thud(); break;
     case 'saw': { if (o) o.scale.multiplyScalar(1.5); const b = nearHouse(at.x, at.z, 10); addCritter('saw', o, at, { life: 4, dir: b ? Math.atan2(b.pos.x - at.x, b.pos.z - at.z) : Math.atan2(vel.x, vel.z), max: 4 }); } splat([0xc21a1a, 0x7a0c10]); if (near) sfx.zap(); break;
@@ -952,7 +960,7 @@ function stormToss(kind, p, who, vel, o = null) {
     case 'tp': { if (o) { o.scale.setScalar(0.8); const c = addCritter('duck', o, at, { life: 4, dir: Math.atan2(vel.x, vel.z), max: 3, label: "TP'D!", hop: 0.6, rad: 0.7 }); if (c) { c.s0 = o.scale.y; c.k0 = 0; } } thud(); break; }
     case 'hay': hit(1.2, 'HAY!'); for (let i = 0; i < 12; i++) fx.bit(up(0.4), 1.4, 0xe0b83a, 5); thud(); break;
     case 'pencil': hit(1.1, 'SCRIBBLE!'); fx.sparks(up(0.3), 12, { c: [0x2a2a30, 0xffc21a], speed: 5, up: 5 }); thud(); break;
-    case 'eraser': { let nb = null, nd = 1.9; for (const x of buildings) { if (x.done || x.h > maxH(sizeShown)) continue; const d = Math.hypot(x.pos.x - p.x, x.pos.z - p.z); if (d < nd) { nd = d; nb = x; } } if (nb) { popup(new THREE.Vector3(nb.pos.x, nb.h + 1, nb.pos.z), 'RUBBED OUT!', '#ff7aa0'); for (let i = 0; i < 6; i++) fx.dust(new THREE.Vector3(nb.pos.x, 0, nb.pos.z), 1.6, 0, 0, 0xffffff); wreckBuilding(nb, true, null, { collapse: true, from: at, power: 0.6 }); } else hit(1, 'RUBBED OUT!'); thud(); break; }
+    case 'eraser': { let nb = null, nd = 1.9; for (const x of buildings) { if (x.done || x.h > maxH(sizeShown)) continue; const d = bDist(x, p.x, p.z); if (d < nd) { nd = d; nb = x; } } if (nb) { popup(new THREE.Vector3(nb.pos.x, nb.h + 1, nb.pos.z), 'RUBBED OUT!', '#ff7aa0'); for (let i = 0; i < 6; i++) fx.dust(new THREE.Vector3(nb.pos.x, 0, nb.pos.z), 1.6, 0, 0, 0xffffff); wreckBuilding(nb, true, null, { collapse: true, from: at, power: 0.6 }); } else hit(1, 'RUBBED OUT!'); thud(); break; }
     default: return false;
   }
   return true;
@@ -994,7 +1002,7 @@ function update(dt) {
   if (Math.random() < dt * 8) fx.puff('smoke', new THREE.Vector3(px + (Math.random() - 0.5) * R * 2, 0.3, pz + (Math.random() - 0.5) * R * 2), 0.6 + sizeShown * 0.3);
   // buildings
   tooBigT -= dt;
-  for (const x of buildings) { if (x.done) continue; const d = Math.hypot(x.pos.x - px, x.pos.z - pz); if (d > R + 1.15) continue;
+  for (const x of buildings) { if (x.done) continue; const d = bDist(x, px, pz); if (d > R + 1.15) continue;
     if (x.h <= maxH(sizeShown) || nukeT > 0) wreckBuilding(x);
     else { wobble(x); if (tooBigT <= 0) { tooBigT = 2; popup(x.pos, 'TOO BIG - GROW!', '#ff7a5a'); tip('ta_toobig', '🏢 Too tall for now. Wreck smaller stuff first to grow.'); } } }
   for (const x of wobbling) if (x.done || x.wobAt !== played) stand(x); /* the storm has moved on: it stands straight again */
@@ -1051,7 +1059,7 @@ function update(dt) {
     for (let i = drivers.length - 1; i >= 0; i--) { const p = drivers[i].g.position; if (Math.hypot(p.x - bp.x, p.z - bp.z) < br + 0.6) { twisters.suck(drivers[i].g, bb.tw); drivers.splice(i, 1); carsN++; award(60, p); grow(0.4); } }
     for (let i = cars.length - 1; i >= 0; i--) { const wp = cars[i].getWorldPosition(tmp); if (Math.hypot(wp.x - bp.x, wp.z - bp.z) < br + 0.6) { twisters.suck(cars[i], bb.tw); cars.splice(i, 1); carsN++; award(60, wp); grow(0.4); } }
     if (city.knock(bp.x, bp.z, br, 0, 0)) { propsN++; freeKnocked(); }
-    for (const x of buildings) if (!x.done && x.h <= 2.2 && Math.hypot(x.pos.x - bp.x, x.pos.z - bp.z) < br + 0.9) wreckBuilding(x, true, bb.tw); }
+    for (const x of buildings) if (!x.done && x.h <= 2.2 && bDist(x, bp.x, bp.z) < br + 0.9) wreckBuilding(x, true, bb.tw); }
   updatePlanes(dt, px, pz, R); updateChaser(dt, px, pz, R); updateZaps(dt); foes.update(dt, px, pz, R); if (absorbed && state === 'play') { finish(); banner('🌪️ ABSORBED BY THE ROGUE TWISTER!'); sfx.hurt(); return; } updateHunters(dt, px, pz, R); updateCritters(dt, px, pz); boostLook(dt, px, pz, R);
   // HUD
   const tS = MODE === 'endless' ? played : tLeft, m = Math.floor(tS / 60), s = Math.floor(tS % 60); /* (endless: the clock counts up) */
@@ -1095,10 +1103,12 @@ function frame(now) {
 }
 // QUICK PLAY on the main menu comes in with ?quick: no title screen, straight into the town you left off in with the
 // storm you last used. Otherwise, a calm town behind the title screen
-if (new URLSearchParams(location.search).has('quick')) { level = quickLevel('ta'); drawLevels(); start(); camTarget.set(twObj.position.x, 1.2, twObj.position.z); }
+if (new URLSearchParams(location.search).has('quick')) { level = (import.meta.env.DEV && Math.min(LEVELS.length, Math.max(0, +new URLSearchParams(location.search).get('level') || 0))) || quickLevel('ta'); /* (dev: ?level=n picks the town) */ drawLevels(); start(); camTarget.set(twObj.position.x, 1.2, twObj.position.z); }
 else if (MODE === 'daily' || MODE === 'streak' || MODE === 'endless') { if (MODE === 'daily') level = dailyLevel(unlocked()); drawLevels(); start(); camTarget.set(twObj.position.x, 1.2, twObj.position.z); } /* a daily challenge or a town streak: straight in */
 else { buildWorld(); makeStorm(); twObj.position.set(-12, 0, -12); camTarget.set(0, 1, 0); }
 requestAnimationFrame(frame); requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove('booting'))); // the start screen is ready now
-window.__ta = { get swept() { return swept; }, finishNow, get critters() { return critters.map((c) => c.kind); }, get filterOn() { return filterOn; }, get people() { return people; }, get poiKeys() { return poiOrder.slice(); }, get rest() { return restB ? { x: restB.pos.x, z: restB.pos.z, shown: !!(restG && restG.visible), arrow: restArrow ? restArrow.style.display : '' } : null; }, get bLeft() { return totalB - bDone; }, get twObj() { return twObj; }, startMB, mbDown, get mb() { return mb; }, get mbHalf() { return mbHalf(); }, foes, waves, rebuilder, wreckBuilding, set mass(v) { mass = v; grow(0); }, startBoss, get boss() { return boss; }, get RK() { return RK; }, events, get bossBeat() { return bossBeat; }, get killT() { return killT; }, get wind() { return windLevel(); }, get twisters() { return twisters; }, get hunters() { return hunters; }, stormToss, swapStorm, get foes() { return foes; }, get poiFx() { return poiFx; }, wreckPoi, get fx() { return fx; }, get crowd() { return crowd; }, get sceneN() { return scene.children.length; }, get tLeft() { return tLeft; }, get totalD() { return totalD; }, get nukeOn() { return nukeT > 0; }, get stormHead() { return stormHead; }, set moveToSet(v) { moveTo = v; }, get tanks() { return tanks; }, get soldiers() { return soldiers; }, get people() { return people; }, start, finish, goNuke, grow, get massTarget() { return massTarget; }, get nukeT() { return nukeT; }, get stormPos() { return twObj.position; }, THREE, get cam() { return viewCam(); }, get px() { return perfTick.ratio; }, get poiOrder() { return poiOrder; }, get coachUp() { return coachBusy(); }, get zapCd() { return zapCd; }, get engine() { return planeEngineLevel(); }, get music() { return stormMusicState(); }, get song() { return songState(); }, get chunks() { return chunks; }, get flags() { return { radarDown, radioDown, fireBoost, stink }; }, get moveToV() { return moveTo; }, get city() { return city; }, tapAt, get moveTo() { return moveTo; }, get boostT() { return boostT; }, bench(n = 20) { const vc = viewCam(); renderer.render(scene, vc); const t0 = performance.now(); for (let i = 0; i < n; i++) renderer.render(scene, vc); renderer.getContext().finish(); return (performance.now() - t0) / n; }, get animN() { return city.season.anim.length; }, setSeason(s) { seasonI = SEASON_CYCLE.indexOf(s); roundN = 0; }, get season() { return seasonNow(); }, get calls() { return renderer.info.render.calls; }, get tris() { return renderer.info.render.triangles; }, spawnChaser, get chaser() { return chaser; }, get zoom() { return zoom; }, setZoom, get extraSeeders() { return extraSeeders; }, setView, get third() { return third; }, spawnPlane, get planes() { return planes; }, get mass() { return mass; }, get level() { return level; }, set level(v) { level = v; }, get bDone() { return bDone; }, set bDone(n) { bDone = n; }, get babies() { return twisters.babies; }, get totalB() { return totalB; }, get tanks() { return tanks; }, get soldiers() { return soldiers; }, get drivers() { return drivers; }, get state() { return state; }, get score() { return score; }, get size() { return sizeShown; }, get storm() { return twObj; }, get pois() { return pois; }, get buildings() { return buildings; }, get people() { return people; }, set tLeft(v) { tLeft = v; }, grow, start };
+window.__ta = { get swept() { return swept; }, finishNow, get critters() { return critters.map((c) => c.kind); }, get filterOn() { return filterOn; }, get people() { return people; }, get poiKeys() { return poiOrder.slice(); }, get rest() { return restB ? { x: restB.pos.x, z: restB.pos.z, shown: !!(restG && restG.visible), arrow: restArrow ? restArrow.style.display : '' } : null; }, get bLeft() { return totalB - bDone; }, get twObj() { return twObj; }, startMB, mbDown, get mb() { return mb; }, get mbHalf() { return mbHalf(); }, foes, waves, rebuilder, wreckBuilding, set mass(v) { mass = v; grow(0); }, startBoss, get boss() { return boss; }, get RK() { return RK; }, events, get bossBeat() { return bossBeat; }, get killT() { return killT; }, get wind() { return windLevel(); }, get twisters() { return twisters; }, get hunters() { return hunters; }, stormToss, swapStorm, get foes() { return foes; }, get poiFx() { return poiFx; }, wreckPoi, get fx() { return fx; }, get crowd() { return crowd; }, get sceneN() { return scene.children.length; }, get tLeft() { return tLeft; }, get totalD() { return totalD; }, get nukeOn() { return nukeT > 0; }, get stormHead() { return stormHead; }, set moveToSet(v) { moveTo = v; }, get tanks() { return tanks; }, get soldiers() { return soldiers; }, get people() { return people; }, start, finish, goNuke, grow, get massTarget() { return massTarget; }, get nukeT() { return nukeT; }, get stormPos() { return twObj.position; }, THREE, get cam() { return viewCam(); }, get px() { return perfTick.ratio; }, get poiOrder() { return poiOrder; }, get coachUp() { return coachBusy(); }, get zapCd() { return zapCd; }, get engine() { return planeEngineLevel(); }, get music() { return stormMusicState(); }, get song() { return songState(); }, get chunks() { return chunks; }, get flags() { return { radarDown, radioDown, fireBoost, stink }; }, get moveToV() { return moveTo; }, get city() { return city; }, tapAt, get moveTo() { return moveTo; }, get boostT() { return boostT; }, bench(n = 20) { const vc = viewCam(); renderer.render(scene, vc); const t0 = performance.now(); for (let i = 0; i < n; i++) renderer.render(scene, vc); renderer.getContext().finish(); return (performance.now() - t0) / n; }, get animN() { return city.season.anim.length; }, setSeason(s) { seasonI = SEASON_CYCLE.indexOf(s); roundN = 0; }, get season() { return seasonNow(); }, get calls() { return renderer.info.render.calls; }, get tris() { return renderer.info.render.triangles; }, spawnChaser, get chaser() { return chaser; }, get zoom() { return zoom; }, setZoom, get extraSeeders() { return extraSeeders; }, setView, get third() { return third; }, spawnPlane, get planes() { return planes; }, get mass() { return mass; }, get level() { return level; }, set level(v) { level = v; }, get bDone() { return bDone; }, set bDone(n) { bDone = n; }, get babies() { return twisters.babies; }, get totalB() { return totalB; }, get tanks() { return tanks; }, get soldiers() { return soldiers; }, get drivers() { return drivers; }, get state() { return state; }, get score() { return score; }, get size() { return sizeShown; }, get storm() { return twObj; }, get pois() { return pois; }, get buildings() { return buildings; }, get people() { return people; }, set tLeft(v) { tLeft = v; }, grow, start };
+/* new-town test hooks (dev tools in tools/stress/newtown.cjs): start a given level, read the town */
+Object.defineProperties(window.__ta, Object.getOwnPropertyDescriptors({ goLevel(n) { level = n; start(); }, place(x, z, tx, tz) { twObj.position.set(x, 0, z); moveTo = tx == null ? null : new THREE.Vector3(tx, 0, tz); camTarget.set(x, 1.2, z); }, get town() { const W = city && city.water; return { level, cols, plan: !!(maze && maze.plan), name: maze && maze.plan && maze.plan.name, totalB, bDone, massTarget, sumH: buildings.reduce((s, x) => s + x.h, 0), sumHW: buildings.reduce((s, x) => s + x.h * x.cells, 0), big: buildings.filter((x) => x.foot).length, people: people.length, drivers: drivers.length, tanks: tanks.length, soldiers: soldiers.length, water: !!W, pois: poiOrder.map((k) => [k, +pois[k].center.x.toFixed(1), +pois[k].center.z.toFixed(1)]) }; }, get maze() { return maze; }, get info() { return renderer.info.render; }, get bot() { return { t: played, tLeft, size: sizeShown, canH: maxH(sizeShown), rank: rankOf(sizeShown), x: twObj.position.x, z: twObj.position.z, pct: Math.round((bDone / totalB) * 100), goal: L().goal, need: Math.min(L().need, poiOrder.length), got: poiOrder.filter((k) => pois[k].done).length, pois: poiOrder.filter((k) => !pois[k].done).map((k) => ({ k, ok: rankOf(sizeShown) >= POI[k].f, x: pois[k].center.x, z: pois[k].center.z })), state }; }, goTo(x, z) { moveTo = new THREE.Vector3(x, 0, z); }, set size(v) { mass = massTarget * Math.max(0, Math.min(1, (v - 1) / (MAX_S - 1))); grow(0); sizeShown = size; } }));
 /* away from the game (alt-tab, another app, the phone locked): the round pauses; the radio plays on (Dec 13 2026, Sean) */
 onAway(() => { if (state === 'play') togglePause(); });

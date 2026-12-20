@@ -30,6 +30,7 @@ import { frameGate, graphicsBtn, isLite } from '../lite.js';
 import { autoResolution, setBakedGlow, mergeParts } from '../perf.js';
 import { createPoiFx } from '../ally/poiFx.js';
 import { buildTown, POI } from '../ufo/town.js';
+import { paintMiniMap } from '../town/index.js';
 import { createArmy } from '../ufo/army.js';
 import { endCard, endClear } from '../endFx.js';
 import { endingArm } from '../cine/ending.js';
@@ -39,6 +40,7 @@ import { createBlob, STAGES, stageOf, rToMass } from './blob.js';
 import { BLOB_SKINS, BLOB_KEYS } from './skins.js';
 import { createFoes } from './foes.js';
 import { createTraffic, laneOff, wreck, wreckTick } from '../vehicleHits.js';
+import { slide, turnRound, roadsOf, optsOf, driveList } from '../town/drive.js';
 import { skyKnock, blastTop } from '../skyCars.js';
 import { unlock as bUnlock, sfx as bs, soundOn as bSound, growl, thump } from './sound.js';
 
@@ -84,14 +86,14 @@ const OUTFITS = ['worker', 'pink', 'plaid', 'hivis', 'suit', 'hoodie', 'punk', '
 function addPerson(x, z, kind) { const c = kind === 'zombie' ? makeCharacter(['worker', 'suit', 'hoodie', 'plaid'][(Math.random() * 4) | 0], { zombie: true }) : kind === 'convict' ? makeCharacter('worker', { skin: { outfit: { shirt: 0xff7a1a, pants: 0xff7a1a, tie: null } } }) : makeCharacter(OUTFITS[(Math.random() * 8) | 0], { look: Math.random() });
   c.scale.setScalar(0.25); c.position.set(x, 0, z); c.rotation.y = rnd(0, 6.28); Object.assign(c.userData, { goal: null, wait: rnd(0, 3), caught: false, stun: 0 }); scene.add(c); people.push(c); return c; }
 const roadW = (c) => toWorld(c[0], c[1], T.cols, T.rows);
-const isRoad = (cx, cy) => cx > 0 && cy > 0 && cx < T.cols - 1 && cy < T.rows - 1 && T.maze[cy][cx] === false;
-function addCar(minD = 8) { for (let k = 0; k < 30; k++) { const c = T.roads[(Math.random() * T.roads.length) | 0], w = roadW(c); if (hypot(w.x - blob.G.c.x, w.z - blob.G.c.z) < minD) continue;
+const isRoad = (cx, cy) => cx > 0 && cy > 0 && cx < T.cols - 1 && cy < T.rows - 1 && roadsOf(T.maze)[cy][cx] === false; /* (cars: only real roads when the town marks them, maze.drive) */
+function addCar(minD = 8) { const RD = driveList(T.maze, T.roads); for (let k = 0; k < 30; k++) { const c = RD[(Math.random() * RD.length) | 0], w = roadW(c); if (hypot(w.x - blob.G.c.x, w.z - blob.G.c.z) < minD) continue;
     const g = makeCar(...skinnedCarArgs([0xc23b3b, 0x4f8fd6, 0xe8d54a, 0xd8dde0, 0x3a8a5a][(Math.random() * 5) | 0])); mergeParts(g); g.scale.setScalar(0.8); g.position.set(w.x, 0, w.z); scene.add(g); cars.push({ g, at: c.slice(), to: c.slice(), k: 1, prev: null, caught: false }); return; } }
 function buildWorld() {
   if (T) { scene.remove(T.city.group); twisters.clear(); fx.clear(); poiFx.clear(); for (const p of people) { scene.remove(p); disposeTree(p); } for (const o of cars) { scene.remove(o.g); disposeTree(o.g); } disposeTree(T.city.group); }
   army.clear(); for (const b of blasts) b.remove(); blasts.length = 0;
   forceSeason(seasonChoice() !== 'random' ? seasonChoice() : level >= 5 ? 'none' : ['none', 'halloween', 'christmas', 'july4'][(Math.random() * 4) | 0]);
-  T = buildTown(scene, { size: L().size, pois: L().pois, nuclear: level >= 3, hemi, sun }); twisters.setBounds(T.lim); pois = T.pois; blob.ooze.reset(T.lim); /* a clean street: the ooze trail starts again */
+  T = buildTown(scene, { size: L().size, pois: L().pois, nuclear: level >= 3, hemi, sun, level }); twisters.setBounds(T.lim); pois = T.pois; blob.ooze.reset(T.lim); dryOoze(); /* a clean street: the ooze trail starts again */
   blds = T.buildings.filter((b) => b.h > 0.2); totalB = blds.length || 1; bDone = 0;
   for (const b of blds) { b.w = b.box.max.x - b.box.min.x; b.d = b.box.max.z - b.box.min.z; b.cx = (b.box.min.x + b.box.max.x) / 2; b.cz = (b.box.min.z + b.box.max.z) / 2; b.burnT = null; }
   solids = blds.slice();
@@ -104,7 +106,13 @@ function buildWorld() {
 const obsNear = (x, z, r) => T.city.obstacles.filter((o) => abs(o.x - x) < o.hw + r + 0.5 && abs(o.z - z) < o.hd + r + 0.5);
 function collide(p, r) { for (const o of obsNear(p.x, p.z, r)) { const dx = p.x - o.x, dz = p.z - o.z; if (abs(dx) > o.hw + r || abs(dz) > o.hd + r) continue; const qx = o.hw + r - abs(dx), qz = o.hd + r - abs(dz); if (qx < qz) p.x += Math.sign(dx || 1) * qx; else p.z += Math.sign(dz || 1) * qz; }
   p.x = max(-T.lim.x - 1, min(T.lim.x + 1, p.x)); p.z = max(-T.lim.z - 1, min(T.lim.z + 1, p.z)); }
-const dropObstacle = (p) => { if (!p) return; const i = T.city.obstacles.findIndex((o) => abs(o.x - p.x) < 0.3 && abs(o.z - p.z) < 0.3); if (i >= 0) T.city.obstacles.splice(i, 1); };
+const dropObstacle = (p) => { if (!p) return; const i = T.city.obstacles.findIndex((o) => !o.water && !o.edge && abs(o.x - p.x) < 0.3 && abs(o.z - p.z) < 0.3); if (i >= 0) T.city.obstacles.splice(i, 1); };
+/* a designed town's water (src/town/water.js). The blob crosses rivers and the sea (it is goo: it swims), stirring a wake as it goes; its ooze stain is not
+   painted on the water (the water would wash it off), and anything that lands in it throws up a splash */
+const wet = (x, z) => !!(T && T.water && T.water.over(x, z)), wsplash = (x, z, size) => !!(T && T.water && T.water.splash(x, z, size));
+let oozeStamp = null; function dryOoze() { const oz = blob.ooze; if (!oz || !oz.stamp) return; if (!oozeStamp) oozeStamp = oz.stamp; oz.stamp = (x, z, r) => { if (wet(x, z)) return; oozeStamp(x, z, r); }; }
+/* how far a point is from a building, as the old centre distance reads: a big building (userData.foot) is measured to its walls, plus the old half width (1.15) */
+const bDist = (x, px, pz) => (x.foot ? hypot(max(0, abs(px - x.pos.x) - x.foot.hw), max(0, abs(pz - x.pos.z) - x.foot.hd)) + 1.15 : hypot(x.pos.x - px, x.pos.z - pz));
 function updatePeople(dt) { const c = blob.G.c, R = blob.R, scare = 3.2 + 1.8 * R, run = stink ? 1.2 : 2.3;
   for (const p of people) { const u = p.userData; if (u.caught || u.stun > played) continue; const dx = p.position.x - c.x, dz = p.position.z - c.z, d = hypot(dx, dz); let vx = 0, vz = 0;
     if (d < scare) { vx = dx / (d || 1) * run; vz = dz / (d || 1) * run; u.goal = null; }
@@ -112,14 +120,15 @@ function updatePeople(dt) { const c = blob.G.c, R = blob.R, scare = 3.2 + 1.8 * 
       if (u.goal) { const gx = u.goal.x - p.position.x, gz = u.goal.z - p.position.z, gd = hypot(gx, gz); if (gd < 0.4) { u.goal = null; u.wait = rnd(1, 4); } else { vx = gx / gd * 0.8; vz = gz / gd * 0.8; } } }
     p.position.x += vx * dt; p.position.z += vz * dt; collide(p.position, 0.15); const sp = hypot(vx, vz); if (sp > 0.05) { let dr = atan2(vx, vz) - p.rotation.y; dr = atan2(sin(dr), cos(dr)); p.rotation.y += dr * min(1, dt * 10); } animateWalk(p, dt, sp / 1.6); } }
 const traffic = createTraffic(), LO = { x: 0, z: 0 }; /* cars and tanks don't drive through each other (vehicleHits.js) */
+/* a car entering a street cell picks its next one: any road but the one it came from (back the way it came at a dead end); running from the blob (pkFast), the one farthest from it */
+let pkFast = false, pkC = null;
+function carNext(o) { const opts = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([x, y]) => [o.at[0] + x, o.at[1] + y]).filter(([x, y]) => isRoad(x, y) && !(o.prev && x === o.prev[0] && y === o.prev[1]));
+  let nx = opts.length ? opts[(Math.random() * opts.length) | 0] : o.prev || o.at; if (pkFast && opts.length > 1) { let bd = -1; for (const q of opts) { const w = roadW(q), dd = hypot(w.x - pkC.x, w.z - pkC.z); if (dd > bd) { bd = dd; nx = q; } } } return nx.slice(); }
 function updateCars(dt) { const c = blob.G.c, R = blob.R;
   for (const o of cars) { if (o.caught) continue; if (o.wrecked) { wreckTick(o, dt, fx); continue; } /* crashed: it stays where it is, smoking */ const d = hypot(o.g.position.x - c.x, o.g.position.z - c.z), fast = d < 5 + 2 * R;
-    if (o.tq && o.tq.reroute && o.k < 1) { o.tq.reroute = false; const s = o.at; o.at = o.to; o.to = s; o.k = 1 - o.k; o.prev = null; } /* stuck behind something: turn round */
+    if (o.tq && o.tq.reroute && o.k < 1) { o.tq.reroute = false; turnRound(o, isRoad); } /* stuck behind something: turn round */
     if (traffic.hold(o, o.g.position, o.g.rotation.y, 0.75, 0.36, dt, fast)) continue; /* waits behind whatever is in front; running from the blob, it doesn't */
-    o.k += dt * (fast ? 4.2 : 2.4) / CELL; if (o.k >= 1) { o.prev = o.at; o.at = o.to; const opts = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([x, y]) => [o.at[0] + x, o.at[1] + y]).filter(([x, y]) => isRoad(x, y) && !(o.prev && x === o.prev[0] && y === o.prev[1]));
-      let nx = opts.length ? opts[(Math.random() * opts.length) | 0] : o.prev || o.at; if (fast && opts.length > 1) { let bd = -1; for (const q of opts) { const w = roadW(q), dd = hypot(w.x - c.x, w.z - c.z); if (dd > bd) { bd = dd; nx = q; } } } o.to = nx.slice(); o.k = 0; }
-    const a = roadW(o.at), b = roadW(o.to); laneOff(a.x, a.z, b.x, b.z, LO); const e = min(1, dt * 6); o.lx = (o.lx || 0) + (LO.x - (o.lx || 0)) * e; o.lz = (o.lz || 0) + (LO.z - (o.lz || 0)) * e; /* on the right-hand side of the street, easing across at the corners */
-    o.g.position.set(a.x + (b.x - a.x) * o.k + o.lx, 0, a.z + (b.z - a.z) * o.k + o.lz); if (a.x !== b.x || a.z !== b.z) { let dr = atan2(b.x - a.x, b.z - a.z) - o.g.rotation.y; dr = atan2(sin(dr), cos(dr)); o.g.rotation.y += dr * min(1, dt * 8); } }
+    pkFast = fast; pkC = c; slide(o, dt * (fast ? 4.2 : 2.4), dt, optsOf(T.maze, T.cols, T.rows), carNext); /* on smooth lines through the cells, round the corners in its lane (src/town/drive.js) */ }
   /* nothing drives through anything else: traffic, the army's tanks and the parked cars (a car running flat out into something crashes) */
   const L = []; for (const o of cars) if (!o.caught) L.push({ o, p: o.g.position, yaw: o.g.rotation.y, hl: 0.75, hw: 0.36, m: 1, fast: hypot(o.g.position.x - c.x, o.g.position.z - c.z) < 5 + 2 * R, wreck: !!o.wrecked });
   for (const q of army.tanks) if (q.g) L.push({ o: q, p: q.g.position, yaw: q.g.rotation.y, hl: q.boss ? 1.5 : 1.0, hw: q.boss ? 0.9 : 0.6, m: 4 });
@@ -149,10 +158,10 @@ const poiFx = createPoiFx(scene, fx, { jolt, popup: (...a) => popup(...a), flash
 
 // ---------- what the creature can swallow, what stops it, what it flows round (blob.js asks these) ----------
 const eatH = (R) => 1.3 * R, eatW = (R) => 2.2 * R;
-const canEat = (b, R) => !b.poi && b.h <= eatH(R) && max(b.w, b.d) <= eatW(R);
+const canEat = (b, R) => !b.poi && b.h <= eatH(R) && max(b.w, b.d) <= eatW(R) * (b.cells > 1 ? 2 : 1); /* (a big building of the designed towns: once the blob is half as wide as it, never a wall for good) */
 const dist2 = (b, x, z) => hypot(max(b.box.min.x - x, 0, x - b.box.max.x), max(b.box.min.z - z, 0, z - b.box.max.z));
 function eatBuilding(b) { b.done = true; bDone++; T.free(b.obj); const ex = b.obj === b.b ? (b.b.userData.extras || []).filter((m) => m.parent) : []; for (const m of ex) b.obj.attach(m); if (b.b.userData.edges) b.b.userData.edges.visible = false;
-  gone(b); dropObstacle(b.pos); const wp = b.obj.getWorldPosition(V3()), off = V3(b.cx - wp.x, 0, b.cz - wp.z); blob.engulf(b.cx, b.cz, max(b.w, b.d), b.h); blob.swallow(b.obj, 'building', 1.5 + b.h * 1.5, { off, h: b.h }); fx.dust(V3(b.cx, 0.2, b.cz), 1 + b.h * 0.3);
+  gone(b); dropObstacle(b.pos); const wp = b.obj.getWorldPosition(V3()), off = V3(b.cx - wp.x, 0, b.cz - wp.z); blob.engulf(b.cx, b.cz, max(b.w, b.d), b.h); blob.swallow(b.obj, 'building', (1.5 + b.h * 1.5) * (b.cells || 1), { off, h: b.h }); fx.dust(V3(b.cx, 0.2, b.cz), 1 + b.h * 0.3);
   if (state === 'play') { award(b.pts, b.pos, 'SWALLOWED'); heal(FOOD.building[1]); stats.swallowed = (stats.swallowed || 0) + 1; spill(b.pos, 1); } jolt(0.25); }
 /* ---------- dissolving: the goo climbs a building and takes its shape, then the building sinks away inside it ---------- */
 const melts = [], toothGeo = new THREE.ConeGeometry(0.5, 1, 5).translate(0, 0.5, 0), toothMat = new THREE.MeshStandardMaterial({ color: 0xfff6dc, roughness: 0.3, emissive: 0x77705a }), lobeD = new THREE.Object3D(), tUp = new THREE.Vector3(0, 1, 0), tDir = new THREE.Vector3(); let pushHit = null, slipSide = 1;
@@ -201,7 +210,7 @@ function ringDraw(m, lvl, cl, col) { const W = m.wave, b = W.box, g = m.coat.geo
     const fl = 1 + (m.open || 0) * (0.25 + 0.12 * max(b.w, b.d)) / max(ax, az); lobeD.position.set(px * fl * (1 - 0.3 * cl), (lvl + 0.05) * sq, pz * fl * (1 - 0.3 * cl)); tDir.set(ix * (0.25 - 0.45 * (m.open || 0) + 1.3 * cl), 1 - 1.6 * cl, iz * (0.25 - 0.45 * (m.open || 0) + 1.3 * cl)).normalize(); lobeD.quaternion.setFromUnitVectors(tUp, tDir); lobeD.scale.set(sz * 0.3, sz, sz * 0.3); lobeD.updateMatrix(); W.teeth.setMatrixAt(nT++, lobeD.matrix); }
   W.teeth.count = nT; W.teeth.instanceMatrix.needsUpdate = true; }
 function startMelt(b, touch) { if (b.melt || b.done || b.poi) return; if (overOk(b)) { startOver(b, null, !!touch && overLead()); return; } T.free(b.obj); const ex = b.obj === b.b ? (b.b.userData.extras || []).filter((m) => m.parent) : []; for (const m of ex) b.obj.attach(m); if (b.b.userData.edges) b.b.userData.edges.visible = false; gone(b); dropObstacle(b.pos);
-  const wave = gooWave(b, blob.G.c), coat = wave.im, eat = canEat(b, blob.R); const rt = 0.35 + 0.04 * b.h; b.melt = { t: 0, rt, dur: rt + 0.62 + 0.4 + 0.02 * b.h, coat, wave, y0: b.obj.position.y, sy: b.obj.scale.y, x0: b.obj.position.x, fxT: 0, eat, sink: 0, cue: 0 }; melts.push(b); if (gs.sizzle) gs.sizzle(); }
+  const wave = gooWave(b, blob.G.c), coat = wave.im, eat = canEat(b, blob.R); const rt = (0.35 + 0.04 * b.h) * (b.cells > 1 ? Math.sqrt(b.cells) : 1); b.melt = { t: 0, rt, dur: rt + 0.62 + 0.4 + 0.02 * b.h, coat, wave, y0: b.obj.position.y, sy: b.obj.scale.y, x0: b.obj.position.x, fxT: 0, eat, sink: 0, cue: 0 }; melts.push(b); if (gs.sizzle) gs.sizzle(); }
 function meltTick(dt) { const G = blob.G, c = G.c, R = blob.R; let want = 0; gulpTick(dt);
   for (let i = melts.length - 1; i >= 0; i--) { const b = melts[i], m = b.melt, dd = dist2(b, c.x, c.z), near = dd < R + 1.5;
     m.t += dt; /* once the goo is on a building it finishes the job, whether the blob stays or not */ const u = min(1, m.t / m.dur), rt = m.rt, rise = min(1, m.t / rt), op = smo((m.t - rt) / 0.2), cl = smo((m.t - rt - 0.3) / 0.13), sink = smo((m.t - rt - 0.62) / (m.dur - rt - 0.62)); m.sink = sink; m.open = op * (1 - cl);
@@ -362,10 +371,10 @@ function crumble(x, from, label = '') { if (x.done) return; T.free(x.obj); gone(
   fx.puff('smoke', V3(x.pos.x, 0.8, x.pos.z), 1.2 + x.h * 0.15); for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.28 + Math.random(); fx.dust({ x: x.pos.x + cos(a) * 1.1, y: 0, z: x.pos.z + sin(a) * 1.1 }, 0.8 + x.h * 0.12, cos(a) * 2, sin(a) * 2); }
   jolt(min(0.45, 0.1 + x.h * 0.05)); award(x.pts, x.pos, label); gs.crunch(x.h > 5); if (x.h > 5) { gs.boom(); flashT = max(flashT, 0.08); } spill(x.pos, 2 + (x.h > 3 ? 1 : 0) + (Math.random() < 0.4 ? 1 : 0)); }
 function hitBuilding(x, dmg, at) { if (x.done || x.melt) return; x.hp -= dmg; if (x.hp > 0) { fx.puff('smoke', at, 0.8); fx.sparks(at, 8, { speed: 5, up: 3, life: 0.5 }); popup(x.pos.clone().setY(x.h * 0.6), 'CRACKED! ' + Math.ceil(x.hp) + ' MORE', '#ffd24a'); gs.crunch(); jolt(0.12); } else crumble(x, V3(blob.G.c.x, 0, blob.G.c.z)); }
-function blast(c, r, o = {}) { let n = 0; if (!T) return 0; for (const x of blds) { if (x.done) continue; if (hypot(x.pos.x - c.x, x.pos.z - c.z) < r + 0.9) { crumble(x, o.from || c, o.label); n++; } }
+function blast(c, r, o = {}) { let n = 0; if (!T) return 0; for (const x of blds) { if (x.done) continue; if (bDist(x, c.x, c.z) < r + 0.9) { crumble(x, o.from || c, o.label); n++; } } wsplash(c.x, c.z, min(4, 1 + r * 0.5));
   army.hitArea(c, r); for (const p of people) if (hypot(p.position.x - c.x, p.position.z - c.z) < r + 1.5) p.userData.stun = played + 2; if (T.city.knock(c.x, c.z, r, 0, 0)) T.freeKnocked();
   for (const q of skyKnock(T.city, twisters, fx, c.x, c.z, r + 0.5, blastTop(c.y, r))) { stats.car = (stats.car || 0) + 1; award(80, q, 'FLYING CAR'); } /* (the Future's flying cars, where the blast is big enough to reach them) */ return n; }
-function groundHit(p, kind) { if (state !== 'play') return; let nb = null, nd = kind === 'bullet' ? 0 : 1.6; for (const x of blds) { if (x.done) continue; const d = hypot(x.pos.x - p.x, x.pos.z - p.z); if (d < nd) { nd = d; nb = x; } }
+function groundHit(p, kind) { if (state !== 'play') return; let nb = null, nd = kind === 'bullet' ? 0 : 1.6; for (const x of blds) { if (x.done) continue; const d = bDist(x, p.x, p.z); if (d < nd) { nd = d; nb = x; } } if (!nb) wsplash(p.x, p.z, kind === 'bullet' ? 0.3 : 1.5);
   if (nb && --nb.hp <= 0) crumble(nb, p, 'FRIENDLY FIRE!'); if (T.city.knock(p.x, p.z, 1, 0, 0)) T.freeKnocked(); }
 function ignite(x) { x.burnT = 6 + Math.random() * 3; fx.ignite(V3(x.pos.x, min(x.h, 2.5), x.pos.z), 0.9 + min(1.2, x.h * 0.15), x.burnT + 2); }
 function updateBurning(dt) { for (const x of blds) { if (x.done || x.burnT == null) continue; x.burnT -= dt; if (x.burnT > 0) continue; crumble(x, null, 'BURNED');
@@ -434,7 +443,7 @@ function spTick(dt) { spGlobal -= dt; for (const k in spCd) spCd[k] -= dt; fragT
 function spClear() { for (const F of spFx) { for (const o of F.o) scene.remove(o); if (F.inst) F.inst.dispose(); } spFx.length = 0; for (const f of frags) scene.remove(f.m); frags.length = 0; if (armorMesh) scene.remove(armorMesh); armorT = 0; spGlobal = 0; for (const k in spCd) delete spCd[k]; const el = $('blAtk'); if (el) el.style.display = 'none'; }
 function fedOnArmy(n, kind) { for (let i = 0; i < n; i++) ate(kind, blob.G.c); }
 const overBlob = () => V3(blob.G.c.x, blob.R, blob.G.c.z);
-const foes = createFoes({ scene, fx, blob, banner, popup, award, after, collide, ate, hurt, sfx: gs, foeK: () => RK.foe, played: () => played, bossBar, absorb: (x, z, r) => { for (const b of blds) if (!b.done && !b.poi && dist2(b, x, z) < r) { hitBuilding(b, 99, V3(b.cx, 0.5, b.cz)); return true; } return false; }, people: () => people, takePerson: (p) => { const i = people.indexOf(p); if (i >= 0) people.splice(i, 1); p.userData.caught = true; if (p.parent) p.parent.remove(p); }, poiBoxes: () => poiOrder.filter((k) => !pois[k].done).map((k) => pois[k].box),
+const foes = createFoes({ wet, scene, fx, blob, banner, popup, award, after, collide, ate, hurt, sfx: gs, foeK: () => RK.foe, played: () => played, bossBar, absorb: (x, z, r) => { for (const b of blds) if (!b.done && !b.poi && dist2(b, x, z) < r) { hitBuilding(b, 99, V3(b.cx, 0.5, b.cz)); return true; } return false; }, people: () => people, takePerson: (p) => { const i = people.indexOf(p); if (i >= 0) people.splice(i, 1); p.userData.caught = true; if (p.parent) p.parent.remove(p); }, poiBoxes: () => poiOrder.filter((k) => !pois[k].done).map((k) => pois[k].box),
   burn: (t) => { if (burnT <= 0) popup(overBlob(), 'ON FIRE! NO HEALING', '#ff9a3a'); burnT = max(burnT, t); }, slow: (t) => { if (slowT <= 0) popup(overBlob(), 'FOAMED! SLOWED', '#b6ff7a'); slowT = max(slowT, t); },
   shake: (t) => { if (shakeT <= 0) popup(overBlob(), 'SHAKEN!', '#c9a6ff'); shakeT = max(shakeT, t); }, freeze: (t) => { frozeT = t; brittleT = t + 4; popup(overBlob(), 'FROZEN!', '#8ff0ff'); }, knock: (nx, nz) => { knX = nx * 7; knZ = nz * 7; } });
 
@@ -469,7 +478,7 @@ function setupPoiHud() { poiOrder = Object.keys(pois).sort((a, b) => POI[a].hp -
     const g = new THREE.Group(), r = k === 'fair' ? 4.6 : 2.1; g.position.set(P.center.x, 0, P.center.z); const ring = new THREE.Mesh(new THREE.RingGeometry(r, r + 0.32, 40), new THREE.MeshBasicMaterial({ color: 0xff5ae0, transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.12; g.add(ring);
     const c = document.createElement('canvas'); c.width = 128; c.height = 160; P.badgeCtx = c.getContext('2d'); P.badgeTex = new THREE.CanvasTexture(c); P.badgeTex.colorSpace = THREE.SRGBColorSpace; drawBadge(k);
     const badge = new THREE.Sprite(new THREE.SpriteMaterial({ map: P.badgeTex, depthTest: false, transparent: true })); badge.renderOrder = 9; g.add(badge); g.userData = { ring, badge }; scene.add(g); P.mark = g; poiMarks.push(g); }
-  const c = document.createElement('canvas'); c.width = T.cols * 4; c.height = T.rows * 4; const g = c.getContext('2d'); g.fillStyle = '#24403c'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#8fb0aa'; for (let y = 0; y < T.rows; y++) for (let x = 0; x < T.cols; x++) if (!T.maze[y][x]) g.fillRect(x * 4, y * 4, 4, 4); mapBase = c; mapT = 0; }
+  const c = document.createElement('canvas'); c.width = T.cols * 4; c.height = T.rows * 4; const g = c.getContext('2d'); g.fillStyle = '#24403c'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#8fb0aa'; if (T.plan) paintMiniMap(g, T.maze, 4); /* a designed town: water, fields, roads and buildings told apart */ else for (let y = 0; y < T.rows; y++) for (let x = 0; x < T.cols; x++) if (!T.maze[y][x]) g.fillRect(x * 4, y * 4, 4, 4); mapBase = c; mapT = 0; }
 function goToPoi(k) { const P = pois[k]; if (state !== 'play' || !P || P.done) return; banner('➤ ' + POI[k].icon + ' ' + POI[k].name + (blob.G.stage + 1 < poiNeed(k) ? '\nNEEDS S' + poiNeed(k) + ': KEEP EATING' : '')); moveTo = V3(P.center.x, 0, P.center.z); }
 function hitPoi(k, at) { const P = pois[k]; if (P.done) return; const need = poiNeed(k);
   if (blob.G.stage + 1 < need && nukeT <= 0) { if (played - (P.noT || -9) > 1.6) { P.noT = played; popup(P.center.clone().setY(2.4), POI[k].icon + ' NEEDS S' + need + ': EAT MORE!', '#ff9a8a'); gs.ping(2); } return; }
@@ -491,7 +500,7 @@ function wreckPoi(k) { const P = pois[k], c = P.center; P.done = true; P.solid.d
   else if (k === 'police') { banner('JAILBREAK! FRESH MEAT!'); crowd(12, 'convict'); }
   else if (k === 'sewage') { banner('STINK BOMB! NOBODY CAN RUN'); stink = true; }
   else if (k === 'nuclear') { banner('☢️ MELTDOWN! NUKULAR BLOB!'); flashT = 1.2; after(0.25, () => gs.boom()); goNuke(c); nukeT = 14; blob.G.hp = 100; blob.setSkin('nukular'); } }
-function goNuke(c) { const at = V3(c.x, 0, c.z); let done = 0; blasts.push(nukeBlast(scene, at, NUKE_R, { kind: 'nuke', secs: 1.8, onRadius: (r) => { if (r - done < 1.2) return; done = r; for (const x of blds) if (!x.done && hypot(x.pos.x - at.x, x.pos.z - at.z) < r) crumble(x, at); army.hitArea(at, r); for (const p of people) if (hypot(p.position.x - at.x, p.position.z - at.z) < r) p.userData.stun = played + 6; } })); }
+function goNuke(c) { const at = V3(c.x, 0, c.z); let done = 0; blasts.push(nukeBlast(scene, at, NUKE_R, { kind: 'nuke', secs: 1.8, onRadius: (r) => { if (r - done < 1.2) return; done = r; for (const x of blds) if (!x.done && bDist(x, at.x, at.z) - (x.foot ? 1.15 : 0) < r) crumble(x, at); if (T && T.water) { T.water.splash(at.x + rnd(-0.5, 0.5) * r, at.z + rnd(-0.5, 0.5) * r, 4); T.water.stir(at.x, at.z, r, 1, 'storm'); } army.hitArea(at, r); for (const p of people) if (hypot(p.position.x - at.x, p.position.z - at.z) < r) p.userData.stun = played + 6; } })); }
 function lights(v) { for (const x of blds) for (const m of x.b.userData.fade || []) if (m.emissiveIntensity != null) { if (m.userData.glow0 == null) m.userData.glow0 = m.emissiveIntensity; m.emissiveIntensity = m.userData.glow0 * v; } setBakedGlow(v); }
 function blackout() { hemi.intensity *= 0.55; sun.intensity *= 0.6; blob.setLight(0.35); for (const x of blds) for (const m of x.b.userData.fade || []) if (m.emissiveIntensity != null) m.emissiveIntensity = 0.04; setBakedGlow(0.04); }
 
@@ -665,7 +674,7 @@ function update(dt) { if (stopT > 0) { stopT -= dt; dt *= 0.12; } dt *= OD.slow;
   meltTick(dt); spTick(dt); overTick(dt);
   if ((frozeT > 0 || burnT > 0) && (ailFx -= dt) < 0) { ailFx = 0.25; if (frozeT > 0) fx.glow(V3(c.x, 0.3, c.z), blob.R * 1.4, 0x8ff0ff, 0.3); else fx.puff('smoke', overBlob(), 0.8); }
   if (G.m > MASS_MAX) blob.setMass(MASS_MAX); blob.update(dt, cam); /* pressed head-on into something it cannot pass, it slips sideways round it */ if (pushHit && G.move && G.air < 0.3) { const dn = G.move.x * pushHit.nx + G.move.y * pushHit.nz; if (dn < -0.75) { const tx = -pushHit.nz, tz = pushHit.nx, sd = G.move.x * tx + G.move.y * tz; if (abs(sd) > 0.15) slipSide = sd > 0 ? 1 : -1; c.x += tx * slipSide * 2.4 * dt; c.z += tz * slipSide * 2.4 * dt; } } pushHit = null; if ((slowT > 0 || shakeT > 0) && G.air < 0.3) { c.x = px0 + (c.x - px0) * 0.55; c.z = pz0 + (c.z - pz0) * 0.55; } stats.top = max(stats.top || 0, G.stage); shipState.pos.set(c.x, 0.5 * blob.R + 0.4, c.z); shipState.r = 0.6 * blob.R + 0.5;
-  eatTouching(); updatePeople(dt); updateCars(dt); army.update(dt); foes.update(dt); fight(dt); smash(dt); updateBurning(dt); for (let i = blasts.length - 1; i >= 0; i--) if (!blasts[i].update(dt)) blasts.splice(i, 1);
+  eatTouching(); updatePeople(dt); updateCars(dt); army.update(dt); foes.update(dt); if (T.water) T.water.stir(blob.G.c.x, blob.G.c.z, blob.R * 1.3, min(1, 0.5 + blob.R * 0.25), 'wade'); /* (swimming: a wake behind it) */ fight(dt); smash(dt); updateBurning(dt); for (let i = blasts.length - 1; i >= 0; i--) if (!blasts[i].update(dt)) blasts.splice(i, 1);
   if (blindT > 0) blindT -= dt; if (nukeT > 0) { nukeT -= dt; if (nukeT <= 0) { blob.setSkin(skin); banner('THE GLOW FADES'); } }
   const bt = G.beat; if (bt > 0.8 && beatWas <= 0.8 && G.agit > 0.25) thump(0.5 + G.agit); beatWas = bt; if ((growlT -= dt) < 0) { growlT = rnd(6, 14); if (G.stage >= 1 && G.prey) growl(blob.R, 0.45); }
   hud(); if ((mapT -= dt) <= 0) { mapT = 0.15; drawMini(); }
@@ -706,7 +715,7 @@ if (params.has('overdev')) { const p = document.createElement('div'); p.style.cs
   const sl = document.createElement('input'); sl.type = 'range'; sl.min = 0; sl.max = 1; sl.step = 0.005; sl.style.gridColumn = '1 / 5'; sl.oninput = () => { OD.slow = 0; const o = overs[0]; if (o) o.t = +sl.value * O_END * o.f; }; p.append(sl);
   addEventListener('load', () => document.body.append(p)); if (document.readyState !== 'loading') document.body.append(p); }
 // for tests: window.__bl
-window.__bl = { over: overTest, OD, waves, rebuilder, get bDone() { return bDone; }, get mode() { return MODE; }, get overs() { return overs; }, special: (k) => { spGlobal = 0; doSpecial(k); }, blob, army, foes, get state() { return state; }, get T() { return T; }, get people() { return people; }, get solids() { return solids; }, get stats() { return { ...stats, abd, pct: pct(), pois: poisDone(), score, tLeft, hp: blob.G.hp, R: blob.R, stage: blob.G.stage, soldiers: army.soldiers.length, tanks: army.tanks.length }; },
+window.__bl = { get cars() { return cars; }, over: overTest, OD, waves, rebuilder, get bDone() { return bDone; }, get mode() { return MODE; }, get overs() { return overs; }, special: (k) => { spGlobal = 0; doSpecial(k); }, blob, army, foes, get state() { return state; }, get T() { return T; }, get people() { return people; }, get solids() { return solids; }, get stats() { return { ...stats, abd, pct: pct(), pois: poisDone(), score, tLeft, hp: blob.G.hp, R: blob.R, stage: blob.G.stage, soldiers: army.soldiers.length, tanks: army.tanks.length }; },
   start: (lv) => { if (lv) level = lv; noSave = true; testing = true; start(); $('buEnergy').classList.remove('off'); }, bot: (v) => { bot = v; }, finish, grow: (i) => blob.setMass(rToMass([0.57, 1.05, 1.75, 2.7, 3.9][i])), at: (x, z) => blob.teleport(x, z), hurt, wreckPoi, setSkin: (k) => { memSkin[k] = true; setSkin(k); }, pause: togglePause, zoom: setZoom };
 /* away from the game (alt-tab, another app, the phone locked): the round pauses; the radio plays on (Dec 13 2026, Sean) */
 onAway(() => { if (state === 'play') togglePause(); });

@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Traffic lines: old and new (dev only)</title>
+<style>body{margin:0;background:#2c3a2c;font:13px sans-serif;color:#fff}canvas{display:block}</style></head>
+<body><canvas id="c"></canvas>
+<script type="module">
+/* Dev-only picture of how the traffic drives through the street cells (src/town/drive.js), plain 2D canvas, no WebGL.
+   A small street grid; the same cars driven the old way (red: aiming at each cell's middle, shifted onto the lane, turning on the
+   spot) and the new way (green: the real follow() from drive.js) at 30 frames a second, a dot per frame, a heading tick every
+   6 frames. Grey: road, dark: blocks, blue: slanted road cells (isDiag), yellow ring: a turning circle (isBulb).
+   Not part of the game build. Sets window.__ready (and window.__stats) when drawn. */
+import { follow, optsOf, LANE } from '/src/town/drive.js';
+const CELL = 3, N = 13, K = 46, PAD = 30, cv = document.getElementById('c'), g = cv.getContext('2d'); cv.width = N * K + PAD * 2 + 300; cv.height = N * K + PAD * 2;
+const W = (c) => ({ x: (c[0] - (N - 1) / 2) * CELL, z: (c[1] - (N - 1) / 2) * CELL }), P = (x, z) => [PAD + (x / CELL + (N - 1) / 2 + 0.5) * K, PAD + (z / CELL + (N - 1) / 2 + 0.5) * K];
+const run = (x, y, ...m) => { const o = [[x, y]]; for (const [dx, dy, n] of m) for (let i = 0; i < n; i++) { x += dx; y += dy; o.push([x, y]); } return o; };
+/* the cars' routes (cells): a block loop clockwise and one the other way, a dead end, a turning circle, a slanted road */
+const routes = [
+  run(1, 1, [1, 0, 4], [0, 1, 3], [-1, 0, 4], [0, -1, 3], [1, 0, 2]),
+  run(7, 4, [1, 0, 4], [0, -1, 3], [-1, 0, 4], [0, 1, 3], [1, 0, 1]),
+  run(6, 1, [0, 1, 2], [0, -1, 2]).concat([]),
+  run(11, 6, [0, 1, 3], [0, -1, 3], [-1, 0, 2]),
+  run(1, 6, [1, 0, 1], [0, 1, 1], [1, 0, 1], [0, 1, 1], [1, 0, 1], [0, 1, 1], [1, 0, 1], [0, 1, 1], [1, 0, 1], [0, 1, 1], [1, 0, 2]),
+];
+const diag = new Set(routes[4].slice(2, -3).map((c) => c + '')), bulbAt = [11, 9];
+const maze = Array.from({ length: N }, () => Array(N).fill(true)); for (const r of routes) for (const [x, y] of r) maze[y][x] = false;
+maze.isDiag = (x, y) => diag.has(x + ',' + y); maze.isBulb = (x, y) => x === bulbAt[0] && y === bulbAt[1];
+const op = optsOf(maze, N, N);
+/* the old way (the copy every Style A game had): aim at the next cell's middle, shifted right of the move onto the lane */
+function oldStep(o, speed, dt) { if (!o.path.length) return false; const c = o.path[0], w = W(c), a = W(o.cell), dx0 = w.x - a.x, dz0 = w.z - a.z, l = Math.hypot(dx0, dz0) || 1; w.x += -dz0 / l * LANE; w.z += dx0 / l * LANE;
+  const p = o.g.position, dx = w.x - p.x, dz = w.z - p.z, d = Math.hypot(dx, dz); if (d < 0.25) { o.cell = o.path.shift(); return true; } const st = Math.min(d, speed * dt); p.x += dx / d * st; p.z += dz / d * st;
+  let dr = Math.atan2(dx, dz) - o.g.rotation.y; dr = Math.atan2(Math.sin(dr), Math.cos(dr)); o.g.rotation.y += dr * Math.min(1, dt * 8); return true; }
+const trace = (stepFn, cells) => { const w = W(cells[0]), o = { g: { position: { x: w.x, z: w.z }, rotation: { y: 0 } }, cell: cells[0], path: cells.slice(1) }, d0 = W(cells[1]); o.g.rotation.y = Math.atan2(d0.x - w.x, d0.z - w.z); const out = [];
+  for (let f = 0; f < 30 * 25 && (o.path.length || f < 3); f++) { stepFn(o, 3.6, 1 / 30); out.push([o.g.position.x, o.g.position.z, o.g.rotation.y]); } for (let f = 0; f < 20; f++) { stepFn(o, 3.6, 1 / 30); out.push([o.g.position.x, o.g.position.z, o.g.rotation.y]); } return out; };
+/* the ground */
+g.fillStyle = '#1f2a1f'; g.fillRect(0, 0, cv.width, cv.height);
+for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { g.fillStyle = maze[y][x] ? '#3d4d3a' : diag.has(x + ',' + y) ? '#5a6878' : '#6b6b6b'; g.fillRect(PAD + x * K + 1, PAD + y * K + 1, K - 2, K - 2); }
+{ const w = W(bulbAt), [a, b] = P(w.x, w.z); g.strokeStyle = '#e8d84a'; g.lineWidth = 2; g.beginPath(); g.arc(a, b, K * 0.5, 0, 6.283); g.stroke(); }
+g.strokeStyle = 'rgba(255,255,255,0.25)'; g.setLineDash([4, 4]); g.lineWidth = 1; for (const r of routes) { g.beginPath(); r.forEach((c, i) => { const w = W(c), [a, b] = P(w.x, w.z); if (i) g.lineTo(a, b); else g.moveTo(a, b); }); g.stroke(); } g.setLineDash([]);
+const stats = [];
+const draw = (tr, col) => { g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 2; g.beginPath(); tr.forEach(([x, z], i) => { const [a, b] = P(x, z); if (i) g.lineTo(a, b); else g.moveTo(a, b); }); g.stroke();
+  tr.forEach(([x, z, y], i) => { const [a, b] = P(x, z); g.fillRect(a - 1.2, b - 1.2, 2.4, 2.4); if (i % 6 === 0) { g.lineWidth = 1.5; g.beginPath(); g.moveTo(a, b); g.lineTo(a + Math.sin(y) * 9, b + Math.cos(y) * 9); g.stroke(); } }); };
+const mx = (tr) => { let f = 0, w = 0; for (let i = 1; i < tr.length; i++) { const d = Math.abs(Math.atan2(Math.sin(tr[i][2] - tr[i - 1][2]), Math.cos(tr[i][2] - tr[i - 1][2]))) * 57.3; f = Math.max(f, d); let j = i; while (j > 0 && i - j < 8) j--; w = Math.max(w, Math.abs(Math.atan2(Math.sin(tr[i][2] - tr[j][2]), Math.cos(tr[i][2] - tr[j][2]))) * 57.3); } return [f, w]; };
+for (const r of routes) { const a = trace(oldStep, r), b = trace((o, s, dt) => follow(o, s, dt, op), r); draw(a, 'rgba(240,70,60,0.95)'); draw(b, 'rgba(80,230,110,0.95)'); const [af, aw] = mx(a), [bf, bw] = mx(b); stats.push({ cells: r.length, oldFrame: +af.toFixed(1), old025: +aw.toFixed(1), newFrame: +bf.toFixed(1), new025: +bw.toFixed(1) }); }
+/* the key */
+const X0 = N * K + PAD * 2 + 10; g.font = '15px sans-serif'; g.fillStyle = '#fff'; g.fillText('Traffic through the street cells', X0, 40);
+g.fillStyle = 'rgb(240,70,60)'; g.fillText('red: the old way', X0, 70); g.fillStyle = 'rgb(80,230,110)'; g.fillText('green: drive.js (new)', X0, 92);
+g.fillStyle = '#ddd'; g.font = '12px sans-serif'; ['a dot per frame (30 fps, 3.6 a second)', 'a heading tick every 6 frames', 'blue cells: slanted road (isDiag)', 'yellow ring: turning circle (isBulb)', '', 'largest heading change, degrees:', '   one frame / any 0.27 s, old -> new'].forEach((t, i) => g.fillText(t, X0, 120 + i * 18));
+stats.forEach((s, i) => g.fillText('car ' + (i + 1) + ': ' + s.oldFrame + ' / ' + s.old025 + '  ->  ' + s.newFrame + ' / ' + s.new025, X0, 260 + i * 18));
+window.__stats = stats; window.__ready = true;
+</script></body></html>

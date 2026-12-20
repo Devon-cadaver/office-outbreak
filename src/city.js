@@ -6,6 +6,7 @@ import { isFuture, isPast, hoverize, buildWagon } from './era.js';
 import { pickLandmarks, buildLandmark, resetLandmarks, updateLandmarks } from './landmarks.js';
 import { createSeason } from './season.js';
 import { createDetail } from './detail.js';
+import { isLite } from './lite.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 // Seasonal decorations are hundreds of tiny meshes (bulbs, fences, pumpkins, bunting...). Merge the static ones that share a
@@ -200,6 +201,9 @@ const roofGeo = (() => {
 const cyl = new THREE.CylinderGeometry(0.5, 0.5, 1, 10);
 const cone = new THREE.ConeGeometry(0.5, 1, 8);
 const ball = new THREE.IcosahedronGeometry(0.5, 1);
+/* designed towns (src/town/index.js planTown): the cell kinds of src/town/plans.js, copied here so this file never imports the town modules
+   (the pieces it calls for them, paintGround, buildFeature, buildSmall, buildWater and faceOf, come in on maze.kit) */
+const PK = { EDGE: 0, FIELD: 1, GRASS: 2, PAVED: 3, ROAD: 4, RAIL: 5, WATER: 6, WOODS: 7, HOUSE: 8, SHOP: 9, MID: 10, TOWER: 11, IND: 12, TRAILER: 13, FEAT: 14 };
 
 const SKY_CARS = !(typeof location !== 'undefined' && /[?&]skycars=0/.test(location.search || '')); /* (?skycars=0: none, for testing) */
 function skyTraffic(group, W, D, rng) {
@@ -227,6 +231,13 @@ export function buildCity(scene, wall, level) {
   const T = makeTextures(); resetLandmarks();
   const rows = wall.length, cols = wall[0].length;
   const group = new THREE.Group(); scene.add(group);
+  /* a designed town: everything that reads plan below is for those only; a plain true/false grid builds exactly as before */
+  const plan = wall.plan || null, kit = plan ? (wall.kit || plan.kit || {}) : null, ERA = PAST ? 'past' : FUT ? 'future' : 'now';
+  const kAt = (x, y) => (!plan || x < 0 || y < 0 || x >= cols || y >= rows ? PK.EDGE : plan.kind[y * cols + x]), builtAt = (x, y) => kAt(x, y) >= PK.HOUSE, roadAt = (x, y) => kAt(x, y) === PK.ROAD, linkP = (x, y, bit) => roadAt(x, y) && !!(plan.conn[y * cols + x] & bit);
+  const bulbAt = (x, y) => !!(plan && wall.isBulb && wall.isBulb(x, y)), diagAt = (x, y) => !!(plan && wall.isDiag && wall.isDiag(x, y)), rampAt = (x, y) => !!plan && (plan.ramps || []).some((r) => Math.hypot(x - r.x, y - r.y) < (r.r || 1) + 1.0); /* (a whole cell clear of the ring: things stand up to a metre off their cell centre) */ /* (a designed town: a dead end's turning circle, a diagonal road, a freeway ramp loop: no street furniture on them) */
+  /* a point on the freeway's carriageway (a rank 3 road cell, its junctions included) or on a ramp loop: no pole, car or junk may stand there */
+  const hwyPt = (px, pz) => { if (!plan) return false; const c = toCell(px, pz, cols, rows); if (roadAt(c.cx, c.cy) && plan.rank[c.cy * cols + c.cx] === 3) return true; return (plan.ramps || []).some((r) => { const rw = toWorld(r.x, r.y, cols, rows); return Math.hypot(px - rw.x, pz - rw.z) < (r.r || 1) * CELL + 1.7; }); };
+  let water = null; const liveTicks = [];
   const obstacles = [], buildings = [], cars = [], hazards = [];
   const rng = mulberry32(level * 7919 + 13);
   const W = cols * CELL, D = rows * CELL;
@@ -254,14 +265,21 @@ export function buildCity(scene, wall, level) {
     p.g.position.x = p.x + p.dir.x * k * (p.kind === 'car' ? 2.2 : 1.2); p.g.position.z = p.z + p.dir.z * k * (p.kind === 'car' ? 2.2 : 1.2); p.g.position.y = Math.sin(k * Math.PI) * lift;
     const ang = k * (p.kind === 'car' ? Math.PI : 1.45); p.g.rotation.x = p.dir.z * ang; p.g.rotation.z = -p.dir.x * ang; } };
 
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(W + 16, D + 16), M({ color: PAST ? 0x8a6a44 : NIGHT.ground }));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(plan ? W : W + 16, plan ? D : D + 16), /* (a designed town's countryside starts right at its edge) */ M({ color: PAST ? 0x8a6a44 : NIGHT.ground }));
   ground.rotation.x = -Math.PI / 2; ground.position.y = -0.02; group.add(ground);
 
   // ---------- roads ----------
   const streetCells = [], treeLots = [];
   for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) if (!wall[y][x]) streetCells.push([x, y]);
   const open = (x, y) => wall[y]?.[x] === false;
-  {
+  if (plan) { /* the ground painter (src/town/ground.js) paints the whole town onto the one canvas: fields, lawns, yards, roads, rail, banks */
+    const P = 64, cv = document.createElement('canvas'); cv.width = cols * P; cv.height = rows * P; const g = cv.getContext('2d');
+    const res = (kit.paintGround && kit.paintGround(g, plan, P, { era: ERA, rng: mulberry32(level * 7919 + 29), level: plan.level, winter: season.season === 'christmas' })) || {};
+    plan.groundBase = res.base; plan.frozen = season.season === 'christmas'; /* (for the countryside round it, src/outskirts.js) */
+    if (res.base != null) ground.material.color.set(res.base);
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; /* (the painter's colours show as painted, the same as the countryside's fields round the town) */ tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.anisotropy = 4;
+    const roads = new THREE.Mesh(new THREE.PlaneGeometry(cols * CELL, rows * CELL), new THREE.MeshLambertMaterial({ map: tex })); roads.rotation.x = -Math.PI / 2; roads.position.y = 0.008; roads.name = 'ground'; group.add(roads);
+  } else {
     const P = 64, cw = cols * P, chh = rows * P, RW = 38; // road strip width in px (cell is 64)
     const cv = document.createElement('canvas'); cv.width = cw; cv.height = chh; const g = cv.getContext('2d');
     const isAveRow = (y) => wall.avenues && y === wall.avenues.row, isAveCol = (x) => wall.avenues && x === wall.avenues.col;
@@ -375,7 +393,23 @@ export function buildCity(scene, wall, level) {
   }
 
   // ---------- sidewalk curbs and corner street lights ----------
-  {
+  if (plan) { /* kerbs only where a road runs past built lots (not along fields, banks, woods or the edge); a light on a building corner of every other junction */
+    const curbs = [], h = CELL / 2, SW = 0.6;
+    for (const [x, y] of streetCells) { if (!roadAt(x, y) || plan.bridge[y * cols + x]) continue; const w = toWorld(x, y, cols, rows);
+      if (builtAt(x, y - 1)) curbs.push([w.x, w.z - h + SW / 2, CELL, SW]); if (builtAt(x, y + 1)) curbs.push([w.x, w.z + h - SW / 2, CELL, SW]);
+      if (builtAt(x - 1, y)) curbs.push([w.x - h + SW / 2, w.z, SW, CELL]); if (builtAt(x + 1, y)) curbs.push([w.x + h - SW / 2, w.z, SW, CELL]);
+      for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) if (open(x + dx, y) && open(x, y + dz) && builtAt(x + dx, y + dz)) curbs.push([w.x + dx * (h - SW / 2), w.z + dz * (h - SW / 2), SW, SW]); }
+    if (curbs.length) { const curbMesh = new THREE.InstancedMesh(box, M({ color: PAST ? 0x7a5a3a : FUT ? 0x5a6478 : 0xaab9bd }), curbs.length), cm = new THREE.Matrix4(), cq = new THREE.Quaternion(), cs = new THREE.Vector3(), cp = new THREE.Vector3();
+      curbs.forEach(([cx, cz, cw, cd], i) => { cm.compose(cp.set(cx, 0.05, cz), cq, cs.set(cw, 0.1, cd)); curbMesh.setMatrixAt(i, cm); }); curbMesh.instanceMatrix.needsUpdate = true; group.add(curbMesh); }
+    const postMat = M({ color: 0x2a3438 }), headMat = M({ color: 0x1e2a2c }), lightMat = new THREE.MeshBasicMaterial({ color: NIGHT.lamp }), poolMat2 = new THREE.MeshBasicMaterial({ map: T.lampPool, transparent: true, depthWrite: false }), poolGeo = new THREE.PlaneGeometry(3.6, 3.6);
+    let jn = 0;
+    for (const [x, y] of streetCells) { if (!roadAt(x, y) || plan.rank[y * cols + x] === 3) continue; const c = plan.conn[y * cols + x]; if ((c & 1) + ((c >> 1) & 1) + ((c >> 2) & 1) + ((c >> 3) & 1) < 3) continue; if (jn++ % 3) continue; /* (every third junction: the plan towns' streets are lit by their poles as well) */
+      const corners = [[-1, -1], [1, -1], [-1, 1], [1, 1]].filter(([dx, dz]) => builtAt(x + dx, y + dz)); if (!corners.length) continue; const [dx, dz] = corners[(rng() * corners.length) | 0], w = toWorld(x, y, cols, rows);
+      const px = w.x + dx * 1.15, pz = w.z + dz * 1.15, lp = prop(px, pz, 'light', false); lp.add(cyl, postMat, 0.09, 2.3, 0.09, px, 1.15, pz);
+      lp.add(cyl, postMat, 0.09, 0.09, 0.9, px - dx * 0.4, 2.3, pz - dz * 0.4).rotation.set(Math.PI / 2 * Math.abs(dz), 0, 0);
+      lp.add(box, headMat, 0.42, 0.14, 0.42, px - dx * 0.8, 2.26, pz - dz * 0.8); lp.add(box, lightMat, 0.3, 0.04, 0.3, px - dx * 0.8, 2.18, pz - dz * 0.8);
+      const pool = new THREE.Mesh(poolGeo, poolMat2); pool.rotation.x = -Math.PI / 2; pool.position.set(px - dx * 0.8, 0.13, pz - dz * 0.8); group.add(pool); }
+  } else {
     const curbs = []; // [x, z, w, d]
     for (const [x, y] of streetCells) {
       const w = toWorld(x, y, cols, rows); const h = CELL / 2;
@@ -416,7 +450,7 @@ export function buildCity(scene, wall, level) {
   const roofMat = M({ color: FUT ? 0x2a3044 : PAST ? 0x5a3e28 : NIGHT.roof }), corniceMat = M({ color: 0x8aa0a4 }), doorMat = new THREE.MeshBasicMaterial({ color: FUT ? 0x8af4ff : PAST ? 0xffb050 : 0xf6e94a }), frameMat = M({ color: 0x2a3a40 });
   const awningMats = [M({ color: 0x9a3a4a }), M({ color: 0x2f6f8a }), M({ color: 0x7a3f8a })];
   // the border has its own random stream so editing the map inside does not reshuffle it; the builder can bump the seed
-  const borderSeed = wall.custom ? 1000 + (wall.custom.border || 0) : level; const prng = mulberry32(borderSeed * 9176 + 5);
+  const borderSeed = plan ? level : wall.custom ? 1000 + (wall.custom.border || 0) : level; const prng = mulberry32(borderSeed * 9176 + 5);
   const perimeterSeed = prng();
   const perimeterStyle = (seg, orient) => { const r = ((Math.sin(seg * 12.9898 + (orient === 'v' ? 7 : 3) + perimeterSeed * 100) * 43758.5453) % 1 + 1) % 1; return r < 0.4 ? 'fence' : r < 0.65 ? 'wall' : 'building'; };
   const pfenceMat = M({ color: 0x6a7a80 }), meshMat = new THREE.MeshBasicMaterial({ color: 0x8fa3a8, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false }), barrierMat = M({ color: 0x9aa4a8 }), sandMat = M({ color: 0x8a7a55 }), wallMat2 = M({ color: 0x5a6a70 }), wireMat2 = M({ color: 0x3a4448 });
@@ -442,6 +476,8 @@ export function buildCity(scene, wall, level) {
   const FUT_HOUSES = [0xe8eef4, 0xc8d4e0, 0xb4c4dc, 0xd8ccf0, 0xd0e8e4], FUT_BUILD = [0xdfe6ee, 0x9aa6b8, 0x2a3a5a, 0x1c2030, 0x5a4a7a, 0x3a5a6a];
   const neonC = new THREE.MeshBasicMaterial({ color: 0x3af0ff }), neonM = new THREE.MeshBasicMaterial({ color: 0xff4fd8 }), metalF = new THREE.MeshPhongMaterial({ color: 0xc8d0dc, shininess: 60 });
   const domeGeo = new THREE.SphereGeometry(0.5, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), haloGeo = new THREE.TorusGeometry(0.5, 0.035, 6, 28);
+  /* a house's obstacle hugs its walls (2.1 x 1.9, plus 0.05), turned with the house, centred on it, so walkers can pass between houses */
+  const houseBox = (w, ry) => { const t = Math.abs(Math.sin(ry || 0)) > 0.5; obstacles.push({ x: w.x, z: w.z, hw: t ? 1.0 : 1.1, hd: t ? 1.1 : 1.0 }); };
   const house = (w, x, y, openFaces, rr = rng, vi = -1) => {
     const HW = PAST ? PAST_HOUSES : FUT ? FUT_HOUSES : HOUSE_WALLS, wall = new THREE.Color(HW[(rr() * HW.length) | 0]), roofC = FUT ? 0x7ad8ff : PAST ? [0x5a3a24, 0x4a3020, 0x6a4a2e][(rr() * 3) | 0] : HOUSE_ROOFS[(rr() * HOUSE_ROOFS.length) | 0];
     const bw = 2.1, bd = 1.9, bh = 1.0 + (rr() < 0.3 ? 0.9 : 0), rh = 0.9;
@@ -475,59 +511,17 @@ export function buildCity(scene, wall, level) {
     const edges = new THREE.LineSegments(new THREE.EdgesGeometry(box), outlineMat); edges.scale.set(bw, bh + rh, bd); edges.position.set(w.x, (bh + rh) / 2, w.z); edges.rotation.y = ry; edges.visible = false; group.add(edges); body.userData.edges = edges;
     body.position.set(0, bh / 2, 0);
     buildings.push(body);
+    return ry;
   };
   const outlineMat = new THREE.LineBasicMaterial({ color: 0xbfe6e8, transparent: true, opacity: 0.8 });
-  const landmarkCells = wall.custom ? wall.custom.landmarks : pickLandmarks(wall, rng);
-  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) if (wall[y][x]) {
-    const w = toWorld(x, y, cols, rows);
-    const lm = landmarkCells.get(y * cols + x);
-    if (lm) { const before = group.children.length; buildLandmark(lm, group, w, rng, M, add); obstacles.push({ x: w.x, z: w.z, hw: CELL / 2 - 0.05, hd: CELL / 2 - 0.05 }); hazards.push({ type: lm, pos: new THREE.Vector3(w.x, 0, w.z), parts: group.children.slice(before) }); continue; }
-    const edge = x === 0 || y === 0 || x === cols - 1 || y === rows - 1;
-    const vi = wall.custom && wall.custom.vars ? (wall.custom.vars.get(y * cols + x) || 0) : 0;
-    const R = edge ? mulberry32(x * 131 + y * 17 + borderSeed * 7) : wall.custom ? mulberry32(x * 131 + y * 17 + vi * 977 + 3) : rng; // border buildings stay the same whatever happens inside; builder cells get a look per variant
-    if (wall.custom && wall.custom.trees.has(y * cols + x)) { treeLots.push(toWorld(x, y, cols, rows));
-      // a tree cell: grass lot with trees, blocks the way like a building would. Ten looks, picked in the builder.
-      add(box, M({ color: 0x2f5a38 }), CELL - 0.3, 0.06, CELL - 0.3, w.x, 0.03, w.z);
-      const vi = (wall.custom.vars && wall.custom.vars.get(y * cols + x)) || 0;
-      const trunk = M({ color: 0x4a3324 }), lf = M({ color: 0x2f7a3f }), lf2 = M({ color: 0x3f9a4a }), lf3 = M({ color: 0x1f5a2f }), pine = M({ color: 0x245a3a });
-      const treeAt = (tx, tz, s, kind) => {
-        if (kind === 'pine') { add(cyl, trunk, 0.18 * s, 1.0 * s, 0.18 * s, tx, 0.5 * s, tz); const cone = new THREE.Mesh(new THREE.ConeGeometry(0.9 * s, 2.2 * s, 7), pine); cone.position.set(tx, 1.9 * s, tz); group.add(cone); const cone2 = new THREE.Mesh(new THREE.ConeGeometry(0.65 * s, 1.5 * s, 7), lf3); cone2.position.set(tx, 2.9 * s, tz); group.add(cone2); }
-        else if (kind === 'bush') { add(ball, lf2, 1.1 * s, 0.7 * s, 1.1 * s, tx, 0.35 * s, tz); add(ball, lf, 0.8 * s, 0.6 * s, 0.8 * s, tx + 0.4 * s, 0.4 * s, tz + 0.2 * s); }
-        else { add(cyl, trunk, 0.22 * s, 1.3 * s, 0.22 * s, tx, 0.65 * s, tz); add(ball, kind === 'dark' ? lf3 : lf, 1.9 * s, 1.6 * s, 1.9 * s, tx, 1.8 * s, tz); add(ball, lf2, 1.2 * s, 1.0 * s, 1.2 * s, tx + 0.5 * s, 2.3 * s, tz - 0.3 * s); }
-      };
-      switch (vi) {
-        case 0: treeAt(w.x, w.z, 1.0, 'round'); break;
-        case 1: treeAt(w.x, w.z, 1.35, 'round'); break;
-        case 2: treeAt(w.x + 0.3, w.z - 0.2, 0.7, 'round'); break;
-        case 3: treeAt(w.x, w.z, 1.0, 'pine'); break;
-        case 4: treeAt(w.x - 0.4, w.z + 0.3, 1.3, 'pine'); break;
-        case 5: treeAt(w.x - 0.7, w.z - 0.5, 0.75, 'round'); treeAt(w.x + 0.7, w.z + 0.5, 0.9, 'dark'); break;
-        case 6: treeAt(w.x - 0.8, w.z + 0.6, 0.6, 'pine'); treeAt(w.x + 0.6, w.z - 0.6, 0.8, 'pine'); treeAt(w.x + 0.2, w.z + 0.9, 0.5, 'bush'); break;
-        case 7: treeAt(w.x, w.z, 1.0, 'bush'); treeAt(w.x - 0.9, w.z - 0.8, 0.7, 'bush'); treeAt(w.x + 0.9, w.z + 0.7, 0.8, 'bush'); break;
-        case 8: treeAt(w.x + 0.2, w.z, 1.1, 'dark'); treeAt(w.x - 0.9, w.z + 0.8, 0.5, 'bush'); break;
-        default: treeAt(w.x - 0.6, w.z + 0.2, 1.2, 'round'); treeAt(w.x + 0.8, w.z - 0.7, 0.6, 'pine'); break;
-      }
-      obstacles.push({ x: w.x, z: w.z, hw: CELL / 2 - 0.05, hd: CELL / 2 - 0.05 }); continue;
-    }
-    if (edge) {
-      // varied perimeter: fence runs, low walls with sandbags, and only some buildings
-      const seg = Math.floor(((x === 0 || x === cols - 1) ? y : x) / 4); const style = perimeterStyle(seg, x === 0 || x === cols - 1 ? 'v' : 'h');
-      if (style !== 'building') { perimeterPiece(style, w, x, y); obstacles.push({ x: w.x, z: w.z, hw: CELL / 2 - 0.05, hd: CELL / 2 - 0.05 }); continue; }
-    }
-    // zoning: downtown blocks north, mixed middle, houses south
-    const zone = y < rows * 0.35 ? 'downtown' : y > rows * 0.6 ? 'houses' : 'mixed';
-    const wantHouse = zone === 'houses' ? 0.85 : zone === 'mixed' ? 0.45 : 0.08;
-    if (!edge && (wall.custom ? wall.custom.houses.has(y * cols + x) : R() < wantHouse)) {
-      const facesH = [[0, 1, 0], [1, 0, Math.PI / 2], [0, -1, Math.PI], [-1, 0, -Math.PI / 2]].filter(([dx, dz]) => open(x + dx, y + dz));
-      house(w, x, y, facesH, R, wall.custom ? vi : -1); obstacles.push({ x: w.x, z: w.z, hw: CELL / 2 - 0.05, hd: CELL / 2 - 0.05 }); continue;
-    }
-    const tower = wall.custom ? wall.custom.towers.has(y * cols + x) : (!edge && zone === 'downtown' && R() < 0.14);
-    const floors = edge ? 2 : tower ? (PAST ? 3 + ((R() * 2) | 0) : 6 + ((R() * 6) | 0)) : zone === 'downtown' ? 2 + ((R() * 2) | 0) + (R() < 0.25 ? 1 : 0) : 1 + ((R() * 2) | 0);
+  /* a shop, office block or tower on one cell: the maze towns' own code, moved here unchanged so the designed towns can build with it too.
+     o: { edge, zone, tower, floors, R, vi }, and for designed towns: faces (the one side it fronts), style (its facade), base (its colour), shop (always a shopfront, an awning and a sign) */
+  const biz = (w, x, y, o) => { const { edge, zone, tower, floors, R, vi } = o;
     const fh = 1.1, h = floors * fh + 0.25;
-    const base = new THREE.Color(FUT ? FUT_BUILD[(R() * FUT_BUILD.length) | 0] : PAST ? PAST_BUILD[(R() * PAST_BUILD.length) | 0] : NIGHT.buildings[(R() * NIGHT.buildings.length) | 0]); if (edge) base.multiplyScalar(0.7);
+    const base = new THREE.Color(o.base != null ? o.base : FUT ? FUT_BUILD[(R() * FUT_BUILD.length) | 0] : PAST ? PAST_BUILD[(R() * PAST_BUILD.length) | 0] : NIGHT.buildings[(R() * NIGHT.buildings.length) | 0]); if (edge) base.multiplyScalar(0.7);
     const useA = R() < 0.6;
     void useA; const R2 = mulberry32(x * 733 + y * 1291 + borderSeed * 31 + 7); // the new choices have their own random stream, so the town's layout is what it always was
-    const style = PAST ? 'plank' : FUT || (tower && R2() < 0.75) ? 'glass' : zone === 'downtown' ? (R2() < 0.55 ? 'panel' : 'brick') : (R2() < 0.22 ? 'panel' : 'brick');
+    const style = PAST ? 'plank' : FUT || (tower && R2() < 0.75) ? 'glass' : o.style || (zone === 'downtown' ? (R2() < 0.55 ? 'panel' : 'brick') : (R2() < 0.22 ? 'panel' : 'brick'));
     const map = T.facades[style][0].clone(), glow = T.facades[style][1].clone();
     map.needsUpdate = glow.needsUpdate = true;
     const ox = R() < 0.5 ? 0 : 0.5, oy = ((R2() * 4) | 0) / 4; map.repeat.set(1, floors / 4); glow.repeat.set(1, floors / 4); map.offset.set(ox, oy); glow.offset.set(ox, oy);
@@ -546,17 +540,17 @@ export function buildCity(scene, wall, level) {
     const sit = FUT ? -0.08 : 0; /* a roof unit and a vent: elsewhere they stand on the roof deck; the Future's roofs have no deck, so they come down onto the roof (they hovered 8 cm over it) */
     if (!edge && !PAST && R() < 0.4) addX(box, M({ color: 0x4f6366 }), 0.5, 0.35, 0.5, w.x + (R() - 0.5) * 1.4, h + 0.25 + sit, w.z + (R() - 0.5) * 1.4);
     if (!edge && !PAST && R() < 0.25) addX(cyl, M({ color: 0x5c6f73 }), 0.5, 0.6, 0.5, w.x + (R() - 0.5) * 1.2, h + 0.38 + sit, w.z + (R() - 0.5) * 1.2);
-    const faces = [[0, 1, 0], [1, 0, Math.PI / 2], [0, -1, Math.PI], [-1, 0, -Math.PI / 2]].filter(([dx, dz]) => open(x + dx, y + dz));
+    const faces = o.faces || [[0, 1, 0], [1, 0, Math.PI / 2], [0, -1, Math.PI], [-1, 0, -Math.PI / 2]].filter(([dx, dz]) => open(x + dx, y + dz));
     if (faces.length && !edge) {
       const [dx, dz, ry] = faces[wall.custom ? vi % faces.length : (R() * faces.length) | 0];
       const fx = w.x + dx * (footprint / 2 + 0.03), fz = w.z + dz * (footprint / 2 + 0.03);
       addX(box, frameMat, 0.7, 0.95, 0.06, fx, 0.48, fz, ry); addX(box, doorMat, 0.5, 0.8, 0.07, fx, 0.42, fz, ry);
       if (PAST) { const sx = Math.abs(dz) > 0.5 ? 1 : 0, sz = 1 - sx; addX(box, side, sx ? footprint : 0.14, 0.9, sz ? footprint : 0.14, w.x + dx * (footprint / 2 + 0.06), h + 0.42, w.z + dz * (footprint / 2 + 0.06)); // the false front
         addX(box, woodTrim, sx ? footprint : 0.9, 0.07, sz ? footprint : 0.9, w.x + dx * (footprint / 2 + 0.45), 1.2, w.z + dz * (footprint / 2 + 0.45)); for (const k of [-1, 1]) addX(box, woodTrim, 0.07, 1.2, 0.07, w.x + dx * (footprint / 2 + 0.85) + sz * k * footprint * 0.45, 0.6, w.z + dz * (footprint / 2 + 0.85) + sx * k * footprint * 0.45); } // boardwalk roof on posts
-      else if (R() < 0.5) addX(box, FUT ? (R() < 0.5 ? neonC : neonM) : awningMats[(R() * 3) | 0], 1.3, FUT ? 0.04 : 0.08, 0.5, fx + dx * 0.25, 1.05, fz + dz * 0.25, ry);
+      else if (o.shop || R() < 0.5) addX(box, FUT ? (R() < 0.5 ? neonC : neonM) : awningMats[(R() * 3) | 0], 1.3, FUT ? 0.04 : 0.08, 0.5, fx + dx * 0.25, 1.05, fz + dz * 0.25, ry);
       // a shopfront: display windows either side of the door, a coloured sign band over them with a strip light under it
-      if (!PAST && !FUT && floors <= 4 && R2() < 0.62) { const tx = Math.abs(dz) > 0.5 ? 1 : 0, tz = 1 - tx;
-        const ww = footprint / 2 - 0.35 - 0.12, wc = 0.35 + 0.08 + ww / 2; /* each display window fits between the door frame and the corner of the wall (they used to be wider than the wall and hang off both corners) */ for (const k of [-1, 1]) { addX(box, frameMat, ww, 0.7, 0.05, fx + tx * k * wc, 0.5, fz + tz * k * wc, ry); addX(box, R2() < 0.75 ? litWin : darkWin, ww - 0.1, 0.6, 0.07, fx + tx * k * wc, 0.5, fz + tz * k * wc, ry); }
+      if (!PAST && (o.shop || (!FUT && floors <= 4 && R2() < 0.62))) { const tx = Math.abs(dz) > 0.5 ? 1 : 0, tz = 1 - tx;
+        const ww = footprint / 2 - 0.35 - 0.12, wc = 0.35 + 0.08 + ww / 2; /* each display window fits between the door frame and the corner of the wall (they used to be wider than the wall and hang off both corners) */ for (const k of [-1, 1]) { if (!o.shop) addX(box, frameMat, ww, 0.7, 0.05, fx + tx * k * wc, 0.5, fz + tz * k * wc, ry); /* (a designed town's many shops go without the window frames: two meshes fewer each) */ addX(box, R2() < 0.75 ? litWin : darkWin, ww - 0.1, 0.6, 0.07, fx + tx * k * wc, 0.5, fz + tz * k * wc, ry); }
         addX(box, SIGNS[(R2() * SIGNS.length) | 0], footprint * 0.84, 0.26, 0.08, fx + dx * 0.02, 1.3, fz + dz * 0.02, ry); addX(box, litWin, footprint * 0.7, 0.035, 0.1, fx + dx * 0.02, 1.15, fz + dz * 0.02, ry); }
     }
     // up on the roof: a parapet round a darker deck, then whatever suits the building (a water tank on a brick walk-up,
@@ -571,8 +565,144 @@ export function buildCity(scene, wall, level) {
       if (!tower && zone === 'downtown' && R2() < 0.14) { const tx = Math.abs(R2() - 0.5) > 0.25 ? 1 : 0, tz = 1 - tx, bx = w.x + tz * (footprint / 2 - 0.25) * (R2() < 0.5 ? -1 : 1), bz = w.z + tx * (footprint / 2 - 0.25) * (R2() < 0.5 ? -1 : 1); // a billboard along one edge
         for (const k of [-1, 1]) addX(box, steelMat, 0.07, 0.7, 0.07, bx + tx * k * 0.7, h + 0.5, bz + tz * k * 0.7); addX(box, SIGNS[(R2() * SIGNS.length) | 0], tx ? 1.9 : 0.08, 0.8, tx ? 0.08 : 1.9, bx, h + 1.15, bz); addX(box, litWin, tx ? 1.9 : 0.1, 0.04, tx ? 0.1 : 1.9, bx, h + 0.72, bz); } }
     season.business(w, h, footprint, addX, faces, edge, (m) => extras.push(m));
-    obstacles.push({ x: w.x, z: w.z, hw: CELL / 2 - 0.05, hd: CELL / 2 - 0.05 });
+    obstacles.push({ x: w.x, z: w.z, hw: footprint / 2 + 0.05, hd: footprint / 2 + 0.05 }); /* (hugs the walls: 2.3 square plus 0.05) */
     buildings.push(mesh);
+    return mesh;
+  };
+  const landmarkCells = wall.custom ? wall.custom.landmarks : pickLandmarks(wall, rng);
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) if (!plan && wall[y][x]) {
+    const w = toWorld(x, y, cols, rows);
+    const lm = landmarkCells.get(y * cols + x);
+    if (lm) { const before = group.children.length; buildLandmark(lm, group, w, rng, M, add); obstacles.push({ x: w.x, z: w.z, hw: CELL / 2 - 0.05, hd: CELL / 2 - 0.05 }); hazards.push({ type: lm, pos: new THREE.Vector3(w.x, 0, w.z), parts: group.children.slice(before) }); continue; }
+    const edge = x === 0 || y === 0 || x === cols - 1 || y === rows - 1;
+    const vi = wall.custom && wall.custom.vars ? (wall.custom.vars.get(y * cols + x) || 0) : 0;
+    const R = edge ? mulberry32(x * 131 + y * 17 + borderSeed * 7) : wall.custom ? mulberry32(x * 131 + y * 17 + vi * 977 + 3) : rng; // border buildings stay the same whatever happens inside; builder cells get a look per variant
+    if (wall.custom && wall.custom.trees.has(y * cols + x)) { treeLots.push(toWorld(x, y, cols, rows));
+      // a tree cell: grass lot with trees, blocks the way like a building would. Ten looks, picked in the builder.
+      add(box, M({ color: 0x2f5a38 }), CELL - 0.3, 0.06, CELL - 0.3, w.x, 0.03, w.z);
+      const vi = (wall.custom.vars && wall.custom.vars.get(y * cols + x)) || 0;
+      const trunk = M({ color: 0x4a3324 }), lf = M({ color: 0x2f7a3f }), lf2 = M({ color: 0x3f9a4a }), lf3 = M({ color: 0x1f5a2f }), pine = M({ color: 0x245a3a });
+      const treeAt = (tx, tz, s, kind) => { obstacles.push({ x: tx, z: tz, hw: 0.3, hd: 0.3 }); /* (one small box per tree, so walkers go between them) */
+        if (kind === 'pine') { add(cyl, trunk, 0.18 * s, 1.0 * s, 0.18 * s, tx, 0.5 * s, tz); const cone = new THREE.Mesh(new THREE.ConeGeometry(0.9 * s, 2.2 * s, 7), pine); cone.position.set(tx, 1.9 * s, tz); group.add(cone); const cone2 = new THREE.Mesh(new THREE.ConeGeometry(0.65 * s, 1.5 * s, 7), lf3); cone2.position.set(tx, 2.9 * s, tz); group.add(cone2); }
+        else if (kind === 'bush') { add(ball, lf2, 1.1 * s, 0.7 * s, 1.1 * s, tx, 0.35 * s, tz); add(ball, lf, 0.8 * s, 0.6 * s, 0.8 * s, tx + 0.4 * s, 0.4 * s, tz + 0.2 * s); }
+        else { add(cyl, trunk, 0.22 * s, 1.3 * s, 0.22 * s, tx, 0.65 * s, tz); add(ball, kind === 'dark' ? lf3 : lf, 1.9 * s, 1.6 * s, 1.9 * s, tx, 1.8 * s, tz); add(ball, lf2, 1.2 * s, 1.0 * s, 1.2 * s, tx + 0.5 * s, 2.3 * s, tz - 0.3 * s); }
+      };
+      switch (vi) {
+        case 0: treeAt(w.x, w.z, 1.0, 'round'); break;
+        case 1: treeAt(w.x, w.z, 1.35, 'round'); break;
+        case 2: treeAt(w.x + 0.3, w.z - 0.2, 0.7, 'round'); break;
+        case 3: treeAt(w.x, w.z, 1.0, 'pine'); break;
+        case 4: treeAt(w.x - 0.4, w.z + 0.3, 1.3, 'pine'); break;
+        case 5: treeAt(w.x - 0.7, w.z - 0.5, 0.75, 'round'); treeAt(w.x + 0.7, w.z + 0.5, 0.9, 'dark'); break;
+        case 6: treeAt(w.x - 0.8, w.z + 0.6, 0.6, 'pine'); treeAt(w.x + 0.6, w.z - 0.6, 0.8, 'pine'); treeAt(w.x + 0.2, w.z + 0.9, 0.5, 'bush'); break;
+        case 7: treeAt(w.x, w.z, 1.0, 'bush'); treeAt(w.x - 0.9, w.z - 0.8, 0.7, 'bush'); treeAt(w.x + 0.9, w.z + 0.7, 0.8, 'bush'); break;
+        case 8: treeAt(w.x + 0.2, w.z, 1.1, 'dark'); treeAt(w.x - 0.9, w.z + 0.8, 0.5, 'bush'); break;
+        default: treeAt(w.x - 0.6, w.z + 0.2, 1.2, 'round'); treeAt(w.x + 0.8, w.z - 0.7, 0.6, 'pine'); break;
+      }
+      continue;
+    }
+    if (edge) {
+      // varied perimeter: fence runs, low walls with sandbags, and only some buildings
+      const seg = Math.floor(((x === 0 || x === cols - 1) ? y : x) / 4); const style = perimeterStyle(seg, x === 0 || x === cols - 1 ? 'v' : 'h');
+      if (style !== 'building') { perimeterPiece(style, w, x, y); obstacles.push({ x: w.x, z: w.z, hw: CELL / 2 - 0.05, hd: CELL / 2 - 0.05 }); continue; }
+    }
+    // zoning: downtown blocks north, mixed middle, houses south
+    const zone = y < rows * 0.35 ? 'downtown' : y > rows * 0.6 ? 'houses' : 'mixed';
+    const wantHouse = zone === 'houses' ? 0.85 : zone === 'mixed' ? 0.45 : 0.08;
+    if (!edge && (wall.custom ? wall.custom.houses.has(y * cols + x) : R() < wantHouse)) {
+      const facesH = [[0, 1, 0], [1, 0, Math.PI / 2], [0, -1, Math.PI], [-1, 0, -Math.PI / 2]].filter(([dx, dz]) => open(x + dx, y + dz));
+      houseBox(w, house(w, x, y, facesH, R, wall.custom ? vi : -1)); continue;
+    }
+    const tower = wall.custom ? wall.custom.towers.has(y * cols + x) : (!edge && zone === 'downtown' && R() < 0.14);
+    const floors = edge ? 2 : tower ? (PAST ? 3 + ((R() * 2) | 0) : 6 + ((R() * 6) | 0)) : zone === 'downtown' ? 2 + ((R() * 2) | 0) + (R() < 0.25 ? 1 : 0) : 1 + ((R() * 2) | 0);
+    biz(w, x, y, { edge, zone, tower, floors, R, vi });
+  }
+  if (plan) { /* ---------- a designed town (src/town): one building per building cell by kind, big features, woods, water, bridges, the edge ---------- */
+    const ci = (x, y) => y * cols + x, SIDE = { S: [0, 1, 0], E: [1, 0, Math.PI / 2], N: [0, -1, Math.PI], W: [-1, 0, -Math.PI / 2] }, cellBox = (w, extra) => obstacles.push({ x: w.x, z: w.z, hw: CELL / 2 - 0.05, hd: CELL / 2 - 0.05, ...(extra || {}) });
+    const zoneOf = (x, y) => { const z = plan.zone ? plan.zone[ci(x, y)] : 0, d = z && plan.zones ? plan.zones[z] : null; return d ? ((d.name || '') + ' ' + (d.kind || '')).toLowerCase() : ''; };
+    const lite = isLite(), fenv = { group, era: ERA, rng: mulberry32(level * 4241 + 77), lite, facade: (st) => { const f = T.facades[st]; return f ? [f[0].clone(), f[1].clone()] : null; } }; /* (facade: a fresh copy of one of the town's facade textures and its glow, for the features to tile as they need) */
+    /* a body from the features helper becomes a building like any other: in the list, a hidden outline, ONE obstacle box centred on it */
+    const tmpV = new THREE.Vector3();
+    const reg = (b, type) => { if (!b) return; if (!b.parent) group.add(b); const ud = b.userData; if (type && !ud.feat) ud.feat = type; if (ud.h == null) ud.h = b.scale.y; if (!ud.fade) ud.fade = [].concat(b.material); if (!ud.extras) ud.extras = [];
+      b.updateMatrixWorld(true); b.getWorldPosition(tmpV); const foot = ud.foot || { hw: b.scale.x / 2, hd: b.scale.z / 2 };
+      if (!ud.edges) { const e = new THREE.LineSegments(new THREE.EdgesGeometry(box), outlineMat); e.scale.set(foot.hw * 2, ud.h, foot.hd * 2); e.position.set(tmpV.x, ud.h / 2, tmpV.z); e.visible = false; group.add(e); ud.edges = e; }
+      obstacles.push({ x: tmpV.x, z: tmpV.z, hw: Math.min(foot.hw, CELL * 1.5) , hd: Math.min(foot.hd, CELL * 1.5) }); buildings.push(b); };
+    /* a loose piece from the features helper (a bench, a goal, a pump...) becomes one of this town's knockable props */
+    const adoptProp = (p) => { const o = p && (p.isObject3D ? p : p.obj || p.g || p.mesh || p.group); if (!o) return; o.updateMatrixWorld(true); const wp = o.getWorldPosition(new THREE.Vector3());
+      const ud = o.userData || {}, x = p.x != null ? p.x : wp.x, z = p.z != null ? p.z : wp.z, solid = !!(p.solid != null ? p.solid : ud.solid);
+      const pr = prop(x, z, p.kind || ud.kind || 'street', solid, p.hw || ud.hw || 0.3, p.hd || ud.hd || 0.3); pr.g.updateMatrixWorld(true); pr.g.attach(o); };
+    /* woods: two or three trees to a cell, shared looks (the Future and the Wild West recolour them like every other tree) */
+    const wTrunk = M({ color: 0x4a3324 }), wLf = M({ color: 0x2f7a3f }), wLf2 = M({ color: 0x3f9a4a }), wLf3 = M({ color: 0x1f5a2f }), wPine = M({ color: 0x245a3a });
+    const treeAt = (tx, tz, s, kind) => { obstacles.push({ x: tx, z: tz, hw: 0.3, hd: 0.3 }); /* (one small box per tree) */
+      if (kind === 'pine') { add(cyl, wTrunk, 0.18 * s, 1.0 * s, 0.18 * s, tx, 0.5 * s, tz); add(cone, wPine, 1.8 * s, 2.2 * s, 1.8 * s, tx, 1.9 * s, tz); add(cone, wLf3, 1.3 * s, 1.5 * s, 1.3 * s, tx, 2.9 * s, tz); }
+      else if (kind === 'bush') { add(ball, wLf2, 1.1 * s, 0.7 * s, 1.1 * s, tx, 0.35 * s, tz); add(ball, wLf, 0.8 * s, 0.6 * s, 0.8 * s, tx + 0.4 * s, 0.4 * s, tz + 0.2 * s); }
+      else { add(cyl, wTrunk, 0.22 * s, 1.3 * s, 0.22 * s, tx, 0.65 * s, tz); add(ball, kind === 'dark' ? wLf3 : wLf, 1.9 * s, 1.6 * s, 1.9 * s, tx, 1.8 * s, tz); add(ball, wLf2, 1.2 * s, 1.0 * s, 1.2 * s, tx + 0.5 * s, 2.3 * s, tz - 0.3 * s); } };
+    const woodsCell = (w, R) => { const n = 2 + ((R() * 2) | 0), a0 = R() * 6.283; for (let t = 0; t < n; t++) { const a = a0 + (t / n) * 6.283, r = 0.5 + R() * 0.4, s = 0.6 + R() * 0.4, q = R(); treeAt(w.x + Math.cos(a) * r, w.z + Math.sin(a) * r, s, PAST ? (q < 0.6 ? 'bush' : 'round') : q < 0.35 ? 'pine' : q < 0.5 ? 'dark' : 'round'); } };
+    /* one building per building cell, by kind */
+    const edgeCells = [];
+    for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+      const i = ci(x, y), k = plan.kind[i], w = toWorld(x, y, cols, rows), lm = landmarkCells.get(i);
+      if (lm) { const before = group.children.length; buildLandmark(lm, group, w, rng, M, add); cellBox(w); hazards.push({ type: lm, pos: new THREE.Vector3(w.x, 0, w.z), parts: group.children.slice(before) }); continue; }
+      if (k === PK.EDGE) { edgeCells.push([x, y]); continue; }
+      const R = mulberry32(x * 131 + y * 17 + level * 7919 + 3);
+      if (k === PK.WOODS) { woodsCell(w, R); continue; }
+      if (k < PK.HOUSE || k === PK.FEAT) continue; /* open ground, water, and the cells of a big feature (its own bodies come below) */
+      const f = kit.faceOf ? kit.faceOf(plan, x, y) : null, fc = f ? [SIDE[f]] : [];
+      if (k === PK.HOUSE) { houseBox(w, house(w, x, y, fc, R, -1)); continue; }
+      if (k === PK.IND || k === PK.TRAILER) { const b = kit.buildSmall ? kit.buildSmall(k === PK.IND ? 'industry' : 'trailer', w.x, w.z, f, fenv) : null; if (b) reg(b, null); else cellBox(w); continue; }
+      const zn = zoneOf(x, y), old = /old|main|square|histor|village|market|court/.test(zn), nu = /new|centre|center|core|business|financ|tower|plaza/.test(zn), tower = k === PK.TOWER;
+      const floors = k === PK.SHOP ? 1 + (R() < 0.45 ? 1 : 0) : k === PK.MID ? 2 + ((R() * 3) | 0) : PAST ? 3 + ((R() * 2) | 0) : 6 + ((R() * 6) | 0);
+      const style = tower ? null : old ? 'brick' : nu ? (R() < 0.55 ? 'panel' : 'glass') : k === PK.MID ? (R() < 0.5 ? 'panel' : 'brick') : 'brick';
+      biz(w, x, y, { edge: false, zone: k === PK.SHOP ? 'mixed' : 'downtown', tower, floors, R, vi: 0, faces: fc, style, shop: k === PK.SHOP });
+    }
+    /* big features: several bodies each, every one a building of its own */
+    for (const ft of plan.feats || []) { if (!kit.buildFeature) break; const c = toWorld(ft.x + (ft.w - 1) / 2, ft.y + (ft.h - 1) / 2, cols, rows);
+      const out = kit.buildFeature({ type: ft.type, x: c.x, z: c.z, w: ft.w * CELL, d: ft.h * CELL, face: ft.face, solid: ft.solid, name: ft.name }, fenv); if (!out) continue;
+      for (const b of out.bodies || []) reg(b, ft.type); for (const p of out.props || []) adoptProp(p);
+      for (const lg of [].concat(out.live || [])) { if (!lg.parent) group.add(lg); lg.userData.live = true; if (typeof lg.userData.tick === 'function') liveTicks.push(lg.userData.tick); } }
+    /* a solid feature cell no body stands on still blocks walkers */
+    /* trees on the lawns and parks, a bench here and there, hedgerow trees along some field edges, the season's park pieces (fireworks sites) */
+    const gTrunk = M({ color: NIGHT.trunk }), gLeaf = M({ color: NIGHT.leaves, flatShading: true }), gLeaf2 = M({ color: 0x3aa06f, flatShading: true }), benchM = M({ color: 0x6a4a2a }), legM = M({ color: 0x2a3438 });
+    const ptree = (tx, tz, s) => { const tp = prop(tx, tz, 'tree', true, 0.3, 0.3); tp.add(cyl, gTrunk, 0.16 * s, 1.0 * s, 0.16 * s, tx, 0.5 * s, tz); tp.add(ball, gLeaf, 1.2 * s, 1.05 * s, 1.2 * s, tx, 1.35 * s, tz); tp.add(ball, gLeaf2, 0.75 * s, 0.65 * s, 0.75 * s, tx + 0.3 * s, 1.75 * s, tz - 0.2 * s); };
+    for (const [x, y] of streetCells) { const k = kAt(x, y); if ((k !== PK.GRASS && k !== PK.FIELD) || rampAt(x, y)) continue; const w = toWorld(x, y, cols, rows), r = rng();
+      if (k === PK.GRASS) { if (r < 0.06 && season.park(w.x, w.z, prop)) continue;
+        if (r < 0.26) ptree(w.x + (rng() - 0.5) * 1.8, w.z + (rng() - 0.5) * 1.8, 0.75 + rng() * 0.5);
+        else if (r < 0.31 && !builtAt(x, y - 1)) { const bp = prop(w.x, w.z - 0.9, 'bench', true, 0.5, 0.2), bz = w.z - 0.9; bp.add(box, benchM, 1.0, 0.08, 0.35, w.x, 0.4, bz); bp.add(box, benchM, 1.0, 0.3, 0.06, w.x, 0.55, bz - 0.17); for (const bx of [-0.4, 0.4]) bp.add(box, legM, 0.08, 0.4, 0.3, w.x + bx, 0.2, bz); } }
+      else if (r < 0.07) { const sides = [[0, -1], [0, 1], [-1, 0], [1, 0]].filter(([dx, dy]) => { const q = kAt(x + dx, y + dy); return q !== PK.FIELD && q !== PK.ROAD && q !== PK.RAIL && q !== PK.WATER; }); if (!sides.length) continue;
+        const [dx, dy] = sides[(rng() * sides.length) | 0]; ptree(w.x + dx * 1.15 + dy * (rng() - 0.5) * 2, w.z + dy * 1.15 + dx * (rng() - 0.5) * 2, 0.8 + rng() * 0.5); } }
+    /* the water: one live surface for the town (src/town/water.js); walkers are stopped by run-length boxes along each row (h 0: not a wall to anything thrown) */
+    if (kit.buildWater) water = kit.buildWater(group, plan, { cell: CELL, era: ERA, frozen: season.season === 'christmas', lite });
+    for (let y = 1; y < rows - 1; y++) { let x = 1; while (x < cols - 1) { if (plan.kind[ci(x, y)] !== PK.WATER) { x++; continue; } let x2 = x; while (x2 < cols - 1 && plan.kind[ci(x2, y)] === PK.WATER) x2++;
+      const a = toWorld(x, y, cols, rows), n = x2 - x; obstacles.push({ x: a.x + (n - 1) * CELL / 2, z: a.z, hw: n * CELL / 2 - 0.05, hd: CELL / 2 - 0.05, water: true, h: 0 }); x = x2; } }
+    /* bridges: a deck over the water (top no higher than 0.05, so cars at y 0 sit on it), low parapets for a road, ties, rails and girders for the railway */
+    const deckM = M({ color: PAST ? 0x8a6a44 : FUT ? 0x1c2236 : 0x46585e }), deckSide = M({ color: PAST ? 0x5a3e24 : FUT ? 0x2a3450 : 0x7a8a8e }), parM = M({ color: PAST ? 0x6a4a2c : FUT ? 0xc8d0dc : 0xb8c4c8 }), lineM = new THREE.MeshBasicMaterial({ color: FUT ? 0x3af0ff : PAST ? 0x6a4a2c : 0xe3c84f });
+    const tieM = M({ color: 0x4a3424 }), girdM = M({ color: PAST ? 0x3a2a1e : FUT ? 0x9aa6b8 : 0x4a5a64 }), ironM = M({ color: 0x9aa4aa }), neonB = new THREE.MeshBasicMaterial({ color: 0x3af0ff });
+    const deckAt = (x, y, rail, ns) => { const w = toWorld(x, y, cols, rows), L = CELL + 0.02, pc = (m, la, hh, wa, oa, py) => (ns ? add(box, m, wa, hh, la, w.x + oa, py, w.z) : add(box, m, la, hh, wa, w.x, py, w.z + oa));
+      if (rail) { pc(girdM, L, 0.14, 2.1, 0, -0.03); for (let t = -1.25; t < 1.4; t += 0.5) { if (ns) add(box, tieM, 1.5, 0.05, 0.22, w.x, 0.065, w.z + t); else add(box, tieM, 0.22, 0.05, 1.5, w.x + t, 0.065, w.z); }
+        for (const sd of [-0.38, 0.38]) pc(ironM, L, 0.06, 0.07, sd, 0.12);
+        for (const sd of [-1, 1]) { pc(girdM, L, 0.1, 0.12, sd * 1.0, 0.66); pc(girdM, L, 0.12, 0.14, sd * 1.0, 0.06); for (const t of [-1.35, 0, 1.35]) { if (ns) add(box, girdM, 0.12, 0.62, 0.12, w.x + sd * 1.0, 0.36, w.z + t); else add(box, girdM, 0.12, 0.62, 0.12, w.x + t, 0.36, w.z + sd * 1.0); } } }
+      else { pc(deckSide, L, 0.3, 2.56, 0, -0.115); pc(deckM, L, 0.02, 2.36, 0, 0.04); pc(lineM, L, 0.006, 0.07, 0, 0.051); for (const sd of [-1, 1]) { pc(parM, L, 0.3, 0.14, sd * 1.22, 0.2); if (FUT) pc(neonB, L, 0.03, 0.15, sd * 1.22, 0.36); } } };
+    for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) { const i = ci(x, y); if (!plan.bridge[i]) continue; const c = plan.conn[i]; deckAt(x, y, plan.kind[i] === PK.RAIL, !!(c & 5) && !(c & 10)); }
+    /* the edge ring: blocked, but drawn as whatever lies inside it: a hedge or fence along fields and yards, nothing on water, a striped barrier
+       across a road that leaves town, a signal by the railway, trees by the woods. No buildings on the ring. */
+    const hedgeM = M({ color: PAST ? 0x6a5236 : FUT ? 0xc8d4e0 : 0x2f6a3a }), hedgeTop = PAST ? M({ color: 0x5a3e24 }) : FUT ? neonB : M({ color: 0x3f7a46 }), wireM = M({ color: PAST ? 0x5a3e24 : 0x6a7a80 });
+    const barRed = FUT ? new THREE.MeshBasicMaterial({ color: 0xff4fd8 }) : M({ color: PAST ? 0x8a5a34 : 0xc83a3a }), barWhite = M({ color: PAST ? 0xb89a6a : 0xeeeeee }), sigRed = new THREE.MeshBasicMaterial({ color: 0xff3a3a }), sigM = M({ color: 0x2a3034 });
+    for (const [x, y] of edgeCells) {
+      const w = toWorld(x, y, cols, rows); cellBox(w, { edge: true, h: 0.6 });
+      const ix = Math.min(cols - 2, Math.max(1, x)), iy = Math.min(rows - 2, Math.max(1, y)), ii = ci(ix, iy), inner = plan.kind[ii]; if ((x === 0 || x === cols - 1) && (y === 0 || y === rows - 1)) continue; /* corners: nothing */
+      const vert = x === 0 || x === cols - 1, nx = Math.sign(ix - x), nz = Math.sign(iy - y), bx = w.x + nx * (CELL / 2 - 0.3), bz = w.z + nz * (CELL / 2 - 0.3);
+      const run = (m, hh, t, py, len = CELL) => (vert ? add(box, m, t, hh, len, bx, py, bz) : add(box, m, len, hh, t, bx, py, bz)), at = (along) => (vert ? [bx, bz + along] : [bx + along, bz]);
+      if (plan.bridge[ii]) { const c = plan.conn[ii]; deckAt(x, y, inner === PK.RAIL, !!(c & 5) && !(c & 10)); continue; }
+      if (inner === PK.WATER) continue;
+      if (inner === PK.WOODS) { woodsCell(w, mulberry32(x * 131 + y * 17 + level * 7919 + 3)); continue; }
+      if (inner === PK.ROAD) { for (const s of [-1, 1]) { const [px, pz] = at(s * 1.05); add(box, sigM, 0.1, 0.62, 0.1, px, 0.31, pz); } for (let q = 0; q < 4; q++) { const [px, pz] = at(-0.9 + q * 0.6); if (vert) add(box, q % 2 ? barWhite : barRed, 0.1, 0.16, 0.6, px, 0.52, pz); else add(box, q % 2 ? barWhite : barRed, 0.6, 0.16, 0.1, px, 0.52, pz); } continue; }
+      if (inner === PK.RAIL) { const [px, pz] = at(1.0); add(cyl, sigM, 0.1, 2.0, 0.1, px, 1.0, pz); add(box, sigM, 0.28, 0.5, 0.2, px, 2.0, pz); add(ball, sigRed, 0.14, 0.14, 0.14, px + nx * 0.1, 2.08, pz + nz * 0.1); continue; }
+      if (inner === PK.FIELD || inner === PK.GRASS) { if (PAST) { for (const s of [-1, 1]) { const [px, pz] = at(s * 1.2); add(box, hedgeM, 0.1, 0.6, 0.1, px, 0.3, pz); } run(hedgeTop, 0.07, 0.06, 0.42); }
+        else if (FUT) { run(hedgeM, 0.4, 0.3, 0.2); run(hedgeTop, 0.04, 0.32, 0.42); }
+        else run(hedgeM, 0.7, 0.55, 0.35); continue; }
+      /* yards, car parks, plots and big buildings on the edge: a wire (or plank) fence */
+      for (const s of [-1, 1]) { const [px, pz] = at(s * 1.2); add(box, wireM, 0.08, 1.0, 0.08, px, 0.5, pz); } run(wireM, 0.04, 0.04, 0.95); run(wireM, 0.04, 0.04, 0.55); if (FUT) run(neonB, 0.03, 0.05, 1.0);
+    }
   }
 
   // ---------- cars ----------
@@ -592,7 +722,17 @@ export function buildCity(scene, wall, level) {
     if (skin && !skin.replace) skin.dress(partC, kind); if (skin && skin.ghost) ghostify(car);
     car.scale.setScalar(0.85); if (FUT) hoverize(car, kind === 'tank' ? 0xff4fd8 : 0x3af0ff); return car;
   };
-  for (const [x, y] of streetCells) {
+  if (plan) for (const [x, y] of plan.parking || []) { /* designed towns: a car on each parking cell, along the kerb of a street or in rows in a car park */
+    const i = y * cols + x, k = plan.kind[i], w = toWorld(x, y, cols, rows);
+    const put = (cx, cz, horiz) => { const kind = ['car', 'car', 'car', 'van', 'van', 'truck'][(rng() * 6) | 0], car = vehicle(kind); car.userData.kind = kind; car.rotation.y = horiz ? Math.PI / 2 * (rng() < 0.5 ? 1 : -1) : (rng() < 0.5 ? 0 : Math.PI);
+      const cp = prop(cx, cz, 'car', true, horiz ? 0.9 : 0.45, horiz ? 0.45 : 0.9); cp.g.add(car); car.position.set(0, 0, 0); car.userData.prop = cp; car.userData.worldPos = () => cp.g.position; cars.push(car); };
+    if (rng() > Math.min(0.82, cols * 0.5 / plan.parking.length) || bulbAt(x, y) || diagAt(x, y) || rampAt(x, y) || (k === PK.ROAD && plan.rank[i] === 3)) continue; /* (not every spot is taken: about half a car per cell across, each one is a dozen meshes) */
+    if (k === PK.ROAD && !plan.bridge[i]) { const c = plan.conn[i], horiz = !!(c & 10) && !(c & 5), ns = !!(c & 5) && !(c & 10); if (!horiz && !ns) continue;
+      const a = horiz ? builtAt(x, y - 1) : builtAt(x - 1, y), b = horiz ? builtAt(x, y + 1) : builtAt(x + 1, y), side = a && !b ? -1 : b && !a ? 1 : (rng() < 0.5 ? -1 : 1);
+      put(horiz ? w.x : w.x + side * 0.95, horiz ? w.z + side * 0.95 : w.z, horiz); }
+    else if (k === PK.PAVED) put(w.x + (rng() < 0.5 ? -0.72 : 0.72), w.z + (rng() - 0.5) * 0.3, false);
+  }
+  if (!plan) for (const [x, y] of streetCells) {
     if (x === 0 || y === 0 || x === cols - 1 || y === rows - 1) continue;
     const n = open(x, y - 1), s = open(x, y + 1), e = open(x + 1, y), w0 = open(x - 1, y);
     const straightH = e && w0 && !n && !s, straightV = n && s && !e && !w0;
@@ -632,7 +772,7 @@ export function buildCity(scene, wall, level) {
   };
   const wire = (a, b) => { const segs = 8; const sag = (t) => -Math.sin(t * Math.PI) * 0.35; for (let k = 0; k < segs; k++) { const t0 = k / segs, t1 = (k + 1) / segs; for (const off of [-0.12, 0.12]) { const ox = Math.abs(a.x - b.x) > Math.abs(a.z - b.z) ? 0 : off, oz = Math.abs(a.x - b.x) > Math.abs(a.z - b.z) ? off : 0; wirePts.push(a.x + (b.x - a.x) * t0 + ox, a.y + sag(t0), a.z + (b.z - a.z) * t0 + oz, a.x + (b.x - a.x) * t1 + ox, a.y + sag(t1), a.z + (b.z - a.z) * t1 + oz); } } };
   // horizontal runs (left-right streets): poles on the north side, lamp arm pointing south over the road
-  for (let y = 1; y < rows - 1; y++) {
+  if (!plan) for (let y = 1; y < rows - 1; y++) {
     let x = 1;
     while (x < cols - 1) {
       if (wall[y][x]) { x++; continue; }
@@ -650,7 +790,7 @@ export function buildCity(scene, wall, level) {
     }
   }
   // vertical runs (up-down streets): poles on the east side, lamp arm pointing west
-  for (let x = 1; x < cols - 1; x++) {
+  if (!plan) for (let x = 1; x < cols - 1; x++) {
     let y = 1;
     while (y < rows - 1) {
       if (wall[y][x]) { y++; continue; }
@@ -668,6 +808,28 @@ export function buildCity(scene, wall, level) {
       y = y2;
     }
   }
+  if (plan) { /* designed towns: lamp posts with wires down built-up streets (a building to stand against), plain wooden poles every 4 cells along country roads, tall lights along the highway */
+    const cPole = (px, pz, horiz) => { const pp = prop(px, pz, 'pole', false); pp.add(cyl, poleMat, 0.1, 2.6, 0.1, px, 1.3, pz); pp.add(box, poleMat, horiz ? 0.06 : 0.7, 0.06, horiz ? 0.7 : 0.06, px, 2.4, pz); return new THREE.Vector3(px, 2.42, pz); };
+    const runs = (horiz) => { const A = horiz ? rows : cols, B = horiz ? cols : rows, bit = horiz ? 2 : 4;
+      for (let a = 1; a < A - 1; a++) { const X = (q) => (horiz ? q : a), Y = (q) => (horiz ? a : q); let b = 1;
+        while (b < B - 1) { if (!linkP(X(b), Y(b), bit)) { b++; continue; } let b2 = b; while (b2 < B - 1 && linkP(X(b2), Y(b2), bit)) b2++; /* cells b..b2: one straight run */
+          let prev = null, prevK = -9;
+          for (let q = b; q <= b2; q++) { const x = X(q), y = Y(q), i = y * cols + x; if (plan.bridge[i] || bulbAt(x, y) || diagAt(x, y) || rampAt(x, y)) { prev = null; continue; } const w = toWorld(x, y, cols, rows), rk = plan.rank[i], sx = horiz ? x : x + 1, sy = horiz ? y - 1 : y; let top = null;
+            if (rk === 3) { if (q % 3 === 0) { /* freeway lights stand on the verge beside it (a cell that is not road), never on the carriageway */ const vs = (horiz ? [[0, -1], [0, 1]] : [[-1, 0], [1, 0]]).find(([dx, dy]) => { const kk = kAt(x + dx, y + dy); return kk !== PK.ROAD && kk !== PK.WATER && kk !== PK.RAIL && kk !== PK.EDGE; });
+                if (vs) { const px = w.x + vs[0] * 1.9, pz = w.z + vs[1] * 1.9; if (!hwyPt(px, pz)) makePole(px, pz, horiz ? (vs[1] < 0 ? 2 : -2) : (vs[0] < 0 ? 1 : -1)); } } continue; }
+            if (builtAt(sx, sy)) { const px = horiz ? w.x - 1.0 : w.x + 1.2, pz = horiz ? w.z - 1.2 : w.z + 1.0; if (q % SPACING === 0 && !hwyPt(px, pz)) top = makePole(px, pz, horiz ? 2 : -1); }
+            else if (q % 4 === 0 && !roadAt(sx, sy) && kAt(sx, sy) !== PK.WATER && kAt(sx, sy) !== PK.RAIL && !hwyPt(horiz ? w.x : w.x + 1.3, horiz ? w.z - 1.3 : w.z)) top = cPole(horiz ? w.x : w.x + 1.3, horiz ? w.z - 1.3 : w.z, horiz);
+            if (top) { if (prev && q - prevK <= 4) wire(prev, top); prev = top; prevK = q; } }
+          b = b2 + 1; } } };
+    runs(true); runs(false);
+    /* a level crossing (a road cell with track on both sides of it): a white crossbuck with two red lights on each side of the line, on the right of the road */
+    const xWhite = M({ color: 0xe8e8e8 }), xRed = new THREE.MeshBasicMaterial({ color: 0xff3a2a }), xDark = M({ color: 0x1e2326 });
+    for (let y = 1; y < rows - 1; y++) for (let x = 1; x < cols - 1; x++) { const i = y * cols + x; if (!roadAt(x, y) || plan.bridge[i]) continue;
+      const alongX = kAt(x - 1, y) === PK.RAIL && kAt(x + 1, y) === PK.RAIL, alongZ = kAt(x, y - 1) === PK.RAIL && kAt(x, y + 1) === PK.RAIL; if (!alongX && !alongZ) continue;
+      const w = toWorld(x, y, cols, rows), ry = alongX ? 0 : Math.PI / 2;
+      for (const sg of [-1, 1]) { const px = w.x + (alongX ? sg * 1.15 : sg * 1.05), pz = w.z + (alongX ? sg * 1.05 : -sg * 1.15); if (hwyPt(px, pz)) continue; const xp = prop(px, pz, 'sign', true, 0.15, 0.15);
+        xp.add(cyl, xWhite, 0.08, 2.0, 0.08, px, 1.0, pz); for (const t of [-0.62, 0.62]) { const bd = xp.add(box, xWhite, 0.95, 0.12, 0.03, px, 1.78, pz, ry); bd.rotation.z = t; }
+        xp.add(box, xDark, 0.62, 0.07, 0.07, px, 1.32, pz, ry); for (const k of [-1, 1]) xp.add(box, xRed, 0.13, 0.13, 0.08, px + (alongX ? k * 0.26 : 0), 1.32, pz + (alongX ? 0 : k * 0.26), ry); } } }
   if (wirePts.length) { const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wirePts, 3)); group.add(new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: NIGHT.wire }))); }
 
   // ---------- props: trees, barrels, hydrants, fences ----------
@@ -675,8 +837,10 @@ export function buildCity(scene, wall, level) {
   const barrelMat = M({ color: 0x1b2428 }), barrelTop = M({ color: 0x2c383d }), hydrantMat = M({ color: 0xc23b3b }), fenceMat = M({ color: 0x8a7a5a });
   for (const [x, y] of streetCells) {
     if (x === 0 || y === 0 || x === cols - 1 || y === rows - 1) continue;
-    const n = open(x, y - 1), s = open(x, y + 1), e = open(x + 1, y), w0 = open(x - 1, y);
+    const n = plan ? linkP(x, y, 1) : open(x, y - 1), s = plan ? linkP(x, y, 4) : open(x, y + 1), e = plan ? linkP(x, y, 2) : open(x + 1, y), w0 = plan ? linkP(x, y, 8) : open(x - 1, y);
     if ((n || s) && (e || w0)) continue;
+    if (plan && (bulbAt(x, y) || diagAt(x, y) || rampAt(x, y))) continue;
+    if (plan && !(roadAt(x, y) && plan.rank[y * cols + x] !== 3 && !plan.bridge[y * cols + x] && (builtAt(x, y - 1) || builtAt(x, y + 1) || builtAt(x - 1, y) || builtAt(x + 1, y)))) continue;
     const w = toWorld(x, y, cols, rows); const r = rng();
     const sideSign = rng() < 0.5 ? -1 : 1; const horiz = e && w0;
     const px = horiz ? w.x + (rng() - 0.5) * 1.6 : w.x + sideSign * 1.2, pz = horiz ? w.z + sideSign * 1.2 : w.z + (rng() - 0.5) * 1.6;
@@ -711,18 +875,21 @@ const sp = prop(px, pz, 'street', false);
 
   if (FUT) { const SWAP = { 0x2f7a3f: 0x2ad8c8, 0x3f9a4a: 0x8a6aff, 0x1f5a2f: 0x1a9aaa, 0x245a3a: 0x4a5ad8, 0x4a3324: 0xd8e0ea, 0x2f5a38: 0x1c3646 }, done = new Map();
     group.traverse((m) => { if (!m.isMesh || !m.material || Array.isArray(m.material) || !m.material.color) return; const to = SWAP[m.material.color.getHex()]; if (to === undefined) return; if (!done.has(m.material)) { const nm = m.material.clone(); nm.color.setHex(to); if (nm.emissive && to !== 0xd8e0ea && to !== 0x1c3646) nm.emissive.setHex(to).multiplyScalar(0.35); done.set(m.material, nm); } m.material = done.get(m.material); }); }
-  if (PAST) { const cact = M({ color: 0x4a7a3a }); for (const [x, y] of streetCells) { if (!(wall.park && wall.park(x, y)) || rng() > 0.45) continue; const w = toWorld(x, y, cols, rows), cx = w.x + (rng() - 0.5) * 1.6, cz2 = w.z + (rng() - 0.5) * 1.6, s = 0.8 + rng() * 0.6;
+  if (PAST) { const cact = M({ color: 0x4a7a3a }); for (const [x, y] of streetCells) { if (!(plan ? kAt(x, y) === PK.GRASS && !rampAt(x, y) : (wall.park && wall.park(x, y))) || rng() > (plan ? 0.2 : 0.45)) continue; const w = toWorld(x, y, cols, rows), cx = w.x + (rng() - 0.5) * 1.6, cz2 = w.z + (rng() - 0.5) * 1.6, s = 0.8 + rng() * 0.6;
       add(cyl, cact, 0.32 * s, 1.9 * s, 0.32 * s, cx, 0.95 * s, cz2); for (const k of [-1, 1]) { if (rng() < 0.25) continue; const ay = (0.7 + rng() * 0.5) * s; add(cyl, cact, 0.2 * s, 0.4 * s, 0.2 * s, cx + k * 0.25 * s, ay, cz2).rotation.z = Math.PI / 2; add(cyl, cact, 0.2 * s, 0.6 * s, 0.2 * s, cx + k * 0.42 * s, ay + 0.28 * s, cz2); } } }
   // batch the season's static decorations, then point the buildings' loose-part lists at the merged meshes
   // keep a lively handful of animated decorations; the rest stand still and batch with everything else
   if (season.anim.length > 60) { for (let i = season.anim.length - 1; i > 0; i--) { const j = (rng() * (i + 1)) | 0; [season.anim[i], season.anim[j]] = [season.anim[j], season.anim[i]]; } for (const a of season.anim.slice(60)) if (a.m) a.m.visible = true; season.anim.length = 60; }
   { const merged = batchDecor(group, new Set(season.anim.map((a) => a.m))); if (merged.size) for (const b of buildings) { const ex = b.userData.extras; if (!ex) continue; const out = []; for (const e of ex) { const m = merged.get(e) || e; if (!out.includes(m)) out.push(m); } b.userData.extras = out; } }
   const parkFn = wall.park || (() => false);
-  const detail = createDetail(group, { grassCells: [...streetCells.filter(([x, y]) => parkFn(x, y)).map(([x, y]) => ({ ...toWorld(x, y, cols, rows), roads: wall.custom ? [] : [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dy]) => open(x + dx, y + dy)) })), ...treeLots.map((w) => ({ ...w, roads: [] }))], streetCells: streetCells.filter(([x, y]) => !parkFn(x, y)).map(([x, y]) => toWorld(x, y, cols, rows)), cell: CELL, W, D, rng: mulberry32(borderSeed * 613 + 11), skyRng: mulberry32(borderSeed * 131 + 9) });
+  const nearBuilt = (x, y) => builtAt(x, y - 1) || builtAt(x, y + 1) || builtAt(x - 1, y) || builtAt(x + 1, y);
+  const planGrass = plan ? streetCells.filter(([x, y]) => kAt(x, y) === PK.GRASS).map(([x, y]) => ({ ...toWorld(x, y, cols, rows), roads: [] })) : null;
+  const planLitter = plan ? streetCells.filter(([x, y]) => ((roadAt(x, y) && plan.rank[y * cols + x] !== 3 && !plan.bridge[y * cols + x]) || kAt(x, y) === PK.PAVED) && nearBuilt(x, y)).map(([x, y]) => toWorld(x, y, cols, rows)) : null;
+  const detail = createDetail(group, { grassCells: plan ? planGrass : [...streetCells.filter(([x, y]) => parkFn(x, y)).map(([x, y]) => ({ ...toWorld(x, y, cols, rows), roads: wall.custom ? [] : [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dy]) => open(x + dx, y + dy)) })), ...treeLots.map((w) => ({ ...w, roads: [] }))], streetCells: plan ? planLitter : streetCells.filter(([x, y]) => !parkFn(x, y)).map(([x, y]) => toWorld(x, y, cols, rows)), cell: CELL, W, D, rng: mulberry32(borderSeed * 613 + 11), skyRng: mulberry32(borderSeed * 131 + 9) });
   // Future: everything still leafy green (park trees, bushes, grass tufts) turns glowing teal or violet
   if (FUT || PAST) { const hsl = {}, done = new Map(); group.traverse((m) => { if (!m.isMesh || !m.material || Array.isArray(m.material) || !m.material.color || (PAST && m.material.color.getHex() === 0x4a7a3a)) return; m.material.color.getHSL(hsl); if (hsl.h < 0.2 || hsl.h > 0.46 || hsl.s < 0.2) return; if (!done.has(m.material)) { const nm = m.material.clone(); if (FUT) nm.color.setHSL(hsl.l > 0.3 ? 0.5 : 0.74, 0.7, Math.max(0.3, hsl.l)); else nm.color.setHSL(0.2, 0.28, Math.min(0.42, hsl.l * 0.95)); done.set(m.material, nm); } m.material = done.get(m.material); }); }
   // Future: hover cars streaming along sky lanes above the streets (one group, so the chunk freezer leaves it moving).
   /* Dec 14 2026, Sean: "two cars spawn right where the player spawns... please remove them". They were these 14: since the town's scenery is baked per chunk (v1.23.7) their parts were baked into the middle chunk, a pile on the ground at the town's centre in every game. skyTraffic now starts each car in its lane so the chunk sorters leave the group alone, and they fly again in every game (Sean, same day: "Yes add flying cars back to all future maps") */
   const sky = FUT && SKY_CARS ? skyTraffic(group, W, D, rng) : null; if (sky && import.meta.env && import.meta.env.DEV && typeof window !== 'undefined') window.__sky = sky; /* (dev only: a test page parks a flying car where it wants it, tools/stress/skydown.cjs) */
-  return { group, obstacles, cols, rows, sky, updateRain: (dt) => { updateRain(dt); if (sky) sky.tick(dt); updateLandmarks(dt); updateProps(dt); season.update(dt); detail.update(dt); }, season, detail, buildings, cars, hazards, props, knock };
+  return { group, obstacles, cols, rows, sky, updateRain: (dt) => { updateRain(dt); if (sky) sky.tick(dt); updateLandmarks(dt); updateProps(dt); season.update(dt); detail.update(dt); if (water) water.update(dt); for (const t of liveTicks) t(dt); }, season, detail, buildings, cars, hazards, props, knock, plan, water };
 }

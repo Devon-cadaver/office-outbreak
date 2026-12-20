@@ -14,6 +14,7 @@
 // main.js hands in what this needs (E) and calls spawnTown / update / pick / nearest / hitArea / eachDot / coachTick / clear.
 import * as THREE from 'three';
 import { toWorld, toCell, findPath } from '../city.js';
+import { follow, roadsOf, optsOf, driveList } from '../town/drive.js';
 import { sfx } from '../audio.js';
 import { makeCharacter, animateWalk } from '../poster/characters.js';
 import { makeTank } from '../ally/units.js';
@@ -41,7 +42,7 @@ export function createArmy(E) {
   // THE BOSS: the Iron Mammoth is a tank like the others here (so taps, rays and blasts reach it) with hit points: it comes
   // straight for the saucer, fires both barrels in turn, harder and from further off, and takes hp hits to stop
   let boss = null;
-  function addBoss(hp) { const { c, w } = farRoad(22), g = makeMammoth(); g.position.set(w.x, 0, w.z); scene.add(g); const glow = new THREE.Mesh(glowGeo, new THREE.MeshBasicMaterial({ color: 0xff7a2a, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending })); glow.visible = false; glow.renderOrder = 6; scene.add(glow);
+  function addBoss(hp) { const { c, w } = farRoad(22, null, 1e9, true), g = makeMammoth(); g.position.set(w.x, 0, w.z); scene.add(g); const glow = new THREE.Mesh(glowGeo, new THREE.MeshBasicMaterial({ color: 0xff7a2a, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending })); glow.visible = false; glow.renderOrder = 6; scene.add(glow);
     boss = { g, cell: c, path: [], cd: 3, repath: 0, charge: 0, glow, arrow: mkArrow('👑', '#ff5a4a'), boss: true, hp, max: hp, immune: 0, side: 1, smoke: 0 }; tanks.push(boss); return boss; }
   function dropBoss() { const t = boss; boss = null; if (!t) return; const i = tanks.indexOf(t); if (i >= 0) tanks.splice(i, 1); scene.remove(t.glow); t.glow.material.dispose(); t.arrow.remove(); scene.remove(t.g); }
   // a TANK COLUMN: a group of 3 to 10 tanks rolling in together from one part of town (bigger in the later towns)
@@ -73,14 +74,14 @@ export function createArmy(E) {
     for (const k in KIND) { const K = KIND[k]; if (K.mesh.parent !== scene) scene.add(K.mesh); K.mesh.count = K.n; K.mesh.visible = K.n > 0; K.mesh.instanceMatrix.needsUpdate = true; } } // none in the air: not drawn at all
 
   // ---------- getting about: routes along the streets (as in Tornado Time!) ----------
-  function roadPathTo(cell, wx, wz, away) { const t = E.town, roads = t.roads; let target = toCell(wx, wz, t.cols, t.rows);
+  function roadPathTo(cell, wx, wz, away) { const t = E.town, roads = driveList(t.maze, t.roads), R = roadsOf(t.maze); let target = toCell(wx, wz, t.cols, t.rows); /* (only real roads when the town marks them: maze.drive) */
     if (away) { let best = null, bd = -1; for (let k = 0; k < 12; k++) { const c = roads[(Math.random() * roads.length) | 0]; const w = toWorld(c[0], c[1], t.cols, t.rows); const d = Math.hypot(w.x - wx, w.z - wz); if (d > bd) { bd = d; best = c; } } target = { cx: best[0], cy: best[1] }; }
-    if (t.maze[target.cy]?.[target.cx] !== false) { let best = null, bd = 1e9; for (const c of roads) { const d = Math.abs(c[0] - target.cx) + Math.abs(c[1] - target.cy); if (d < bd) { bd = d; best = c; } } target = { cx: best[0], cy: best[1] }; }
-    return findPath(t.maze, { cx: cell[0], cy: cell[1] }, target).slice(0, 14); }
-  function followPath(o, speed, dt) { if (!o.path.length) return false; const t = E.town, [cx, cy] = o.path[0], w = toWorld(cx, cy, t.cols, t.rows), g = o.g, dx = w.x - g.position.x, dz = w.z - g.position.z, d = Math.hypot(dx, dz);
-    if (d < 0.25) { o.cell = o.path.shift(); return true; } const st = Math.min(d, speed * dt); g.position.x += dx / d * st; g.position.z += dz / d * st; const want = Math.atan2(dx, dz); let dr = want - g.rotation.y; dr = Math.atan2(Math.sin(dr), Math.cos(dr)); g.rotation.y += dr * Math.min(1, dt * 8); return true; }
+    if (R[target.cy]?.[target.cx] !== false) { let best = null, bd = 1e9; for (const c of roads) { const d = Math.abs(c[0] - target.cx) + Math.abs(c[1] - target.cy); if (d < bd) { bd = d; best = c; } } target = { cx: best[0], cy: best[1] }; }
+    return findPath(R, { cx: cell[0], cy: cell[1] }, target).slice(0, 14); }
+  /* down the middle of the street on smooth lines through the cells, round the corners (src/town/drive.js) */
+  function followPath(o, speed, dt) { const t = E.town; return follow(o, speed, dt, optsOf(t.maze, t.cols, t.rows, 0)); }
   // a street cell at least `min` from the ship (and from the middle of town when it is the start)
-  function farRoad(min, near = null, maxD = 1e9) { const t = E.town, S = E.ship.pos; for (let k = 0; k < 80; k++) { const c = t.roads[(Math.random() * t.roads.length) | 0], w = toWorld(c[0], c[1], t.cols, t.rows); if (Math.hypot(w.x - S.x, w.z - S.z) < min) continue; if (near && Math.hypot(w.x - near.x, w.z - near.z) > maxD) continue; return { c, w }; } const c = t.roads[(Math.random() * t.roads.length) | 0]; return { c, w: toWorld(c[0], c[1], t.cols, t.rows) }; }
+  function farRoad(min, near = null, maxD = 1e9, drive = false) { const t = E.town, S = E.ship.pos, RL = drive ? driveList(t.maze, t.roads) : t.roads; /* drive: a real road (for vehicles) */ for (let k = 0; k < 80; k++) { const c = RL[(Math.random() * RL.length) | 0], w = toWorld(c[0], c[1], t.cols, t.rows); if (Math.hypot(w.x - S.x, w.z - S.z) < min) continue; if (near && Math.hypot(w.x - near.x, w.z - near.z) > maxD) continue; return { c, w }; } const c = RL[(Math.random() * RL.length) | 0]; return { c, w: toWorld(c[0], c[1], t.cols, t.rows) }; }
 
   // ---------- soldiers ----------
   function addSoldier(x, z) { const s = makeCharacter('vest', { skin: armySkin() }); s.scale.setScalar(0.25); s.position.set(x, 0, z); s.rotation.y = Math.random() * 6.28; const gun = new THREE.Mesh(gunGeo, gunMat); gun.position.set(0, -0.72, 0.25); s.userData.armR.add(gun);
@@ -96,7 +97,7 @@ export function createArmy(E) {
       else animateWalk(s, dt, 0); } }
 
   // ---------- tanks ----------
-  function addTank(min, wait = 0, near = null, maxD = 1e9) { const { c, w } = farRoad(min, near, maxD); const t = isPast() ? buildCannon() : makeTank(isFuture()); if (isFuture()) hoverize(futureTank(t), 0xff4fd8); t.position.set(w.x, 0, w.z); scene.add(t);
+  function addTank(min, wait = 0, near = null, maxD = 1e9) { const { c, w } = farRoad(min, near, maxD, true); const t = isPast() ? buildCannon() : makeTank(isFuture()); if (isFuture()) hoverize(futureTank(t), 0xff4fd8); t.position.set(w.x, 0, w.z); scene.add(t);
     const glow = new THREE.Mesh(glowGeo, new THREE.MeshBasicMaterial({ color: 0xff7a2a, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending })); glow.visible = false; glow.renderOrder = 6; scene.add(glow);
     tanks.push({ g: t, cell: c, path: [], cd: rnd(2.5, 4.5) + wait, repath: 0, charge: 0, glow, arrow: mkArrow('💣', '#ff7a5a') }); }
   const muzzleOf = (t) => V(t.boss ? t.side * 0.3 : 0, 0.64, t.boss ? 1.8 : 1.25).applyMatrix4(t.g.userData.turret.matrixWorld);

@@ -36,6 +36,7 @@ import { autoResolution, mergeStatic, bakeMovable, bakeUnits, setBakedGlow } fro
 import { rides, spinners } from '../landmarks.js';
 import { nukeBlast } from '../nuke.js';
 import { buildOutskirts } from '../outskirts.js';
+import { planTown, oldTowns, paintMiniMap } from '../town/index.js';
 import { createPreviews } from '../livePreview.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createHorde, G_R, xRound } from './horde.js';
@@ -68,7 +69,7 @@ const hemi = new THREE.HemisphereLight(0xb8e0d8, 0x2a4448, 1.7); scene.add(hemi)
 const sun = new THREE.DirectionalLight(0xd0e8ff, 0.9); sun.position.set(-6, 10, 8); scene.add(sun);
 const cam = new THREE.OrthographicCamera(-10, 10, 10, -10, 0.1, 440), CAM_D = 120; // the same angled view from above as Tornado Time!
 const ISO_YAW = Math.PI / 4, ISO_ELEV = 0.72, isoDir = new THREE.Vector3(Math.sin(ISO_YAW) * Math.cos(ISO_ELEV), Math.sin(ISO_ELEV), Math.cos(ISO_YAW) * Math.cos(ISO_ELEV)).normalize();
-const fx = createFires(scene), twisters = createTwisters(scene); twisters.setFx(fx); // no storm here: the twisters module is only used to break buildings up into real pieces
+const fx = createFires(scene), twisters = createTwisters(scene); twisters.setFx(fx); { const ex0 = fx.explode.bind(fx); fx.explode = (p, s, ...r) => { if (city && city.water && p && p.y < 1.5) city.water.splash(p.x, p.z, Math.min(4, 0.6 + (s || 1) * 0.8)); return ex0(p, s, ...r); }; } /* a bang down on the water throws up a splash (rockets, bombs, crashes) */ // no storm here: the twisters module is only used to break buildings up into real pieces
 let shake = 0, punchK = 1; const jolt = (v) => { shake = Math.max(shake, v); buzz(v); }; funInit('ar');
 let flashT = 0, hurtT = 0; const flashEl = document.createElement('div'); flashEl.style.cssText = 'position:fixed;inset:0;background:#fff2d8;opacity:0;pointer-events:none;z-index:5'; document.body.appendChild(flashEl);
 const hurtEl = document.createElement('div'); hurtEl.style.cssText = 'position:fixed;inset:0;background:radial-gradient(circle, #0000 45%, #6aff2a88 100%);opacity:0;pointer-events:none;z-index:5'; document.body.appendChild(hurtEl); // acid hit: the edges of the screen flash green
@@ -132,7 +133,8 @@ function buildWorld() { rollHorde();
   if (city) { scene.remove(city.group); twisters.clear(); fx.clear(); poiFx.clear(); }
   clearWeapons(); cols = rows = L().size; const seed = (Math.random() * 1e6) | 0, rng = mulberry32(seed);
   forceSeason(seasonChoice() !== 'random' ? seasonChoice() : level >= 5 ? 'none' : ['none', 'halloween', 'christmas', 'july4'][(Math.random() * 4) | 0]); /* Random leaves the two biggest towns plain: they're big enough already */
-  maze = generateMaze(cols, rows, Math.floor(cols * rows * 0.12), rng);
+  if (!oldTowns()) maze = planTown((level - 1) % 6, cols, seed, { poiN: L().pois, nuclear: false, first: 'cemetery' }); /* one of the six designed towns (src/town); ?town=old: the old street maze below */
+  else { maze = generateMaze(cols, rows, Math.floor(cols * rows * 0.12), rng);
   const mid = (cols - 1) / 2; for (let i = 1; i < cols - 1; i++) { maze[mid][i] = false; maze[i][mid] = false; } maze.avenues = { row: mid, col: mid };
   if (cols >= 33) for (const q of [Math.round((cols - 1) / 4) | 1, Math.round((cols - 1) * 3 / 4) | 1]) for (let i = 1; i < cols - 1; i++) { maze[q][i] = false; maze[i][q] = false; }
   // the fairground: three rides side by side, facing an open street (as in Tornado Time!)
@@ -147,9 +149,10 @@ function buildWorld() { rollHorde();
   for (const k of want) { let at = null;
     for (let sep = cols * 0.35; !at && sep >= 2; sep *= 0.8) for (let t = 0; t < 60 && !at; t++) { const x = 2 + ((rng() * (cols - 4)) | 0), y = 2 + ((rng() * (rows - 4)) | 0); if (Math.abs(x - mid) + Math.abs(y - mid) <= cols * 0.2) continue; const n = near(x, y); if (n && !cells.has(n[1] * cols + n[0]) && taken.every(([ax, ay]) => Math.abs(ax - n[0]) + Math.abs(ay - n[1]) > sep)) at = n; }
     if (!at) continue; taken.push(at); cells.add(at[1] * cols + at[0]); forced.set(at[1] * cols + at[0], k); }
-  maze.forcedLandmarks = forced;
+  maze.forcedLandmarks = forced; }
   twisters.setBounds(toWorld(cols - 1, rows - 1, cols, rows));
-  hemi.intensity = 1.7; sun.intensity = 0.9; city = buildCity(scene, maze, 3 + (seed % 9973)); buildOutskirts(scene, cols, rows, seed); city.season.light(hemi, sun, scene); city.detail.clouds.visible = false; city.detail.clouds.material.opacity = 0;
+  hemi.intensity = 1.7; sun.intensity = 0.9; city = buildCity(scene, maze, 3 + (seed % 9973)); if (maze.plan) { const H = cols * CELL / 2; maze.plan.keepClear = baseSpots(Math.max(2, L().bases || 2)).map(([sx, sz, t]) => ({ x: sx * (H + 5.6) + (sx ? 0 : t * CELL), z: sz * (H + 5.6) + (sz ? 0 : t * CELL), hw: sx ? 6 : 18, hd: sx ? 18 : 6 })); } /* (where the airfields will be: the countryside is asked to leave that ground clear) */
+  buildOutskirts(scene, cols, rows, seed, maze.plan); twisters.setWater(city.water || null); city.season.light(hemi, sun, scene); city.detail.clouds.visible = false; city.detail.clouds.material.opacity = 0;
   pois = {}; for (const hz0 of city.hazards) { const k = ['ferris', 'coaster', 'carousel'].includes(hz0.type) ? 'fair' : POI[hz0.type] ? hz0.type : null; if (k) (pois[k] = pois[k] || { hz: [], done: false }).hz.push(hz0); }
   for (const k in pois) { const c = new THREE.Vector3(); for (const h of pois[k].hz) { c.add(h.pos); h.ob = city.obstacles.find((o) => Math.abs(o.x - h.pos.x) < 0.3 && Math.abs(o.z - h.pos.z) < 0.3) || null; } pois[k].center = c.divideScalar(Math.max(1, pois[k].hz.length)); } poiOrder = Object.keys(pois); // each part's footprint: only a hit square on it counts
   // buildings, each with its footprint (from the town's own list of things you can't walk through)
@@ -158,15 +161,16 @@ function buildWorld() { rollHorde();
   buildings = city.buildings.map((b) => { const obj = b.parent !== city.group ? b.parent : b, pos = b.getWorldPosition(new THREE.Vector3()), h = b.userData.h || 2, ob = footOf(pos); let hw = 1.2, hd = 1.2;
     if (ob) { hw = ob.hw; hd = ob.hd; } else { const s = new THREE.Box3().setFromObject(obj).getSize(new THREE.Vector3()); hw = s.x / 2; hd = s.z / 2; }
     const body = new THREE.Box3().setFromObject(b), bx = Math.max(0.5, (body.max.x - body.min.x) / 2), bz = Math.max(0.5, (body.max.z - body.min.z) / 2); // its walls (not its whole lot): what an aircraft can fly into
-    return { b, obj, pos, h, ob, hw, hd, bx, bz, nb: false, done: false, burnT: null }; });
+    return { b, obj, pos, h, ob, hw, hd, bx, bz, foot: b.userData.foot || null, nb: false, done: false, burnT: null }; });
   { const anim = new Set(city.season.anim.map((a) => a.m)); for (const x of buildings) { if (x.obj !== x.b) mergeStatic(x.obj, x.obj.children.filter((m) => !anim.has(m)));
     else { const ex = x.b.userData.extras || []; const map = mergeStatic(city.group, ex.filter((m) => !anim.has(m))); if (map.size) { const o = []; for (const e of ex) { const m = map.get(e) || e; if (!o.includes(m)) o.push(m); } x.b.userData.extras = o; } } } }
   freezeCity();
-  roads = []; for (let y = 1; y < rows - 1; y++) for (let x = 1; x < cols - 1; x++) if (!maze[y][x]) roads.push([x, y]);
+  roads = []; for (let y = 1; y < rows - 1; y++) for (let x = 1; x < cols - 1; x++) if (!maze[y][x]) roads.push([x, y]); if (maze.spawn && maze.spawn.length) roads = maze.spawn.slice(); /* (a designed town: the dead and the living start on its streets, squares and greens, never in a field, on the railway or the highway) */
   cars = city.cars.map((g) => ({ g, pr: g.userData.prop, p: g.getWorldPosition(new THREE.Vector3()) }));
   hx = cols * CELL / 2; hz = rows * CELL / 2; FB = { x: hx + 14, z: hz + 14 }; buildBases();
   // the buildings an aircraft can fly into, filed by street square (the tallest, where a square has two); none near an airfield
-  bAt = new Array(cols * rows).fill(null); for (const b of buildings) { b.nb = bases.some((q) => Math.hypot(q.pos.x - b.pos.x, q.pos.z - b.pos.z) < BLD.clear); const c = toCell(b.pos.x, b.pos.z, cols, rows); if (c.cx < 0 || c.cy < 0 || c.cx >= cols || c.cy >= rows) continue; const k = c.cy * cols + c.cx; if (!bAt[k] || bAt[k].h < b.h) bAt[k] = b; } rtKey = -1;
+  bAt = new Array(cols * rows).fill(null); for (const b of buildings) { b.nb = bases.some((q) => Math.hypot(q.pos.x - b.pos.x, q.pos.z - b.pos.z) < BLD.clear); const f = b.foot, c0 = toCell(b.pos.x - (f ? f.hw - 0.4 : 0), b.pos.z - (f ? f.hd - 0.4 : 0), cols, rows), c1 = toCell(b.pos.x + (f ? f.hw - 0.4 : 0), b.pos.z + (f ? f.hd - 0.4 : 0), cols, rows); /* (a big building is filed under every square it covers) */
+    for (let cy = c0.cy; cy <= c1.cy; cy++) for (let cx = c0.cx; cx <= c1.cx; cx++) { if (cx < 0 || cy < 0 || cx >= cols || cy >= rows) continue; const k = cy * cols + cx; if (!bAt[k] || bAt[k].h < b.h) bAt[k] = b; } } rtKey = -1;
   // the graveyard's own street: the first horde shambles out of there
   cemCell = null; if (pois.cemetery) { const c = toCell(pois.cemetery.center.x, pois.cemetery.center.z, cols, rows); let bd = 1e9; for (const r of roads) { const d = Math.abs(r[0] - c.cx) + Math.abs(r[1] - c.cy); if (d < bd) { bd = d; cemCell = r; } } }
   Object.assign(horde.tune, { drift: L().drift, smell: L().smell, preyR: L().preyR }); horde.setTown(maze); horde.spawn({ zombies: zombiesIn(L()), spitShare: L().spit, civs: L().civ, hordes: L().hordes, inHordes: 0.87, roads, at: cemCell, rng }); /* (0.87 in hordes: two more hordes a town than before, with no more stragglers) */
@@ -208,8 +212,19 @@ function updateRepair(dt) { const c = craft, ok = c && c.alive && !c.crash && st
       w.visible = true; w.position.set(list[i].pos.x, 2.2, list[i].pos.z); } }
   for (const w of wrenches) if (w.visible) w.position.y = 2.2 + Math.sin(played * 4 + w.position.x) * 0.15; }
 // two airfields in every town: one just outside the south edge, one on the north side (The Sprawl adds east and west)
+/* where the airfields go: the sides of town in the old order (south, north, east, west), but in a designed town never where the sea or
+   a river runs off the map, nor across a road or the railway leaving town: slid along the side to a clear stretch, or another side used.
+   [sx, sz, offset in cells along the side] */
+function baseSpots(n) { const S = [[0, 1], [0, -1], [1, 0], [-1, 0]], plan = maze && maze.plan; if (!plan) return S.slice(0, n).map((s) => [s[0], s[1], 0]);
+  const N = cols, m = (N - 1) / 2, ex = new Set((plan.exits || []).map((e) => e.y * N + e.x)), out = [], spare = [];
+  for (const [sx, sz] of S) { const cell = (t, d) => [sx ? (sx > 0 ? N - 1 - d : d) : m + t, sz ? (sz > 0 ? N - 1 - d : d) : m + t];
+    const bad = (t) => { if (m + t < 1 || m + t > N - 2) return true; for (let d = 0; d <= 3; d++) { const [x, y] = cell(t, d); if (maze.isWater(x, y) || (d <= 1 && ex.has(y * N + x))) return true; } return false; };
+    let got = null; for (let a = 0; a <= m - 6 && got === null; a++) for (const t of a ? [a, -a] : [0]) { let ok = true; for (let q = t - 6; q <= t + 6 && ok; q++) if (bad(q)) ok = false; if (ok) { got = t; break; } }
+    if (got !== null) out.push([sx, sz, got]); else spare.push([sx, sz, 0]); }
+  return [...out, ...spare].slice(0, n); }
 function buildBases() { for (const b of bases) scene.remove(b.g); bases = []; for (const q of balloons) scene.remove(q.g); balloons.length = 0;
-  for (let i = 0; i < Math.max(2, L().bases || 2); i++) { const g = makeAirfield(), side = [[0, 1], [0, -1], [1, 0], [-1, 0]][i]; g.position.set(side[0] * (hx + 5.6), 0, side[1] * (hz + 5.6)); g.rotation.y = Math.atan2(side[0], side[1]); scene.add(g); g.updateMatrixWorld(true); // (its far side faces away from town)
+  const spots = baseSpots(Math.max(2, L().bases || 2));
+  for (let i = 0; i < spots.length; i++) { const g = makeAirfield(), side = spots[i], along = side[2] * CELL; g.position.set(side[0] * (hx + 5.6) + (side[0] ? 0 : along), 0, side[1] * (hz + 5.6) + (side[1] ? 0 : along)); g.rotation.y = Math.atan2(side[0], side[1]); scene.add(g); g.updateMatrixWorld(true); // (its far side faces away from town)
     bases.push({ g, pos: g.position.clone(), pad: g.userData.pad.clone().applyMatrix4(g.matrixWorld), ring: g.userData.ring, beacon: g.userData.beacon, sock: g.userData.sock });
     { const bg = makeBalloon(), at = g.localToWorld(new THREE.Vector3(i % 2 ? -8.4 : 8.4, 0, -3.4)); bg.position.set(at.x, CRAFTS[craftKind].alt + 0.95, at.z); scene.add(bg); balloons.push({ g: bg, x: at.x, z: at.z, y: bg.position.y, ready: true, t: 0 }); } } }
 
@@ -222,7 +237,7 @@ function freezeCity() {
   const mark = (o) => { while (o && o.parent && o.parent !== cg) o = o.parent; if (o && o.parent === cg) keep.add(o); };
   liveDeco = city.season.anim.filter((a) => a.bob || a.wave).map((a) => a.m); for (const r of rides) for (const o of [r.wheel, r.platform, ...(r.cars || [])]) if (o) mark(o); for (const s of spinners) mark(s.obj);
   const map = new Map(), bb = new THREE.Box3(), sz = new THREE.Vector3(), ctr = new THREE.Vector3(), span = CHUNK * CELL, ox = cols * CELL / 2, oz = rows * CELL / 2;
-  for (const o of cg.children.slice()) { if (keep.has(o) || o.isLight || o.isPoints) continue; bb.setFromObject(o); if (bb.isEmpty()) { if (!o.isLine) continue; o.getWorldPosition(ctr); bb.setFromCenterAndSize(ctr, sz.set(0.1, 0.1, 0.1)); }
+  for (const o of cg.children.slice()) { if (keep.has(o) || o.isLight || o.isPoints || (o.userData && o.userData.live)) continue; /* (live: the water, the moving parts of big buildings: never chunked or baked) */ bb.setFromObject(o); if (bb.isEmpty()) { if (!o.isLine) continue; o.getWorldPosition(ctr); bb.setFromCenterAndSize(ctr, sz.set(0.1, 0.1, 0.1)); }
     bb.getSize(sz); if (Math.max(sz.x, sz.z) > span * 1.5) continue; bb.getCenter(ctr);
     const key = Math.floor((ctr.x + ox) / span) + ',' + Math.floor((ctr.z + oz) / span); let ch = map.get(key); if (!ch) { ch = new THREE.Group(); ch.isChunk = true; ch.box = new THREE.Box3(); map.set(key, ch); cg.add(ch); } ch.add(o); ch.box.union(bb); }
   const own = new Set(); for (const x of buildings) { own.add(x.obj); own.add(x.b); for (const m of x.b.userData.extras || []) own.add(m); }
@@ -364,13 +379,13 @@ function drawWpns() { const box = $('arWpns'); if (!box) return; const l = WPN[c
 function useW(c) { let w = wpn; if (w === 3) { if (nukes > 0) { nukes--; wpn = Math.min(wLv, 2); drawWpns(); return 3; } w = wpn = Math.min(wLv, 2); drawWpns(); } if (c.ammo < WPN[c.kind][w].cost) w = 0; c.ammo -= WPN[c.kind][w].cost; return w; }
 function fireSpot(x, z) { fx.ignite(new THREE.Vector3(x, 0.1, z), 1.0, NAPALM_T); addPatch(x, z); hitThings(x, z, 'napalm'); }
 // the NUKE: a blast that burns the dead and leaves the living and the town standing (a Grave Giant in it is badly hurt)
-function nukeAt(x, z) { const at = new THREE.Vector3(x, 0, z), hitG = new Set(); let done = 0; flashT = Math.max(flashT, 1); jolt(1.3); sfx.boom(); setTimeout(() => sfx.blast(), 220); banner('☢️ NUKE!'); miniBlast(x, z, SUP.nukeR, 10, true);
+function nukeAt(x, z) { if (city && city.water) city.water.splash(x, z, 5); const at = new THREE.Vector3(x, 0, z), hitG = new Set(); let done = 0; flashT = Math.max(flashT, 1); jolt(1.3); sfx.boom(); setTimeout(() => sfx.blast(), 220); banner('☢️ NUKE!'); miniBlast(x, z, SUP.nukeR, 10, true);
   /* a skin's nuke (Dec 2026): the skin's own mushroom cloud, its bomb (rocket) blown up giant and its finale; looks only, the blast below does the damage as before */
   const kd = (craft && craft.kind) || craftKind, look = nukeLook(sk.key, kd); if (look) skinNuke(skinFx.K, sk.key, kd, x, z, SUP.nukeR, { cap: (kd === 'heli' ? 'rk:' : 'can:') + sk.key });
   arBlasts.push(nukeBlast(scene, at, SUP.nukeR, { kind: 'nuke', secs: 1.8, look, onRadius: (r) => { if (r - done < 1) return; done = r; horde.blast(x, z, r, 1.4, 'rocket', true);
     for (const G of horde.giants) if (G.live && !hitG.has(G) && Math.hypot(G.root.position.x - x, G.root.position.z - z) < r + G_R * 0.6) { hitG.add(G); hurtG(G, SUP.nukeG); } } })); }
 function updateBlasts(dt) { for (let i = arBlasts.length - 1; i >= 0; i--) if (!arBlasts[i].update(dt)) arBlasts.splice(i, 1); }
-function landCan(k, x, z) { const w = k.w || 0; if (w === 3) { nukeAt(x, z); return; } napalm(x, z, k.head); miniBlast(x, z, w ? 2.8 : 1.4, w === 1 ? 6 : w === 2 ? 5 : 2.5, w > 0); /* (a bomber carries ten canisters to a heli's 24 rockets: each counts for more) */ if (!w) return; const fx0 = Math.sin(k.head), fz0 = Math.cos(k.head), cx = Math.cos(k.head), cz = -Math.sin(k.head);
+function landCan(k, x, z) { const w = k.w || 0; if (city && city.water && w !== 3) city.water.splash(x, z, w ? 3.2 : 1.8); /* (on the water: a splash as it goes in) */ if (w === 3) { nukeAt(x, z); return; } if (!(city && city.water && city.water.over(x, z))) napalm(x, z, k.head); /* (napalm does not burn on the water) */ miniBlast(x, z, w ? 2.8 : 1.4, w === 1 ? 6 : w === 2 ? 5 : 2.5, w > 0); /* (a bomber carries ten canisters to a heli's 24 rockets: each counts for more) */ if (!w) return; const fx0 = Math.sin(k.head), fz0 = Math.cos(k.head), cx = Math.cos(k.head), cz = -Math.sin(k.head);
   if (w === 1) { fx.explode(new THREE.Vector3(x, 0.4, z), 1.7); fx.shock({ x, y: 0, z }, 4.2, 0xffc070, 0.4); jolt(0.4); horde.blast(x, z, 2.5, 1.2); for (const s of [-1.4, 1.4]) fireSpot(x + fx0 * s, z + fz0 * s); for (const G of horde.giants) if (G.live && Math.hypot(G.root.position.x - x, G.root.position.z - z) < 2.5 + G_R * 0.6) hurtG(G, 2, { x, z }); }
   else for (const s of [-2.8, -1.4, 1.4, 2.8]) fireSpot(x + cx * s, z + cz * s); } /* FIRE WALL: five fires side by side, right across the street and the pavements */
 function dropCanister(c, w = 0) { const m = sk.canister() || makeCanister(); if (w) m.scale.multiplyScalar(w === 3 ? 2.2 : 1.5); m.position.copy(c.pos); m.position.y -= 0.35; m.rotation.y = c.head; scene.add(m); cans.push({ m, w, vx: c.vel.x * 0.55, vy: -1, vz: c.vel.z * 0.55, head: c.head }); drops++; sfx.throw(); }
@@ -873,7 +888,7 @@ const setC2 = (el, cls, on) => { if (el._c !== on) { el._c = on; el.classList.to
 // the minimap: the whole town, the airfields, people (white), zombies (red), gloopers (green), fires (orange), Grave Giants (big pink) and you
 let mapBase = null, mapT = 0, mapTapT = -9; const mapEl = $('taMap'), mapCtx = mapEl.getContext('2d'); const right = new THREE.Vector3(), upv = new THREE.Vector3(), r3 = new THREE.Vector3(), u3 = new THREE.Vector3();
 function setupMap() { const c = document.createElement('canvas'); c.width = cols * 4; c.height = rows * 4; const g = c.getContext('2d'); g.fillStyle = '#24403c'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#8fb0aa';
-  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) if (!maze[y][x]) g.fillRect(x * 4, y * 4, 4, 4); mapBase = c; mapT = 0; }
+  if (maze.plan) paintMiniMap(g, maze, 4); else for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) if (!maze[y][x]) g.fillRect(x * 4, y * 4, 4, 4); mapBase = c; mapT = 0; }
 const mapScale = (px) => (px / 2) / ((Math.max(cols, rows) * CELL / 2 + 9) * 1.18); // the whole town and the airfields fit inside the circle
 const DOT = ['#ff4a3a', '#ffffff', '#7dff3a', '#ff9a8a'];
 function drawMini() { const dpr = Math.min(2, devicePixelRatio || 1), S = Math.round(mapEl.clientWidth * dpr) || 1; if (mapEl.width !== S) mapEl.width = mapEl.height = S;
@@ -1123,7 +1138,7 @@ function update(dt) { skinFx.tick(dt); gun.tick(dt); parkTick(dt);
   played += dt; funTick(dt); if (boss) { if (bossTick(dt)) return; } else if (mini) miniTick(dt); else if (MODE === 'endless') endlessTick(dt); else tLeft -= dt; /* (a boss fight: the town's clock stops, the boss clock runs) */ if (tLeft <= 0) { tLeft = 0; finish(horde.zombies <= goalN ? 'win' : 'time'); return; }
   events.tick(dt, !boss && !mini && tLeft > 12 && played > 20); comboHud(multAR(), 1 - (played - lastKillT) / 3);
   coachAR(); if (coachBusy()) return; /* a prompt has just come up: the round waits from this moment (a building it is about stays lit up red) */ if (played > 30) tip('ar_map', '🗺️ Tap the minimap to fly across town.'); if (bot) botTick(dt);
-  updateCraft(dt); const c = craft; craftView.pos.copy(c.pos); craftView.vel.copy(c.vel); craftView.r = c.S.r; craftView.alive = c.alive && !c.crash; craftView.safe = c.baseD < BASE_R + 1; craftView.stealth = c.stealth || 1; // the airfield is a safe zone: the acid (and the giants) can't reach it
+  updateCraft(dt); const c = craft; if (city.water && c.alive && !c.crash && c.alt < 5.5) city.water.stir(c.pos.x, c.pos.z, 1 + c.S.r, Math.min(1, (5.5 - c.alt) / 3.5), 'hover'); /* flying low over the water ruffles it */ craftView.pos.copy(c.pos); craftView.vel.copy(c.vel); craftView.r = c.S.r; craftView.alive = c.alive && !c.crash; craftView.safe = c.baseD < BASE_R + 1; craftView.stealth = c.stealth || 1; // the airfield is a safe zone: the acid (and the giants) can't reach it
   horde.update(dt); updateGiants(dt); updateUfos(dt); updateWalkers(dt); miniPlay(dt); updateLock(dt); updateRepair(dt); updateTracers(dt); updateSiege(dt); updateRocks(dt); updateShards(dt); updateCans(dt); updateRockets(dt); updateBlasts(dt); updatePatches(dt); updateBuildingFires(dt); flushKills(dt);
   if (state !== 'play') return; // something above ended the round
   if (MODE !== 'endless') { if (!mini && !miniMet && miniDue(level, LEVELS.length) && horde.zombies <= (zStart + goalN) / 2) startMini(); /* (halfway to the goal: the town's mini boss) */ if (!boss && !mini && horde.zombies <= goalN) { if (bossDue(level, LEVELS.length) && !bossBeat) startBoss(); else { finish('win'); return; } } if (horde.civs <= 0) { finish('nociv'); return; } } /* (an endless round has no goal, and losing the townsfolk does not end it) */
@@ -1180,3 +1195,5 @@ window.__ar = { get hordeSys() { return horde; }, obstaclesNear, get city() { re
   fast(secs, every = 30, hz = 30) { const out = [], dt = 1 / hz; /* hz: the frame rate to simulate (the stress tests compare 30, 60 and 120) */ let t = 0, next = every; while (t < secs && state === 'play') { update(dt); fx.update(dt); twisters.update(dt); t += dt; if (t >= next) { next += every; out.push({ t: Math.round(played), z: horde.zombies, civ: horde.civs, kills, coll: Math.round(coll) }); } } out.push({ t: Math.round(played), z: horde.zombies, civ: horde.civs, kills, coll: Math.round(coll), state, endWhy }); return out; } };
 /* away from the game (alt-tab, another app, the phone locked): the round pauses; the radio plays on (Dec 13 2026, Sean) */
 onAway(() => { if (state === 'play') togglePause(); });
+/* new-town test hooks (tools/stress/newtownA.cjs) */
+Object.defineProperties(window.__ar, Object.getOwnPropertyDescriptors({ get town() { return { level, cols, plan: !!(maze && maze.plan), name: maze && maze.plan && maze.plan.name, totalB: buildings.length, big: buildings.filter((x) => x.foot).length, zombies: horde.zombies, civs: horde.civs, water: !!(city && city.water), bases: bases.map((b) => [+b.pos.x.toFixed(1), +b.pos.z.toFixed(1)]), pois: poiOrder.map((k) => [k, +pois[k].center.x.toFixed(1), +pois[k].center.z.toFixed(1)]) }; }, get maze() { return maze; }, get info() { return renderer.info.render; }, setSize() {}, place(x, z) { const c = craft; if (!c) return; c.pos.x = x; c.pos.z = z; c.vel.set(0, 0, 0); for (let i = 0; i < 3; i++) setTimeout(() => { if (state === 'play') landCan({ w: i === 2 ? 1 : 0, head: 0 }, x + 2 + i * 1.5, z + 1.5 - i); }, 600 + i * 900); } }));
