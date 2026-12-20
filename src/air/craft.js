@@ -37,7 +37,10 @@ export function recolor(root, map) {
 // gold only shows where a building is in the way. (Both are drawn in the solid pass, after the town: renderOrder 5, then 6)
 const xrayMat = new THREE.MeshBasicMaterial({ color: 0x765a16, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false });
 export function addXray(g) { g.traverse((m) => { if (m.isMesh) m.renderOrder = 6; }); const x = new THREE.Group(); x.name = 'xray';
-  for (const ch of g.children.slice()) { if (ch.isInstancedMesh) continue; const c = ch.clone(true); c.traverse((m) => { if (!m.isMesh) return; if (m.isInstancedMesh || (m.material && m.material.transparent)) { m.visible = false; return; } m.material = xrayMat; m.renderOrder = 5; }); x.add(c); }
+  /* (Dec 20 2026, Sean: the Stone Age heli 'has a weird yellow blade when over land that goes away over water') the rotors, propellers and tail fans spin, their copy here would not: it stood still and glowed through the turning leaves. So the see-through copy leaves them out */
+  const spin = [...(g.userData.props || []), g.userData.tail].filter(Boolean); for (const p of spin) p.userData.xraySkip = true;
+  for (const ch of g.children.slice()) { if (ch.isInstancedMesh) continue; const c = ch.clone(true); c.traverse((m) => { if (m.userData.xraySkip) { m.visible = false; return; } if (!m.isMesh) return; if (m.isInstancedMesh || (m.material && m.material.transparent)) { m.visible = false; return; } m.material = xrayMat; m.renderOrder = 5; }); x.add(c); }
+  for (const p of spin) delete p.userData.xraySkip;
   g.add(x); return x; }
 
 // a napalm canister: a fat olive drum with a yellow band. The same shape hangs under the wings and falls from them
