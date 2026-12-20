@@ -28,7 +28,8 @@ export function unlockAudio() {
   if (ctx.state !== 'running' && !sfxPaused) ctx.resume().catch(() => {});
 }
 // Safari can pause the sound mid-game ('suspended' or 'interrupted', e.g. around full screen changes); any tap wakes it
-for (const ev of ['pointerup', 'touchend', 'click']) addEventListener(ev, () => { if (ctx && ctx.state !== 'running' && !sfxPaused) ctx.resume().catch(() => {}); for (const c of awake) if (c.state !== 'running') c.resume().catch(() => {}); if (awayPlaying) comeBack(); }, true);
+/* (Dec 20 2026, Sean: "the sounds don't start in game until you tap in game. If you start a game and just use a controller the sounds don't work") a key press wakes the sound as a tap does: a controller reaches the games as keys */
+for (const ev of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(ev, () => { if (ctx && ctx.state !== 'running' && !sfxPaused) ctx.resume().catch(() => {}); for (const c of awake) if (c.state !== 'running') c.resume().catch(() => {}); if (awayPlaying) comeBack(); }, true);
 // leaving the page and coming back (another app, another tab, the phone locked or a call). Phones stop the sound in the background and
 // could bring it back silent, or the song stopped, or the effects only working again after a tap. So the page puts every sound to sleep
 // itself as it is hidden, and wakes it as it is seen again: the effects, the song that was playing, and any other sound engine a game
@@ -109,6 +110,8 @@ let stepFlip = false, coinT = 0, crunchT = 0, thunderT = 0;
 // every button in the game clicks when pressed
 // any tap also wakes the radio, which lives in the outer frame, in case iOS paused it
 if (typeof document !== 'undefined') document.addEventListener('pointerdown', (e) => { if (e.target && e.target.closest && e.target.closest('button')) sfx.click(); try { if (FRAME && FRAME.wake) FRAME.wake(); } catch { /* ignore */ } }, true);
+/* a key press inside a game wakes the radio too (keys pressed in a game never reach the outer frame's own listeners) */
+if (typeof document !== 'undefined') document.addEventListener('keydown', (e) => { if (e.repeat) return; try { if (FRAME && FRAME.wake) FRAME.wake(); } catch { /* ignore */ } }, true);
 // the one code-made explosion, for both sizes (the recordings tell a big one from a small one; the code-made sound never did)
 // ---- the explosions: each is one of a few makes, picked afresh every time. The first of each is the sound the game always had ----
 // ---- the aircraft skins' weapon sounds (air/skinFx.js): sfx.kit(name). All code-made: notes (tone) and filtered hiss (noise) ----
