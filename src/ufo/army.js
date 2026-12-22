@@ -46,9 +46,10 @@ export function createArmy(E) {
     boss = { g, cell: c, path: [], cd: 3, repath: 0, charge: 0, glow, arrow: mkArrow('👑', '#ff5a4a'), boss: true, hp, max: hp, immune: 0, side: 1, smoke: 0 }; tanks.push(boss); return boss; }
   function dropBoss() { const t = boss; boss = null; if (!t) return; const i = tanks.indexOf(t); if (i >= 0) tanks.splice(i, 1); scene.remove(t.glow); t.glow.material.dispose(); t.arrow.remove(); scene.remove(t.g); }
   // a TANK COLUMN: a group of 3 to 10 tanks rolling in together from one part of town (bigger in the later towns)
-  function tankColumn() { const L = E.level, n = Math.max(3, Math.min(10, 3 + Math.floor((L - 1) * 1.3 + Math.random() * 2))), at = farRoad(20).w; for (let k = 0; k < n; k++) addTank(14, 1 + k * 0.5, at, 7); E.banner('🪖 TANK COLUMN: ' + n + ' TANKS!'); sfx.whoosh(); } // seconds until the next helicopters, reinforcements, tank, jet run
+  function tankColumn() { const L = E.level, n = Math.min(tankRoom(), Math.max(3, Math.min(10, 3 + Math.floor((L - 1) * 1.3 + Math.random() * 2)))), at = farRoad(20).w; for (let k = 0; k < n; k++) addTank(14, 1 + k * 0.5, at, 7); E.banner('🪖 TANK COLUMN: ' + n + ' TANKS!'); sfx.whoosh(); } // seconds until the next helicopters, reinforcements, tank, jet run
   const ramp = () => Math.min(1, (E.level - 1) / 5); // 0 in Small Town, 1 in The Sprawl
   const easy = () => 1 - ramp(); // 1 in Small Town, 0 in The Sprawl: the first towns start calmer and their soldiers shoot less often and less straight
+  const tankRoom = () => (E.tankCap ? Math.max(0, E.tankCap - tanks.length) : 99); /* (tankCap: the most tanks a game lets into town at once; Horde Havoc! sets one, where every shell kills zombies) */
   const maxTanks = () => 2 + E.level + (E.foeK ? Math.floor((E.foeK() - 1) * 6) : 0); /* (more of them in a harder round, or a later wave of an endless one) */ /* tanks in town at once: just the one in Small Town, where the death ray is new */
   const mkArrow = (txt, col) => { const a = document.createElement('div'); a.className = 'planeArrow foeArrow'; a.textContent = txt; a.style.color = col; document.body.appendChild(a); return a; };
   const seen = (pos, y = 0) => E.toScreen(pos, y).on;
@@ -209,15 +210,15 @@ export function createArmy(E) {
   const unWreck = (C) => { if (!C.o.own) { scene.remove(C.g); return; } drop(C.g); for (const m of C.g.userData.strip || []) if (!m.parent) { m.geometry.dispose(); m.material.dispose(); } }; /* a jet shares its shapes and paint with the others: it only leaves the scene. A helicopter lets go of its own (and of the rotor blur it lost as it crashed) */
 
   // ---------- who turns up, and when ----------
-  function spawnTown() { const L = E.level, ez = easy(); for (let i = 0; i < 3 + 2 * (L - 1); i++) addSquad(11 + 6 * ez); for (let i = 0; i < maxTanks(); i++) addTank(16 + 6 * ez, 5 * ez); /* the first towns: the army starts further off, and its tanks take a moment */
+  function spawnTown() { const L = E.level, ez = easy(), far = E.calm > 1 ? 1.6 : 1; /* (far: in Blob Unleashed! and, from Downtown on, Horde Havoc! the army starts further off, and its tanks hold their fire longer: the calm option) */ for (let i = 0; i < 3 + 2 * (L - 1); i++) addSquad((11 + 6 * ez) * far); for (let i = 0; i < maxTanks(); i++) addTank((16 + 6 * ez) * far, 5 * ez + (far > 1 ? 14 : 0)); /* the first towns: the army starts further off, and its tanks take a moment */
     if (L >= ARMY_FIRST.launcher) { const P = E.poiCenters(); for (let i = 0; i < Math.min(P.length, L - 3); i++) addLauncher(P[i]); }
-    T.ship = [25, 22, 18, 18, 16, 15][L - 1] || 15; T.jet = L === 1 ? 34 : L === 2 ? 28 : 22; T.reinf = 14; T.tank = 22; T.column = L === 1 ? 45 : 32; } /* the first helicopter: about a minute into Small Town, sooner later on */
+    T.ship = [25, 22, 18, 18, 16, 15][L - 1] || 15; T.jet = L === 1 ? 34 : L === 2 ? 28 : 22; T.reinf = 14; T.tank = 22; T.column = L === 1 ? 45 : 32; if (E.calm > 1) for (const k in T) T[k] *= E.calm; /* (calm: a blob or a horde on the ground cannot outfly them, so the first helicopters, jets, reinforcements and tank column come that much later) */ } /* the first helicopter: about a minute into Small Town, sooner later on */
   function schedule(dt) { const L = E.level, rk = ramp();
     if (!E.radioDown) { T.reinf -= dt; if (T.reinf <= 0) { T.reinf = 17 - 6 * rk; if (soldiers.length < 12 + 6 * L) { addSquad(20); if (Math.random() < 0.5) E.popup(E.ship.pos, 'REINFORCEMENTS!', '#ff9a7a'); } }
-      T.tank -= dt; if (T.tank <= 0) { T.tank = 30 - 10 * rk; if (tanks.length < maxTanks()) addTank(22); }
-      T.column -= dt; if (T.column <= 0) { T.column = 70 - 6 * L; if (tanks.length < maxTanks() + 12) tankColumn(); } }
-    if (L >= ARMY_FIRST.ship && !E.radarDown && !ships.length) { T.ship -= dt; if (T.ship <= 0) spawnShips(); } /* (spawnShips sets the gap to the next ones) */
-    if (L >= ARMY_FIRST.jet && !E.radarDown && E.blind <= 0 && !runs.length) { T.jet -= dt; if (T.jet <= 0) { T.jet = L === 1 ? rnd(24, 32) : L === 2 ? rnd(20, 28) : L === 3 ? rnd(16, 24) : rnd(13, 20) - 3 * rk; startRun(); } } } /* in a blackout the jets can't find you */
+      T.tank -= dt; if (T.tank <= 0) { T.tank = 30 - 10 * rk; if (tanks.length < maxTanks() && tankRoom() > 0) addTank(22); }
+      if (!E.hold) T.column -= dt; /* (hold: a game can keep the tank columns and the aircraft back for now; Horde Havoc! does until the horde is big enough to stand them) */ if (T.column <= 0) { T.column = 70 - 6 * L; if (tanks.length < maxTanks() + 12 && tankRoom() >= 3) tankColumn(); } }
+    if (L >= ARMY_FIRST.ship && !E.radarDown && !E.hold && !ships.length) { T.ship -= dt; if (T.ship <= 0) spawnShips(); } /* (spawnShips sets the gap to the next ones) */
+    if (L >= ARMY_FIRST.jet && !E.radarDown && !E.hold && E.blind <= 0 && !runs.length) { T.jet -= dt; if (T.jet <= 0) { T.jet = L === 1 ? rnd(24, 32) : L === 2 ? rnd(20, 28) : L === 3 ? rnd(16, 24) : rnd(13, 20) - 3 * rk; startRun(); } } } /* in a blackout the jets can't find you */
   function update(dt) { if (E.ship.alive) schedule(dt * (E.foeK ? E.foeK() : 1)); /* (foeK: a harder round sends the army in faster) */ /* nothing new turns up once the round is over */ updateSoldiers(dt); updateTanks(dt); updateShips(dt); updateJets(dt); updateLaunchers(dt); updateFalling(dt); updateShots(dt); minis.update(dt); }
 
   // ---------- the death ray's targets: what is under the player's finger. sd(pos) = how far the tap is from pos on screen,

@@ -65,14 +65,18 @@ export const coachSeen = (key) => OFF || !tipsOn() || tipsSeen('c_' + key); /* (
 // seconds since the last prompt closed (a big number if none has): prompts leave a little room between them
 export const coachIdle = () => (performance.now() - doneAt) / 1000;
 export const coachBusy = () => !!cur;
-// show a prompt once: o = { mode, title, text, at: () => ({ x, y }) screen point to point at (or null), finger, done }
+// pacing (Dec 21 2026: first-time testers got 7 to 10 of these in their first minute): a round shows a few prompts at most, with
+// room between them; whatever is left waits for a later round. Only a round's very first prompt (how to move, { first: true }) skips the wait
+const GAP = 10, PER_ROUND = 4; let roundN = 0;
+export const coachReady = () => !cur && roundN < PER_ROUND && coachIdle() >= GAP;
+// show a prompt once: o = { mode, title, text, at: () => ({ x, y }) screen point to point at (or null), finger, done, first }
 export function coach(key, o) {
-  if (OFF || asking || !tipsOn() || cur || tipsSeen('c_' + key)) return false; ensure(); cur = { key, mode: 'ok', ...o }; shownAt = performance.now(); press = null; spotI = 0; spotT = 0;
+  if (OFF || asking || !tipsOn() || cur || tipsSeen('c_' + key)) return false; if (!o.first && !coachReady()) return false; roundN++; ensure(); cur = { key, mode: 'ok', ...o }; shownAt = performance.now(); press = null; spotI = 0; spotT = 0;
   q('.card b').textContent = cur.title; q('.card p').textContent = cur.text; q('.card small').textContent = cur.mode === 'ok' ? 'TAP TO CONTINUE' : ''; q('.card small').style.display = cur.mode === 'ok' ? '' : 'none';
   cur.side = null; return true;
 }
-// drop a prompt that's up without ticking it off (a restart, leaving the round)
-export function coachClear() { if (!cur) return; cur = null; press = null; if (box) box.className = ''; }
+// drop a prompt that's up without ticking it off (a restart, leaving the round). newRound: a round is starting, so its count of prompts starts again
+export function coachClear(newRound) { if (newRound) { roundN = 0; doneAt = -1e9; } if (!cur) return; cur = null; press = null; if (box) box.className = ''; }
 const SPOTS = [[0.5, 0.74], [0.27, 0.62], [0.72, 0.66]]; // the demo joystick turns up in a few places: it works anywhere
 // every frame from the game: isLive = a round is being played. Returns true while the round should hold still
 export function coachFrame(isLive) {

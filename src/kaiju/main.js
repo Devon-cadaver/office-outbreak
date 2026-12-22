@@ -23,7 +23,7 @@ import { nukeBlast } from '../nuke.js';
 import { stampVersion } from '../version.js';
 import { initFullscreen } from '../fullscreen.js';
 import { showHowTo, tip, clearTips } from '../howto.js';
-import { coach, coachSeen, coachIdle, coachBusy, coachFrame, coachClear, tipsSetup } from '../coach.js';
+import { coach, coachSeen, coachReady, coachBusy, coachFrame, coachClear, tipsSetup } from '../coach.js';
 import { LOST } from '../chests.js';
 import { FUN, MODE, funInit, roundLost, diffPicker, roundK, starTag, awardStars, comboHud, bossBar, bossDue, miniDue, makeEvents, meteorShower, clearMeteors, funTick, buzz, dailyLevel, dailyWon, streakLevel, streakEnd, streakLine, makeWaves, endlessOver } from '../fun.js';
 import { makeRebuilder } from '../rebuild.js';
@@ -75,9 +75,9 @@ stampVersion($('taStart'));
 
 // ---------- tuning ----------
 const LEVELS = [
-  { name: 'Small Town', size: 21, time: 150, goal: 35, pois: 5, need: 2 },
-  { name: 'Suburbs', size: 27, time: 170, goal: 35, pois: 6, need: 3 },
-  { name: 'Downtown', size: 33, time: 195, goal: 35, pois: 7, need: 4 },
+  { name: 'Small Town', size: 21, time: 150, goal: 65, pois: 5, need: 3, grow: 2.4 },
+  { name: 'Suburbs', size: 27, time: 170, goal: 45, pois: 6, need: 4, grow: 1.4 },
+  { name: 'Downtown', size: 33, time: 195, goal: 40, pois: 7, need: 4, grow: 1.1 },
   { name: 'Metro', size: 39, time: 220, goal: 30, pois: 8, need: 6 },
   { name: 'Megacity', size: 47, time: 270, goal: 30, pois: 10, need: 10 },
   { name: 'The Sprawl', size: 57, time: 320, goal: 30, pois: 10, need: 10 }, // half as big again as Megacity
@@ -163,7 +163,7 @@ function buildWorld() {
   for (let i = 0; i < 9 + 3 * (level - 1); i++) { const [x, y] = farRoad(5, driveCells); const c = makeCar(...skinnedCarArgs([0xc23b3b, 0x4f8fd6, 0xe8d54a, 0xd8dde0, 0x3a8a5a][(rng() * 5) | 0])); c.scale.setScalar(0.8); const w = toWorld(x, y, cols, rows); c.position.set(w.x, 0, w.z); scene.add(c); drivers.push({ g: c, cell: [x, y], path: [], speed: 3 + rng() * 1.5 }); }
   for (let sq = 0; sq < 4 + 2 * (level - 1); sq++) { const [x, y] = farRoad(14); const w = toWorld(x, y, cols, rows); for (let i = 0; i < 3; i++) { const s = makeCharacter('vest', { skin: armySkin() }); s.scale.setScalar(0.25); s.position.set(w.x + (i - 1) * 0.5, 0, w.z + (rng() - 0.5) * 0.6); if (!ownArmy()) { const gun = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 0.6), new THREE.MeshLambertMaterial({ color: 0x22262a })); gun.position.set(0, -0.72, 0.25); s.userData.armR.add(gun); } s.userData.cd = 1 + rng() * 2; scene.add(s); soldiers.push(s); } }
   for (let i = 0; i < 2 + (level - 1); i++) { const [x, y] = farRoad(18, driveCells); const et = eraTank(), t = et || (isPast() ? buildCannon() : makeTank(isFuture())); if (!et && isFuture()) hoverize(futureTank(t), 0xff4fd8); const w = toWorld(x, y, cols, rows); t.position.set(w.x, 0, w.z); scene.add(t); tanks.push({ g: t, cell: [x, y], path: [], cd: 3 + rng() * 2, repath: 0 }); }
-  { const sumH = buildings.reduce((s, x) => s + x.h * x.cells, 0); massTarget = sumH * 0.3 * Math.sqrt(1 / big) + 40 * (maze.plan ? Math.min(1, sumH / KJ_OLD_SUM[Math.min(5, level - 1)]) : 1); } /* (a designed town has fewer buildings: the fixed part of the target shrinks with it, so it stays the same share of the whole as in the old towns) */
+  { const sumH = buildings.reduce((s, x) => s + x.h * x.cells, 0); massTarget = (sumH * 0.3 * Math.sqrt(1 / big) + 40 * (maze.plan ? Math.min(1, sumH / KJ_OLD_SUM[Math.min(5, level - 1)]) : 1)) * (L().grow || 1); } /* (a designed town has fewer buildings: the fixed part of the target shrinks with it, so it stays the same share of the whole as in the old towns) */
 }
 
 // ---------- the same frame-cost tricks as Tornado Alley: the static town in frozen chunks, switched off out of view ----------
@@ -357,7 +357,7 @@ const pops = []; for (let i = 0; i < 14; i++) { const el = document.createElemen
 const SHOUTS = ['RUN!', 'AAAH!', 'MONSTER!', 'NOPE!', 'IT IS HUGE!', 'DO NOT EAT ME!', 'HELP!']; // what people yell as they leg it
 let popI = 0; function popup(pos, text, color) { const o = pops[popI++ % pops.length]; o.t = 1; o.p.set(pos.x, (pos.y || 0) + 1.5, pos.z); o.el.textContent = text; o.el.style.color = color; o.el.style.display = 'block'; }
 function updatePops(dt) { for (const o of pops) { if (o.t <= 0) continue; o.t -= dt * 0.9; o.p.y += dt * 1.6; const v = o.p.clone().project(CF.view(cam)); o.el.style.transform = 'translate(' + ((v.x * 0.5 + 0.5) * innerWidth) + 'px,' + ((-v.y * 0.5 + 0.5) * innerHeight) + 'px) translate(-50%,-50%)'; o.el.style.opacity = Math.min(1, o.t * 2); if (o.t <= 0) o.el.style.display = 'none'; } }
-let bannerT = 0; function banner(text) { $('taBanner').textContent = text; $('taBanner').style.opacity = 1; bannerT = 2.2; }
+let bannerT = 0; function banner(text, secs) { $('taBanner').textContent = text; $('taBanner').style.opacity = 1; bannerT = secs || 2.2; }
 
 // ---------- napalm planes: they hunt you and carpet the street with fire ----------
 let planes = [], planeT = 35, noPlanes = false; const bombs = [], fires = [];
@@ -1385,12 +1385,12 @@ function start() { setTimeout(SWEEP.sweep, 0); /* (once this round is built: fre
   if (MODE === 'streak') level = streakLevel(LEVELS.length); if (MODE === 'endless') { level = LEVELS.length; waves.reset(); } rebuilder.clear(); RK = roundK('kj', level); boss = null; bossBeat = bossCame = false; mbClear(); mbBeat = mbMet = false; bossBar(null); comboHud(1, 0); clearMeteors(); events.reset(); fsMode.play();
   megaT = 0; megaUsed = false; megaDropT = 25 + Math.random() * 15; if (megaDrop) scene.remove(megaDrop.g); megaDrop = null; megaArrow.style.display = 'none'; megaEl.className = 'hidden'; megaBtn.classList.add('hidden'); for (const b of blasts) b.remove(); blasts.length = 0; camK = 1; roundId++;
   clearAnims();
-  coachClear(); saveLast('kj', level); crowd.clear(); mvx = mvz = 0; shake = hitStop = slowMo = 0; fightFit = 1; if (gm) endGMove(); if (tag) { scene.remove(tag.nu.g); if (tag.oldG) scene.remove(tag.oldG.g); tag = null; } if (aimS) endAim(false); combo = 0; counterT = 0;
+  coachClear(1); saveLast('kj', level); crowd.clear(); mvx = mvz = 0; shake = hitStop = slowMo = 0; fightFit = 1; if (gm) endGMove(); if (tag) { scene.remove(tag.nu.g); if (tag.oldG) scene.remove(tag.oldG.g); tag = null; } if (aimS) endAim(false); combo = 0; counterT = 0;
   unlockAudio(); buildWorld(); makeMe(); trip = 0; tripAt.copy(me.g.position); spells.clear(); score = 0; totalD = 0; camHold = false; bike = null; bout = null; meToss = null; finishing = false; grabbed = false; hold = null; meDownT = 0; eng.lock = eng.esc = eng.told = false; eng.escT = eng.grace = 0; eng.tap = null; strokeCd = 0; lastStroke = ''; keyEl.classList.add('hidden'); rangedBusy = false; rangedCd = 0; rangedBtn.classList.add('hidden'); clearDots(); fightEdge.classList.add('hidden'); finishBtn.classList.add('hidden'); /* a new round: the camera follows again after a ride-off; no fight carries over */ chain = 0; lastHit = -9; tLeft = Math.round(L().time * RK.time); played = 0; peopleN = carsN = bDone = 0; ko = 0; died = false; moveTo = null; slowT = 0; boostT = 0;
   for (const pl of planes) { scene.remove(pl.g); pl.arrow.remove(); } planes = []; planeT = 50 + Math.random() * 10; noPlanes = false; for (const b of bombs) scene.remove(b.m); bombs.length = 0; for (const f of fires) scene.remove(f.ring); fires.length = 0;
   if (rival) scene.remove(rival.g); rival = null; mini = null; lastMini = ''; miniEl.className = 'hidden'; rivalQueue = []; rivalWait = 0; queueRivals(1); sinking.length = 0; gulps.length = 0;
   setupPoiHud(); for (const s of ['taStart', 'taEnd', 'taPaused', 'taPrize', 'kjPickScr']) $(s).classList.add('hidden'); $('ta').classList.remove('hidden');
-  state = 'play'; playSongs(); setStormLevel(1); sfx.whoosh(); banner(KAIJU[me.id].name + ' VS ' + L().name.toUpperCase()); setTimeout(() => { if (state === 'play') banner(MODE === 'endless' ? '♾️ ENDLESS\nTHEY REBUILD. THEY KEEP COMING.\nHOW LONG CAN YOU LAST?' : 'TAKE OUT ' + (L().need >= poiOrder.length ? 'ALL ' + poiOrder.length : L().need) + ' TARGETS'); }, 2600);
+  state = 'play'; playSongs(); setStormLevel(1); sfx.whoosh(); banner(KAIJU[me.id].name + ' VS ' + L().name.toUpperCase()); setTimeout(() => { if (state === 'play') banner(MODE === 'endless' ? '♾️ ENDLESS\nTHEY REBUILD. THEY KEEP COMING.\nHOW LONG CAN YOU LAST?' : 'WRECK ' + L().goal + '% OF TOWN\nTAKE OUT ' + (L().need >= poiOrder.length ? 'ALL ' + poiOrder.length : L().need) + ' BIG TARGETS', MODE === 'endless' ? 0 : 4.5); /* (both goals, up long enough to read; a first-time box that is up at that moment no longer swallows it. Both goals, as Blob Unleashed! and Beam 'Em Up! say theirs: a first-time tester took 30 s to find out what wins the round) */ }, 3600); /* (once the era's title card has gone: it sat on top of these words) */
   renderer.compile(scene, cam); $('taLevel').textContent = MODE === 'endless' ? '♾️ ENDLESS · WAVE 1' : 'L' + level + ' · ' + L().name + (RK.tag ? ' · ' + RK.tag : ''); measureHud(); for (const k in hudCache) delete hudCache[k];
 }
 // a new look from the pause menu: the same monster, size and place
@@ -1457,7 +1457,7 @@ function finishNow() {
   $('taAgain').textContent = cleared && level < LEVELS.length ? 'NEXT LEVEL' : cleared ? 'PLAY AGAIN' : 'TRY AGAIN'; $('taAgain').dataset.next = cleared && level < LEVELS.length ? '1' : '';
   $('taGoalLine').textContent = died ? 'The army got you. Eat more people to grow back, and walk out of the napalm.' : cleared ? (level < LEVELS.length ? 'Level ' + (level + 1) + ' unlocked: ' + LEVELS[level].name + '.' : 'Every town crushed. Monster.') : 'Flatten ' + L().goal + '% of ' + L().name + ' and take out ' + (need >= poiOrder.length ? 'every big target' : need + ' big targets') + ' (you got ' + pct + '% and ' + done.length + ').';
   if (totalD) { $('taEndTitle').innerHTML = 'THE TOWN WAS<br>DESTROYED'; totalReward(unlockedKaiju().flatMap((k) => Object.keys(KAIJU_SKINS[k]).map((lk) => 'kaiju:' + k + ':' + lk)), (id) => { const [, k, lk] = id.split(':'); return KAIJU_SKINS[k][lk].name; }, $('taGoalLine')); }
-  { const host = $('taGoalLine'), last = lvN >= LEVELS.length; awardStars('kj', lvN, [['Crush the town', cleared], ['Wreck 60% of it', cleared && pct >= 60], last ? ['K.O. the Champion in time', cleared && bossBeat] : ["K.O. a rival", cleared && ko >= 1]], host); if (cleared) dailyWon(host); streakLine(host); endlessOver(host, waves.n, played, score); }
+  { const host = $('taGoalLine'), last = lvN >= LEVELS.length; awardStars('kj', lvN, [['Crush the town', cleared], ['Wreck ' + Math.min(95, Math.max(60, L().goal + 20)) + '% of it', cleared && pct >= Math.min(95, Math.max(60, L().goal + 20))] /* (the second star asks for 20 points more than the town's goal, and never less than 60%) */, last ? ['K.O. the Champion in time', cleared && bossBeat] : ["K.O. a rival", cleared && ko >= 1]], host); if (cleared) dailyWon(host); streakLine(host); endlessOver(host, waves.n, played, score); }
   if (cleared && level < LEVELS.length && MODE === 'normal') level++; saveLast('kj', level); /* the next town is open and picked right away, wherever you go from here (change monster, the shop, NEXT LEVEL) */
   drawLevels(); /* and the start screen shows the new best score without a reload */
   $('taStats').innerHTML = [...(totalD ? [['💥 Total destruction', '+' + totalD]] : []), ['Buildings', bDone + ' / ' + totalB + ' (' + pct + '%)'], ['People eaten', peopleN], ['Cars wrecked', carsN], ['Rivals KO\'d', ko], ...(mbMet ? [['👹 Mini boss', mbBeat ? 'BEATEN! +' + MINIS[lvN - 1].score : 'not beaten']] : []), ['Big targets', done.length + ' / ' + poiOrder.length + ' ' + done.map((k) => POI[k].icon).join('')], ['Biggest', STAGE[topStage]], ['Score', score], ['Score coins', '+' + scoreCoins + ' 🪙'], ['Best', best]].map(([a, b]) => '<tr><td>' + a + '</td><td>' + b + '</td></tr>').join('');
@@ -1520,24 +1520,24 @@ const toScreen = (p, y = 0) => { const v = new THREE.Vector3(p.x, y, p.z).projec
 const elMid = (el) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
 function coachKJ() {
   trip += me.g.position.distanceTo(tripAt); tripAt.copy(me.g.position); if (coachBusy() || mini || finishing || grabbed || meToss || leap) return; // never in the middle of a move
+  if (!coachSeen('kj_move')) { if (played > 0.5) coach('kj_move', { first: true, mode: 'drag', title: 'MOVE', text: 'Hold and drag anywhere on the screen to walk your monster. Or tap a spot: it walks there.', done() { trip = 0; } }); return; }
+  // a fight never stops for a box (Dec 21 2026: a first-time tester got seven boxes in forty seconds, the mission one in the middle of a
+  // fight). Its how-to is small lines under the top bar that come and go by themselves, each once; one box, before the first fight, says the main thing
+  const r = rival && rival.hp > 0 && !rival.koT && !rival.toss ? rival : null, close = !!r && (eng.lock || !!r.atk || nearRival());
+  if (r && !mb) {
+    if (!finishBtn.classList.contains('hidden')) { if (!coachSeen('kj_finish')) tip('kj_tFinish', '💫 It is dazed! Finish it: SPIN & TOSS, or WRESTLE IT (a move you draw with your finger).', 6); }
+    else if (r.atk) { if (!coachSeen('kj_dodge')) tip('kj_tDodge', '💨 A red ring: it is about to hit you. Flick to dodge (SHIFT on a computer).', 5); }
+    /* (how to punch is on the box before the first fight and on the LOCKED ON! line: no third telling) */
+    else if (!rangedBtn.classList.contains('hidden')) { if (!coachSeen('kj_ranged')) tip('kj_tRanged', 'Out of reach: press ' + rangedBtn.textContent + ' to blast it from range and charge in.', 5); } }
+  if (close || mb || boss || !coachReady()) return; /* (and a few boxes a round at most, well apart) */
+  if (r && coach('kj_rival', { title: '👹 RIVAL KAIJU', text: 'Another monster is coming for you. Tap to punch it, and flick to dodge when a red ring shows. Knock it out and you eat it for a big boost.', at: () => toScreen(r.g.position, r.scale) })) return;
+  // the mission next (it also says what eating is for; TAP TO WALK and EAT TO GROW were boxes of their own until Dec 21 2026)
+  if (!r && !coachSeen('kj_goal')) { coach('kj_goal', { title: '🎯 YOUR MISSION', text: 'Walk into people to eat them and grow. Then destroy the big targets: each tag shows the size you need. Tap a target in the gold box to head for it.', at: () => elMid($('taPois')) }); return; }
   if (foes.coachTick()) return;
-  if (!coachSeen('kj_move')) { if (played > 0.5) coach('kj_move', { mode: 'drag', title: 'MOVE', text: 'Hold and drag anywhere on the screen to walk your monster.', done() { trip = 0; } }); return; }
-  // a rival: each part of the fight is shown as it happens
-  if (rival && rival.hp > 0 && !rival.koT && !rival.toss && !mini) { const r = rival, rAt = () => toScreen(r.g.position, r.scale);
-    if (!finishBtn.classList.contains('hidden')) { if (coach('kj_finish', { mode: 'tap', title: '💫 IT IS DAZED!', text: 'Finish it: spin it round and toss it across town, or WRESTLE IT: a move you do with your finger.', at: () => elMid(finishBtn) })) return; }
-    else if (rival.atk && !coachSeen('kj_dodge')) { if (coach('kj_dodge', { title: '💨 DODGE!', text: 'A red ring means it is about to hit you. Flick your finger to dodge (SHIFT on a computer). Dodge at the last moment and time slows: hit it then for a COUNTER.', at: rAt })) return; }
-    else if (nearRival()) { if (coach('kj_fight2', { mode: 'tap', title: '👊 FIGHT!', text: 'Tap to punch: keep tapping for a combo. Flick your finger for a haymaker (F on a computer) that sends it flying the way you flicked, through buildings for extra damage.', at: rAt })) return; }
-    else if (!rangedBtn.classList.contains('hidden')) { if (coach('kj_ranged', { mode: 'tap', title: 'HIT IT FROM HERE', text: 'The rival is out of reach. Press this to blast it from range and charge in.', at: () => elMid(rangedBtn) })) return; }
-    else if (coachIdle() > 1 && coach('kj_rival', { title: '👹 RIVAL KAIJU', text: 'Another monster is coming for you. Knock it out and you eat it for a big boost.', at: rAt })) return; }
-  // whatever turns up on its own is shown the moment it's on screen
+  // whatever turns up on its own is shown when it's on screen
   if (!coachSeen('kj_plane')) { const pl = planes.find((p) => p.life > 0 && toScreen(p.g.position, p.g.position.y).on); if (pl && coach('kj_plane', { title: '✈ NAPALM PLANE', text: 'It drops fire that burns and shrinks your monster. Walk out of the flames, or blast the plane with your power.', at: () => toScreen(pl.g.position, pl.g.position.y) })) return; }
   if (megaDrop && !coachSeen('kj_mega') && toScreen(megaDrop.g.position).on) { const D = megaDrop; if (coach('kj_mega', { title: '⚡ MEGA BOOSTER', text: 'Walk into it to go MEGA for a while: huge, nothing can hurt you, and you get one mega blast to fire when you like.', at: () => toScreen(D.g.position, 1) })) return; }
-  if (coachIdle() < 2) return;
-  if (!coachSeen('kj_tap')) { if (trip > 5) coach('kj_tap', { mode: 'tap', finger: true, title: 'TAP TO WALK', text: 'Tap any spot and your monster walks there.', at: () => ({ x: innerWidth * 0.72, y: innerHeight * 0.45 }) }); return; }
-  if (!coachSeen('kj_eat')) { let best = null, bd = 1e9; for (const c of people) { const d = c.position.distanceTo(me.g.position); if (d < bd && d > 1 && toScreen(c.position).on) { bd = d; best = c; } }
-    if (best) coach('kj_eat', { title: '🍖 EAT TO GROW', text: 'Walk into people to eat them: every one makes your monster bigger. It smashes cars and buildings in reach on its own.', at: () => toScreen(best.position, 0.3) }); return; }
   if (power >= 1 && !megaT && coach('kj_power', { mode: 'tap', title: '⚡ POWER FULL', text: 'Tap an enemy or any spot to fire ' + KAIJU[me.id].spells[stage - 1] + '.', at: () => elMid($('kjPower')) })) return;
-  if (!coachSeen('kj_goal')) { if (coachIdle() > 4) coach('kj_goal', { title: '🎯 YOUR MISSION', text: 'Destroy the big targets to clear the town. Each tag shows the size you need. Tap a target up here to head for it.', at: () => elMid($('taPois')) }); return; }
   if (!coachSeen('kj_target')) { const k = poiOrder.find((p) => !pois[p].done && stage >= POI[p].stage); if (k) coach('kj_target', { title: POI[k].icon + ' ' + POI[k].name + ' IS READY', text: 'Your monster is big enough for this target now. Follow its gold arrow and smash it.', at: () => toScreen(pois[k].center) }); }
 }
 const hudCache = {}; const setT = (id, v) => { v = String(v); if (hudCache[id] !== v) { hudCache[id] = v; $(id).textContent = v; } };
@@ -1637,13 +1637,13 @@ function update(dt) {
   for (let i = sinking.length - 1; i >= 0; i--) { const s = sinking[i]; s.t = Math.min(1, s.t + dt * 1.1); s.obj.rotation.z = s.t * 0.4; s.obj.position.y = s.y0 - s.t * s.h * 0.95; if (s.t >= 1) { s.obj.visible = false; sinking.splice(i, 1); } }
   // HUD
   crowdLists[0][0] = people; crowdLists[1][0] = soldiers; crowd.sync(crowdLists, me.g.position.x, me.g.position.z, 6 + meScale * 1.6);
-  const tS = MODE === 'endless' ? played : tLeft, m = Math.floor(tS / 60), s = Math.floor(tS % 60); /* (endless: the clock counts up) */ setT('taTime', m + ':' + String(s).padStart(2, '0')); if (hudCache.red !== (tLeft < 15)) { hudCache.red = tLeft < 15; $('taTime').style.color = tLeft < 15 ? '#ff5a3a' : ''; }
+  const tS = MODE === 'endless' ? played : tLeft, m = Math.floor(tS / 60), s = Math.floor(tS % 60); /* (endless: the clock counts up) */ { const held = MODE !== 'endless' && !!(boss || mb); setT('taTime', (held ? '⏸ ' : '') + m + ':' + String(s).padStart(2, '0')); if (hudCache.held !== held) { hudCache.held = held; $('taTime').classList.toggle('hold', held); } } /* (a boss or mini boss is on the field: the town's clock waits, and says so; before Dec 21 2026 it just stood still and looked stuck) */ if (hudCache.red !== (tLeft < 15)) { hudCache.red = tLeft < 15; $('taTime').style.color = tLeft < 15 ? '#ff5a3a' : ''; }
   setT('taScore', score); setT('taCombo', !FUN.combo && mult() > 1 && played - lastHit < 2.5 ? 'x' + mult() + ' COMBO' : ''); setT('taRank', STAGE[stage]); { const pct = Math.round((bDone / totalB) * 100); setT('taPct', innerWidth < 761 ? '💥 ' + pct + '%' : '🏚️ ' + pct + '% DESTROYED'); /* (a phone: just the blast and the number) */ /* town destroyed: the badge over the mini map (it turns green at the goal) */ if (hudCache.pctOk !== (pct >= L().goal)) { hudCache.pctOk = pct >= L().goal; $('taPct').classList.toggle('ok', pct >= L().goal); } }
   { const w = (meF * 100).toFixed(1) + '%'; if (hudCache.grow !== w) { hudCache.grow = w; $('taGrowFill').style.width = w; } const pw = Math.round(power * 100) + '%'; if (hudCache.pw !== pw) { hudCache.pw = pw; $('kjPowerFill').style.width = pw; $('kjPower').classList.toggle('full', power >= 1); setT('kjPowerTxt', power >= 1 ? '⚡ ' + K.spells[stage - 1].toUpperCase() + ' READY: TAP A TARGET' : '⚡ POWER'); } }
   setStormLevel(stage * 2 - 1 + (rival && rival.hp > 0 ? 1 : 0));
   if (MODE !== 'endless' && Math.round((bDone / totalB) * 100) >= 100 && poiOrder.every((k) => pois[k].done)) { /* as soon as the HUD reads 100% (it rounds, so a stray building or two can't hold the round open) */ if (!totalD && !died) totalWipe(me.g.position); rivalQueue = []; if (!rival) tLeft = Math.min(tLeft, 1.5); }
   { let n = 0; for (const k of poiOrder) { const P = pois[k]; if (P.done) { n++; continue; } const ready = stage >= POI[k].stage; if (P.chip) P.chip.classList.toggle('ready', ready); P.arrow.classList.toggle('ready', ready); edgeArrow(P.arrow, P.center, true); if (P.mark) tickPoiMark(P.mark, ready); } // too small for it yet: its badge and arrow stay, but dim and grey
-    const need = Math.min(L().need, poiOrder.length); setT('taTargets', n + '/' + need); if (!mbMet && !mb && !died && miniDue(level, LEVELS.length) && mbHalf() >= 0.5) startMB(); /* (halfway to the town's goals: its mini boss, once no rival is about) */ if (!bossCame && n >= need && bossDue(level, LEVELS.length) && !died && Math.round((bDone / totalB) * 100) >= L().goal) startBoss(); /* the last town's goals are met: the champion comes */ if (hudCache.tgtOk !== (n >= need)) { hudCache.tgtOk = n >= need; $('taTargets').classList.toggle('ok', n >= need); } }
+    const need = Math.min(L().need, poiOrder.length); setT('taTargets', n + '/' + poiOrder.length); setT('taNeed', MODE === 'endless' ? '🎯 TARGETS' : n >= need ? '🎯 DONE ✓' : '🎯 NEED ' + (need >= poiOrder.length ? 'ALL' : need)); /* (out of all the town's targets, as the score page counts them, with the number the town asks for above it; it used to read 3/2) */ if (!mbMet && !mb && !died && miniDue(level, LEVELS.length) && mbHalf() >= 0.5) startMB(); /* (halfway to the town's goals: its mini boss, once no rival is about) */ if (!bossCame && n >= need && bossDue(level, LEVELS.length) && !died && Math.round((bDone / totalB) * 100) >= L().goal) startBoss(); /* the last town's goals are met: the champion comes */ if (hudCache.tgtOk !== (n >= need)) { hudCache.tgtOk = n >= need; $('taTargets').classList.toggle('ok', n >= need); } }
   mapT -= dt; if (mapT <= 0) { mapT = 0.08; drawMini(); }
 }
 
@@ -1655,11 +1655,11 @@ function frame(now) {
   requestAnimationFrame(frame); if (gate(now)) return; const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)) * CF.timeK(); last = now;
   { const pz = state === 'paused'; if (pz !== pausedShown) { pausedShown = pz; document.body.classList.toggle('paused', pz); } } // the tags and arrows that float over the town step aside for the pause menu (style.css)
   setSfxPaused(state === 'paused'); { const rb = document.getElementById('radioBox'); setMusicDuck(state === 'play' || state === 'outro' ? 1 : state === 'paused' && !(rb && !rb.classList.contains('hidden')) ? 0 : 0.5); } // music: full in a round, paused on pause (unless the radio is open), half on menus
-  const hold = coachFrame(state === 'play'); if (hold) $('taBanner').style.opacity = 0; // a first-time prompt is up: the round waits for the player
+  const hold = coachFrame(state === 'play'); // a first-time prompt is up: the round waits for the player (and so do the words under the top bar: they show when it has gone)
   let dtU = dt; if (hitStop > 0) { hitStop -= dt; dtU = 0; } else if (slowMo > 0) { slowMo -= dt; dtU = dt * 0.35; }
   if (state === 'play') { if (!hold) { if (dtU > 0) update(dtU); } else { me.anim(dt, 0.15); if (rival) rival.rig.anim(dt, 0.15); } } else if (state === 'outro' && me) outroTick(dt); else if (state === 'dying' && me) { me.anim(dt, 0); if (rival) rival.rig.anim(dt, 0); } else if (me) me.anim(dt, 0.15);
   if (city) { twisters.update(dt); fx.update(dt); poiFx.update(dt); city.updateRain(dt); if (!hold) spells.update(dt); }
-  bannerT -= dt; if (bannerT <= 0) $('taBanner').style.opacity = 0;
+  if (!hold) bannerT -= dt; $('taBanner').style.opacity = !hold && bannerT > 0 ? 1 : 0;
   flashT = Math.max(0, flashT - dt); flashEl.style.opacity = Math.min(0.75, flashT * 3); hurtT = Math.max(0, hurtT - dt); darkT = Math.max(0, darkT - dt); darkEl.style.opacity = Math.min(0.72, darkT * 1.4); hurtEl.style.opacity = Math.min(0.55, hurtT * 2);
   camK += ((megaT > 0 ? 1.15 : [1, 1, 1.15, 1.32][stage]) * (bout ? 0.68 : 1) - camK) * Math.min(1, dt * 1.6); /* the fight cam: in close while you wrestle */
   const a = innerWidth / innerHeight, s = me ? meScale / 1.5 : 1, base = 7.2 + s * 2.8; let half = (a < 1 ? base / a * 0.8 : base) * zoom * camK;

@@ -27,7 +27,7 @@ import { showPrizes } from '../prizes.js';
 import { stampVersion } from '../version.js';
 import { initFullscreen } from '../fullscreen.js';
 import { showHowTo, tip, clearTips } from '../howto.js';
-import { coach, coachSeen, coachIdle, coachBusy, coachFrame, coachClear, tipsSetup } from '../coach.js';
+import { coach, coachSeen, coachIdle, coachReady, coachBusy, coachFrame, coachClear, tipsSetup } from '../coach.js';
 import { makeDreadnought } from './boss.js';
 import { MINIS, TWIN, SIEGE_PAL, makeMinis, dressDigger, siegeKit, twinTint } from './minis.js';
 import { FUN, MODE, funInit, roundLost, diffPicker, roundK, starTag, awardStars, comboHud, bossBar, bossDue, miniDue, makeEvents, meteorShower, clearMeteors, funTick, buzz, dailyLevel, dailyWon, streakLevel, streakEnd, streakLine, makeWaves, endlessOver } from '../fun.js';
@@ -279,7 +279,8 @@ const horde = createHorde({ scene, fx, popup: (p, t, c) => { if (state === 'play
 let score = 0, coll = 0, kills = 0, spitKills = 0, savedN = 0, civHit = 0, turned = 0, bHit = 0, bLost = 0, poiHit = 0, acidHits = 0, refills = 0, multiBest = 0, played = 0, tLeft = 180, ROUND = 180, zStart = 300, goalN = 30, civStart = 80, endWhy = '', bumps = 0, rockHits = 0, crushed = 0;
 let biteT = 0, turnT = 0, savedT = 0, spitT = 0, coll70 = false, endZ = 0, endCiv = 0;
 const now = () => performance.now() / 1000;
-function addColl(v, at, label) { if (state !== 'play') return; coll = Math.min(100, coll + v); popup(at, label || 'COLLATERAL!', '#ff5a4a'); sfx.hurt(); const el = $('arColl'); el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump');
+let lossT = 0; /* points taken away say how many and why, by the score and where it happened (Dec 21 2026: a first-time tester saw the score fall to 0 and could not tell why) */
+function addColl(v, at, label, pts) { if (state !== 'play') return; coll = Math.min(100, coll + v); popup(at, (label || 'COLLATERAL!') + (pts ? ' −' + Math.abs(pts) : ''), '#ff5a4a'); if (pts) { const e = $('arLoss'); e.textContent = '−' + Math.abs(pts) + ' ' + (label || 'COLLATERAL!'); e.style.opacity = 1; lossT = 2.8; } sfx.hurt(); const el = $('arColl'); el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump');
   if (coll >= 100 && MODE !== 'endless') { finish('damage'); return; } if (coll >= 70 && !coll70 && MODE !== 'endless') { coll70 = true; banner('⚠ COLLATERAL 70%! CAREFUL'); sfx.ping(0); } }
 // kills close together pop up as one: "+700 x7". Six or more in one go is a MULTI-KILL with a bonus
 const buckets = new Map();
@@ -289,7 +290,7 @@ function flushKills(dt) { for (const [k, b] of buckets) { b.t -= dt; if (b.t > 0
     score += pts; popup({ x: b.x, y: 0.2, z: b.z }, '+' + pts + (b.n >= 6 ? ' MULTI-KILL x' + b.n : b.n > 1 ? ' x' + b.n : b.spit ? ' GLOOPER' : ''), b.n >= 6 ? '#ff9a3a' : b.spit ? '#9aff5a' : '#ffe27a'); } }
 function onKill(o, how, saved) { if (state !== 'play' || how === 'giant') return; kills++; addSup(1); /* (zombies a giant's chunk lands on are gone, but not to your credit) */ const spit = !!o.userData.spit; if (spit) spitKills++; if (played - lastKillT < 3) chainAR++; else chainAR = 0; lastKillT = played; addKill(o.position, (spit ? SC.spit : SC.kill) * (FUN.combo ? multAR() : 1), spit);
   if (saved && now() - savedT > 0.7) { savedT = now(); savedN++; score += SC.saved; popup(saved.position, 'SAVED!', '#7dff3a'); } if (Math.random() < 0.25) sfx.splat(); }
-function onCivLost(o, how) { if (state !== 'play') return; if (how === 'giant') { crushed++; popup(o.position, 'CRUSHED!', '#ff9a8a'); return; } /* a giant's doing, not yours: no collateral */ civHit++; score += SC.civ; addColl(COLL.civ, o.position, how === 'fire' ? 'PERSON BURNED!' : 'PERSON HIT!'); }
+function onCivLost(o, how) { if (state !== 'play') return; if (how === 'giant') { crushed++; popup(o.position, 'CRUSHED!', '#ff9a8a'); return; } /* a giant's doing, not yours: no collateral */ civHit++; score += SC.civ; addColl(COLL.civ, o.position, how === 'fire' ? 'PERSON BURNED!' : 'PERSON HIT!', SC.civ); }
 function onBite(c) { if (state !== 'play') return; if (now() - biteT > 0.6) { biteT = now(); popup(c.position, 'BITTEN!', '#ff7a6a'); if (toScreen(c.position).on) sfx.caught(); } }
 function onTurned(z) { if (state !== 'play') return; turned++; if (now() - turnT > 0.8) { turnT = now(); popup(z.position, 'TURNED!', '#ff5a4a'); } }
 function onSpit(o) { if (state !== 'play') return; if (now() - spitT > 0.35 && toScreen(o.position).on) { spitT = now(); sfx.pop(); } }
@@ -303,7 +304,7 @@ function updatePops(dt) { const W = innerWidth, H = innerHeight, top = hudH + 2,
     const v = o.p.clone().project(CF.view(cam)), x0 = (v.x * 0.5 + 0.5) * W, y0 = (-v.y * 0.5 + 0.5) * H, hw = o.w / 2 + 6, hh = o.h / 2 + 2;
     const x = Math.max(hw, Math.min(W - hw, x0)), y = Math.max(top + hh, Math.min(bot - hh, y0)), far = v.z > 1 || Math.abs(x - x0) > 70 || Math.abs(y - y0) > 70;
     o.el.style.visibility = far ? 'hidden' : ''; o.el.style.transform = 'translate(' + x + 'px,' + y + 'px) translate(-50%,-50%)'; o.el.style.opacity = Math.min(1, o.t * 2); if (o.t <= 0) o.el.style.display = 'none'; } }
-let bannerT = 0; function banner(text) { $('taBanner').textContent = text; $('taBanner').style.opacity = 1; bannerT = 2.2; }
+let bannerT = 0; function banner(text, secs) { $('taBanner').textContent = text; $('taBanner').style.opacity = 1; bannerT = secs || 2.2; }
 let boomT = 0; const boom = () => { if (now() - boomT > 0.13) { boomT = now(); sfx.boom(); } };
 
 // ---------- fire: napalm patches on the ground. Anyone walking into one catches light (zombies and, sadly, people) ----------
@@ -323,7 +324,7 @@ function updatePatches(dt) { let ch = false; for (let i = patches.length - 1; i 
 // explode; street furniture is knocked flying ----------
 const burning = [];
 function igniteB(b) { if (b.done || b.burnT != null) return false; b.burnT = 8 + Math.random() * 3; burning.push(b); fx.ignite(new THREE.Vector3(b.pos.x, Math.min(b.h, 2.5), b.pos.z), 0.9 + Math.min(1.2, b.h * 0.15), b.burnT + 2);
-  if (state === 'play') { bHit++; score += SC.bHit; addColl(COLL.bHit, b.pos, 'BUILDING HIT!'); } return true; }
+  if (state === 'play') { bHit++; score += SC.bHit; addColl(COLL.bHit, b.pos, 'BUILDING HIT!', SC.bHit); } return true; }
 // o.from: where the blow came from (the pieces burst away from it), o.power: how hard, o.fire = false: no fire at its foot
 function collapse(b, o = {}) { if (b.done) return; free(b.obj); b.snap = snapB(b); b.done = true; if (b.ob) { const i = city.obstacles.indexOf(b.ob); if (i >= 0) city.obstacles.splice(i, 1); } if (b.b.userData.edges) b.b.userData.edges.visible = false;
   const ex = b.obj === b.b ? (b.b.userData.extras || []).filter((m) => m.parent) : [];
@@ -332,7 +333,7 @@ function collapse(b, o = {}) { if (b.done) return; free(b.obj); b.snap = snapB(b
   for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.28 + Math.random(); fx.dust({ x: b.pos.x + Math.cos(a) * 1.1, y: 0, z: b.pos.z + Math.sin(a) * 1.1 }, 0.8 + b.h * 0.12, Math.cos(a) * 2, Math.sin(a) * 2); }
   jolt(Math.min(0.4, 0.1 + b.h * 0.04)); sfx.crunch(b.h > 5); }
 function updateBuildingFires(dt) { for (let i = burning.length - 1; i >= 0; i--) { const b = burning[i]; if (b.done) { burning.splice(i, 1); continue; } b.burnT -= dt; if (b.burnT > 0) continue;
-    burning.splice(i, 1); collapse(b); if (state === 'play') { bLost++; score += SC.bLost; addColl(COLL.bLost, b.pos, 'BURNED DOWN!'); }
+    burning.splice(i, 1); collapse(b); if (state === 'play') { bLost++; score += SC.bLost; addColl(COLL.bLost, b.pos, 'BURNED DOWN!', SC.bLost); }
     if (Math.random() < AR.spread) { let nb = null, nd = 3.4; for (const y of buildings) { if (y.done || y.burnT != null) continue; const d = Math.hypot(y.pos.x - b.pos.x, y.pos.z - b.pos.z); if (d < nd) { nd = d; nb = y; } } if (nb && igniteB(nb)) popup(nb.pos, 'FIRE SPREADS!', '#ff9a3a'); } } } // now and then the fire jumps next door
 function wreckPoi(k) { const P = pois[k]; if (!P || P.done) return; P.done = true; poiHit++; const g = new THREE.Group(); g.position.copy(P.center); scene.add(g);
   for (const h of P.hz) { live(h); for (const part of h.parts || []) if (part.parent) g.attach(part); const i = city.obstacles.findIndex((o) => Math.abs(o.x - h.pos.x) < 0.3 && Math.abs(o.z - h.pos.z) < 0.3); if (i >= 0) city.obstacles.splice(i, 1); }
@@ -348,7 +349,7 @@ function blowCar(i) { const { p } = cars[i]; cars.splice(i, 1); fx.explode(p.clo
 // x, z: where a canister burst or a rocket landed
 function hitThings(x, z, how) { const rocket = how === 'rocket';
   for (const b of buildings) { if (b.done) continue; const dx = Math.max(0, Math.abs(x - b.pos.x) - b.hw), dz = Math.max(0, Math.abs(z - b.pos.z) - b.hd); if (dx > 1 || dz > 1) continue; const d = Math.hypot(dx, dz);
-    if (rocket) { if (d < 0.05) { if (b.burnT != null) { collapse(b); if (state === 'play') { bLost++; score += SC.bLost; addColl(COLL.bLost, b.pos, 'DESTROYED!'); } } else igniteB(b); } } // square on: it catches fire (a second rocket brings it down)
+    if (rocket) { if (d < 0.05) { if (b.burnT != null) { collapse(b); if (state === 'play') { bLost++; score += SC.bLost; addColl(COLL.bLost, b.pos, 'DESTROYED!', SC.bLost); } } else igniteB(b); } } // square on: it catches fire (a second rocket brings it down)
     else if (d < AR.wall) igniteB(b); } // napalm sets a building alight only when the canister comes down on it (a splash against the wall from the street does not)
   for (const k of poiOrder) { const P = pois[k]; if (P.done) continue; if (P.hz.some((h) => h.ob ? Math.abs(x - h.ob.x) < h.ob.hw + 0.2 && Math.abs(z - h.ob.z) < h.ob.hd + 0.2 : Math.hypot(h.pos.x - x, h.pos.z - z) < 1.2)) wreckPoi(k); }
   for (let i = cars.length - 1; i >= 0; i--) { const k = cars[i]; if (k.pr && k.pr.knocked) { cars.splice(i, 1); continue; } if (Math.hypot(k.p.x - x, k.p.z - z) < 1.3) blowCar(i); } if (skyKnock(city, twisters, fx, x, z, 1.5).length) boom(); // a parked car in the blast goes up; a flying car over it (the Future) comes down burning
@@ -533,7 +534,7 @@ function pushOut(c, b, rc) { const dx = c.pos.x - b.pos.x, dz = c.pos.z - b.pos.
 // knocked back, and nothing else can hurt it that way for a second
 function crashInto(c, b) { const rc = BLD.rc[c.kind], n = pushOut(c, b, rc), at = new THREE.Vector3(c.pos.x - n[0] * rc, Math.min(c.alt, b.h * 0.8), c.pos.z - n[1] * rc); c.bumpT = BLD.bump; bumps++;
   fx.explode(at, 1.3); fx.sparks(at, 26, { speed: 9, up: 4, life: 0.7 }); flashT = Math.max(flashT, 0.25); boom(); sfx.crunch(true);
-  collapse(b, { from: at, power: 1.3 }); bLost++; score += SC.bLost; addColl(COLL.bLost, b.pos, 'CRASHED INTO IT!');
+  collapse(b, { from: at, power: 1.3 }); bLost++; score += SC.bLost; addColl(COLL.bLost, b.pos, 'CRASHED INTO IT!', SC.bLost);
   if (c.kind === 'heli') { c.vel.set(n[0] * 6.5, 0, n[1] * 6.5); c.bank += (Math.random() < 0.5 ? -1 : 1) * 0.5; c.pitch -= 0.4; }
   else { const hx = Math.sin(c.head), hz = Math.cos(c.head), side = hx * n[1] - hz * n[0]; c.kickT = 0.45; c.kickR = (side >= 0 ? 1 : -1) * 2.1; c.bank = (side >= 0 ? -1 : 1) * 0.9; c.pos.x += n[0] * 0.3; c.pos.z += n[1] * 0.3; } // the bomber can't stop: it is knocked aside
   hurtCraft(BLD.dmg, 'building', '-' + BLD.dmg + ' CRASH!', '#ff7a5a'); }
@@ -874,9 +875,9 @@ const nearK = (q) => { const d = craft ? Math.hypot(q.x - craft.pos.x, q.z - cra
 function updateHud(dt) { const c = craft, S = c.S, zl = horde.zombies; hordeSndT -= dt; if (hordeSndT <= 0 && dt > 0) { hordeSndT = 0.25; const n1 = horde.count(c.pos.x, c.pos.z, 7), n2 = horde.count(c.pos.x, c.pos.z, 16); setHorde((n1 + 0.3 * (n2 - n1)) / 35, n2); } /* the horde's moaning: only near a horde, louder and clearer the closer you are and the more of them there are */
   if (dt > 0) for (const G of horde.giants) { if (!G.live) continue; G.gnT = (G.gnT == null ? 1.5 + Math.random() * 3 : G.gnT) - dt; if (G.gnT <= 0) { G.gnT = 4 + Math.random() * 4; sfx.groan(true, nearK(G.root.position)); } } /* each giant has one voice of its own: a loud, deep groan every few seconds */
   setT('taRank', '🧟 ' + zl); setW('taGrowFill', MODE === 'endless' ? (kills - waveKills) / waveNeed() * 100 : (zStart - zl) / zStart * 100); /* fills up as the horde goes down (endless: toward the next wave) */ setC('taRank', 'ok', MODE !== 'endless' && zl <= goalN);
-  const tS = MODE === 'endless' ? played : tLeft, m = Math.floor(tS / 60), s = Math.floor(tS % 60); setT('taTime', m + ':' + String(s).padStart(2, '0')); setC('taTime', 'low', MODE !== 'endless' && tLeft < 20); /* (endless: the clock counts up) */
+  const tS = MODE === 'endless' ? played : tLeft, m = Math.floor(tS / 60), s = Math.floor(tS % 60); { const held = MODE !== 'endless' && !!(boss || mini); setT('taTime', (held ? '⏸ ' : '') + m + ':' + String(s).padStart(2, '0')); setC('taTime', 'hold', held); } /* (a boss or mini boss is on the field: the town's clock waits, and says so; before Dec 21 2026 it just stood still and looked stuck) */ setC('taTime', 'low', MODE !== 'endless' && tLeft < 20); /* (endless: the clock counts up) */
   setT('taTargets', horde.civs); setC('taTargets', 'low', horde.civs < civStart * 0.4); setW('arCollFill', coll); setC('arColl', 'warn', coll >= 70);
-  setT('taScore', Math.max(0, Math.round(score)));
+  setT('taScore', Math.max(0, Math.round(score))); if (lossT > 0) { lossT -= dt; if (lossT <= 0) $('arLoss').style.opacity = 0; }
   { const pct = MODE === 'endless' ? Math.min(99, Math.round((kills - waveKills) / waveNeed() * 100)) : Math.max(0, Math.min(100, Math.round((zStart - zl) / Math.max(1, zStart - goalN) * 100))); setT('taPct', innerWidth < 761 ? '☣️ ' + pct + '%' : '☣️ ' + pct + '% CLEARED'); setC('taPct', 'ok', pct >= 100); }
   setW('arHpFill', c.hp / S.hp * 100); setC('arCraft', 'low', c.hp < S.hp * 0.35); setW('arAmmoFill', c.ammo / S.ammo * 100); setT('arAmmoTxt', c.ammo); setC('arCraft', 'empty', c.ammo <= 0);
   setW('arSupFill', Math.max(0, Math.min(100, supPct())));
@@ -911,11 +912,12 @@ mapEl.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDef
 
 // ---------- first-time teaching: one new thing at a time, each only ever once on this device (coach.js) ----------
 function coachAR() { if (coachBusy() || !craft || !craft.alive || craft.crash) return; const c = craft;
+  if (!coachSeen('ar_steer_' + c.kind)) { if (played > 0.6) coach('ar_steer_' + c.kind, c.kind === 'bomber' ? { first: true, mode: 'drag', title: '✈ STEER', text: 'Hold and drag anywhere to steer. The bomber never stops, so keep it turning. You can also tap a spot to turn toward it.' + (matchMedia('(hover: hover) and (pointer: fine)').matches ? ' Keys: A turns left, D turns right.' : '') } : { first: true, mode: 'drag', title: '🚁 FLY', text: 'Hold and drag anywhere to fly the helicopter: it turns to face the way it flies. Let go and it hovers. Tap a spot to fly there.' + (matchMedia('(hover: hover) and (pointer: fine)').matches ? ' Keys: W and S fly forward and back, A and D turn.' : '') }); return; }
+  if (mini || boss || !coachReady()) return; /* a few prompts a round, well apart, and none while a boss is on the field (Dec 21 2026) */
   // the urgent ones first: a building ahead (seen from further off than the BUILDING! warning, so that still comes, with time
   // to steer, once the prompt has gone; it glows red while the prompt is up), a Grave Giant climbing out of the ground
   if (!coachSeen('ar_bld') && c.bumpT <= 0 && (c.kind === 'bomber' || !c.way)) { const b = bldAhead(c, c.kind === 'bomber' ? 2.4 : 1.8, null, c.kind === 'bomber' && dropping() ? Math.min(c.alt, c.S.low) : c.alt); if (b) { setWarn(b); coach('ar_bld', { title: '🏢 BIG BUILDINGS ARE SOLID', text: 'Fly into one and it comes down, and it costs you a third of your health. Watch for the red glow and BUILDING!, and steer round. ' + (c.kind === 'heli' ? 'The heli flies over houses and small shops.' : 'The bomber clears all but the tallest towers until it dips to drop.'), at: () => onOr(toScreen(b.pos, b.h * 0.6)) }); return; } }
   { const G = horde.giants.find((g) => g.live && (g.st !== 'rise' || g.t > 1.2)); if (G && !coachSeen('ar_giant')) { coach('ar_giant', { title: '💀 GRAVE GIANT', text: 'A giant zombie! It tears chunks off buildings and throws them at you: when a red ring shows where one is coming, fly clear of it. Get too close in front of it and it grabs or swipes you: that costs a third of your health and sends you spinning. From behind, it can’t reach you. Napalm and rockets bring it down, but it takes a lot of them.', at: () => onOr(toScreen(G.root.position, 4), gArrows[horde.giants.indexOf(G)]) }); return; } }
-  if (!coachSeen('ar_steer_' + c.kind)) { if (played > 0.6) coach('ar_steer_' + c.kind, c.kind === 'bomber' ? { mode: 'drag', title: '✈ STEER', text: 'Hold and drag anywhere to steer. The bomber never stops, so keep it turning. You can also tap a spot to turn toward it.' + (matchMedia('(hover: hover) and (pointer: fine)').matches ? ' Keys: A turns left, D turns right.' : '') } : { mode: 'drag', title: '🚁 FLY', text: 'Hold and drag anywhere to fly the helicopter: it turns to face the way it flies. Let go and it hovers. Tap a spot to fly there.' + (matchMedia('(hover: hover) and (pointer: fine)').matches ? ' Keys: W and S fly forward and back, A and D turn.' : '') }); return; }
   if (!coachSeen('ar_goal')) { if (played > 3 && coachIdle() > 1.5) coach('ar_goal', { title: '🧟 THE HORDE', text: 'Bring the horde down to the GOAL line before time runs out. Zombies turn anyone they catch, so the horde grows if you are slow.', at: () => elMid($('taGrow')) }); return; }
   if (c.kind === 'bomber' && !coachSeen('ar_drop') && c.ammo > 0) { const t = horde.densest(c.pos.x + c.vel.x * 1.2, c.pos.z + c.vel.z * 1.2, 9); if (t && t.n >= 4 && c.ammo > 0) coach('ar_drop', { mode: 'tap', title: '🔥 NAPALM', text: 'Hold DROP, or double tap the zombies to swoop over them, to drop a wall of fire (one tap just turns you that way). Zombies that walk into the fire burn. Keep it on the street, away from houses.', at: () => toScreen(t) }); return; }
   if (c.kind === 'heli' && !coachSeen('ar_fire2') && c.ammo > 0) { const z = c.baseD > BASE_R + 0.5 ? horde.nearestZombie(aimPoint(c, tmpA).x, tmpA.z, 7) : null; if ((z && toScreen(z.position).on) || (played > 14 && c.baseD > BASE_R + 0.5)) coach('ar_fire2', { mode: 'tap', title: '🚀 ROCKETS', text: 'Hold FIRE to fire rockets where the beam of light points, or double tap a zombie to fire at it (one tap flies you there).' + (matchMedia('(hover: hover) and (pointer: fine)').matches ? ' SPACE fires where the beam of light points.' : ''), at: () => (z ? toScreen(z.position) : null) }); return; }
@@ -980,7 +982,7 @@ const fsMode = initFullscreen(() => state === 'play' || state === 'outro'); // f
    (zombiePick.js) is gone. Air Raid's prize games pay Havoc's collections too */
 shareHavocPrizes(true);
 function start() { setTimeout(SWEEP.sweep, 0); /* (once this round is built: free the last one) */ endClear(); if (MODE === 'streak') level = streakLevel(LEVELS.length); if (MODE === 'endless') { level = LEVELS.length; waves.reset(); waveKills = 0; riseT = 6; } RK = roundK('ar', level); firstSong('ar', 'music/napalm-requiem.mp3'); /* (the first round ever opens on Napalm Requiem) */
-  fsMode.play(); coachClear(); saveLast('ar', level); horde.crowd.clear(); xRound(); if (state !== 'start' || roundN > 0) roundN++; roundId++;
+  fsMode.play(); coachClear(1); saveLast('ar', level); horde.crowd.clear(); xRound(); if (state !== 'start' || roundN > 0) roundN++; roundId++;
   unlockAudio(); sk.clear(); skinFx.clear(); gun.clear(); clearParked(); buildWorld(); makeCraft(craftKind); setupMap(); /* (sk.clear first: it frees the last round's baby twisters while the twisters module still has them) */
   score = coll = kills = spitKills = savedN = civHit = turned = bHit = bLost = poiHit = acidHits = refills = multiBest = drops = shots = bumps = rockHits = crushed = gUp = gDown = 0; wpn = wLv = sup = nukes = supNuke = 0; played = 0; coll70 = false; endWhy = ''; dropHeld = false; botDrop = false; botKT = 0; stickOff(); touches.clear(); setWarn(null);
   clearUfos(); resetRepair(); clearMeteors(); events.reset(); bossBeat = false; miniBeat = miniMet = false; chainAR = 0; lastKillT = -9; comboHud(1, 0); zWrecked = 0; siegeT = 1; for (const o of smokes) o.m.visible = false;
@@ -988,7 +990,7 @@ function start() { setTimeout(SWEEP.sweep, 0); /* (once this round is built: fre
   ROUND = Math.round((+Q.get('time') || L().time) * RK.time); tLeft = ROUND; zStart = horde.zombies; goalN = Math.max(1, Math.round(zStart * L().goal)); civStart = horde.civs;
   $('arGoalTick').style.left = ((zStart - goalN) / zStart * 100) + '%'; { const b = $('arDrop'), heli = craftKind === 'heli'; b.innerHTML = heli ? '<b>🚀</b><span>FIRE</span><i id="arDropN"></i>' : '<b>🔥</b><span>DROP</span><i id="arDropN"></i>'; b.setAttribute('aria-label', heli ? 'Fire rockets' : 'Drop napalm'); b.classList.remove('hidden'); } drawWpns(); /* the big button: DROP napalm, or FIRE rockets; beside it, the weapons the supplies unlock */ $('arAmmoIcon').textContent = craftKind === 'bomber' ? '🔥' : '🚀'; $('arCraftTag').textContent = CRAFTS[craftKind].icon + ' ' + CRAFTS[craftKind].tag;
   for (const s of ['taStart', 'taEnd', 'taPaused', 'taPrize']) $(s).classList.add('hidden'); $('ta').classList.remove('hidden');
-  state = 'play'; playSongs(); sfx.whoosh(); banner(MODE === 'endless' ? '♾️ ENDLESS: ' + L().name.toUpperCase() : 'LEVEL ' + level + ': ' + L().name.toUpperCase()); const rid = roundId; setTimeout(() => { if (state === 'play' && rid === roundId) banner(MODE === 'endless' ? 'THEY NEVER STOP COMING.\nHOW LONG CAN YOU LAST?' : hordeBase && hordeMix().some((q) => q.id === hordeBase) ? 'WIPE OUT THE ' + HORDE_SKINS[hordeBase].name.toUpperCase() + '!' : 'WIPE OUT THE HORDE!'); }, 2400);
+  state = 'play'; playSongs(); sfx.whoosh(); banner(MODE === 'endless' ? '♾️ ENDLESS: ' + L().name.toUpperCase() : 'LEVEL ' + level + ': ' + L().name.toUpperCase()); const rid = roundId; setTimeout(() => { if (state === 'play' && rid === roundId) banner(MODE === 'endless' ? 'THEY NEVER STOP COMING.\nHOW LONG CAN YOU LAST?' : 'CUT THE HORDE TO 🧟 ' + goalN + "\nDON'T HIT THE PEOPLE", MODE === 'endless' ? 0 : 4.5); /* (what wins the round, with its number, and what loses it: Dec 21 2026, a first-time tester flew for three minutes without knowing. It read WIPE OUT THE HORDE!) */ }, 2400);
   gun.warm(); /* (the skin's gun models and pictures made now, so renderer.compile readies them too) */ renderer.compile(scene, cam); $('taLevel').textContent = MODE === 'endless' ? '♾️ ENDLESS · WAVE 1' : 'L' + level + ' · ' + L().name + (RK.tag ? ' · ' + RK.tag : ''); measureHud(); for (const k in hudCache) delete hudCache[k]; baseArrow._c = undefined;
   camTarget.set(craft.pos.x, 0, craft.pos.z);
 }
@@ -1158,10 +1160,10 @@ function frame(nowMs) {
   requestAnimationFrame(frame); if (gate(nowMs)) return; const dt = Math.max(0, Math.min(0.05, (nowMs - last) / 1000)) * CF.timeK(); last = nowMs;
   setSfxPaused(state === 'paused'); { const rb = document.getElementById('radioBox'); setMusicDuck(state === 'play' || state === 'outro' ? 1 : state === 'paused' && !(rb && !rb.classList.contains('hidden')) ? 0 : 0.5); } // music: full in a round, paused on pause (unless the radio is open), half on menus
   { const pz = state === 'paused'; if (pz !== pausedShown) { pausedShown = pz; document.body.classList.toggle('paused', pz); } }
-  const hold = coachFrame(state === 'play'); if (hold) $('taBanner').style.opacity = 0; // a first-time prompt is up: the round waits for the player
+  const hold = coachFrame(state === 'play'); // a first-time prompt is up: the round waits for the player (and so do the words under the top bar: they show when it has gone)
   if (state === 'play') { if (!hold) update(dt); } else if (state === 'outro') outroTick(dt); else if (state === 'start') attract(dt);
   if (city) { const fdt = state === 'paused' || hold ? 0 : dt; twisters.update(fdt); fx.update(fdt); poiFx.update(fdt); city.updateRain(fdt); } // (paused, or a prompt up: the fires, the landmarks' effects and the rain wait too)
-  bannerT -= dt; if (bannerT <= 0) $('taBanner').style.opacity = 0;
+  if (!hold) bannerT -= dt; $('taBanner').style.opacity = !hold && bannerT > 0 ? 1 : 0;
   flashT = Math.max(0, flashT - dt); flashEl.style.opacity = Math.min(0.7, flashT * 3); hurtT = Math.max(0, hurtT - dt); hurtEl.style.opacity = Math.min(0.9, hurtT * 2.2); hitT = Math.max(0, hitT - dt); hitEl.style.opacity = Math.min(0.9, hitT * 2);
   // camera: from above at an angle, a little ahead of the aircraft. The heli's view is a touch closer. (Close enough that
   // the zombies read as a crowd on a phone; the zoom buttons pull back for more of the town)
