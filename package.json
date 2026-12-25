@@ -1,6 +1,6 @@
 {
   "name": "010_2026-10-16_newgame",
-  "version": "1.96.0",
+  "version": "1.96.1",
   "description": "",
   "main": "index.js",
   "scripts": {
@@ -17,6 +17,6 @@
     "three": "^0.170.0"
   },
   "devDependencies": {
-    "vite": "6.4.5"
+    "vite": "6.4.6"
   }
 }
